@@ -611,7 +611,7 @@ test("CLI rejects a bad --changed-since with exit 2", async () => {
     [["--changed-since", "HEAD~3"], /Invalid --changed-since "HEAD~3"/],
     [["--changed-since=2999-01-01"], /lies in the future/],
     [
-      ["--changed-since", "1d", "--write-baseline", "b.json"],
+      ["--changed-since", "1d", "--write-baseline=b.json"],
       /cannot be combined/,
     ],
   ];

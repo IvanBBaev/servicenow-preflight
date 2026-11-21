@@ -4,6 +4,9 @@
 // graph that old Node fails to *parse*, so a guard inside it can never run.
 "use strict";
 
+// Exit 3, the runtime-error code (CLI-12): the tool could not run at all.
+// Exit 1 would read as "a check failed" to a CI gate.
+
 var major = parseInt(process.versions.node.split(".")[0], 10);
 if (major < 20) {
   console.error(
@@ -11,7 +14,7 @@ if (major < 20) {
       process.versions.node +
       ".\nUse a newer runtime, e.g.: nvm install 22 && nvm use 22",
   );
-  process.exit(1);
+  process.exit(3);
 }
 
 import("../build/cli.js").catch(function (err) {
@@ -22,5 +25,5 @@ import("../build/cli.js").catch(function (err) {
   } else {
     console.error("Set SNPF_DEBUG=1 to see the full stack trace.");
   }
-  process.exit(1);
+  process.exit(3);
 });

@@ -1,4 +1,5 @@
 import {
+  accessSync,
   closeSync,
   constants,
   existsSync,
@@ -6,6 +7,7 @@ import {
   openSync,
   readFileSync,
   realpathSync,
+  statSync,
   writeSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -170,6 +172,55 @@ const SUBCOMMANDS: readonly Subcommand[] = [
   "init",
   "doctor",
 ];
+
+/**
+ * Flags that take a value and may be given once (CLI-15). `--severity` and
+ * `--output` are repeatable by design and so are not listed. `--baseline` and
+ * `--write-baseline` take an optional `=path` (CLI-14).
+ */
+const VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--out",
+  "--scope",
+  "--ci",
+  "--auth",
+  "--baseline",
+  "--write-baseline",
+  "--instance",
+  "--env",
+  "--config",
+  "--registry",
+  "--only",
+  "--skip",
+  "--format",
+  "--max-age",
+  "--changed-since",
+  "--timeout",
+  "--run-timeout",
+  "--trace",
+  "--record",
+  "--replay",
+  "--concurrency",
+  "--fail-on",
+  "--max-inflight",
+  "--rps",
+]);
+/**
+ * Value flags whose parser took an empty value as "unset" or passed it on
+ * raw (CLI-15). The other value flags report an empty value themselves.
+ */
+const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
+  "--instance",
+  "--env",
+  "--config",
+  "--scope",
+  "--concurrency",
+  "--max-inflight",
+  "--rps",
+]);
+const SHORT_FLAGS: Readonly<Record<string, string>> = {
+  "-i": "--instance",
+  "-e": "--env",
+};
 
 interface ParsedArgs {
   command: Subcommand;
@@ -482,14 +533,15 @@ function parseArgs(argv: string[]): ParsedArgs {
     i += 1;
     return next;
   };
-  // An optional-value flag (`--baseline [path]`): take the next token as its
-  // value when it is a real value (not the end of argv, not another option),
-  // else the flag stands alone and means "use the default path".
-  const takeOptionalValue = (): string | true => {
-    const next = argv[i + 1];
-    if (next === undefined || next.startsWith("-")) return true;
-    i += 1;
-    return next;
+  // CLI-15: a value flag given twice (`--only a --only b`) used to be silently
+  // last-wins, so a wrapper's default and a user's override could both look
+  // applied. Only `--severity` and `--output` are repeatable by design.
+  const seen = new Set<string>();
+  const once = (flag: string): void => {
+    if (seen.has(flag)) {
+      throw new UsageError(`Option ${flag} was given more than once.`);
+    }
+    seen.add(flag);
   };
   // An explicit `--flag=` value must name a file; an empty one is a typo.
   const pathValue = (flag: string, value: string): string => {
@@ -513,6 +565,22 @@ function parseArgs(argv: string[]): ParsedArgs {
 
   for (; i < argv.length; i++) {
     const arg = argv[i];
+    // CLI-15: `--` ends the options; every later token is a positional.
+    if (arg === "--") {
+      args.positionals.push(...argv.slice(i + 1));
+      break;
+    }
+    if (arg !== undefined) {
+      const eq = /^(--[a-z-]+)=(.*)$/s.exec(arg);
+      const flag = eq?.[1] ?? SHORT_FLAGS[arg] ?? arg;
+      if (VALUE_FLAGS.has(flag)) once(flag);
+      // An empty or whitespace-only value (`--concurrency ""`, `--instance=`)
+      // is a typo, never "unset" (CLI-15).
+      const value = eq ? eq[2] : argv[i + 1];
+      if (NON_EMPTY_FLAGS.has(flag) && value?.trim().length === 0) {
+        throw new UsageError(`Option ${flag} requires a non-empty value.`);
+      }
+    }
     switch (arg) {
       case "-h":
       case "--help":
@@ -575,7 +643,9 @@ function parseArgs(argv: string[]): ParsedArgs {
         args.check = true;
         break;
       case "--baseline":
-        args.baseline = takeOptionalValue();
+        // CLI-14: the path needs the `=` form; a following token is never
+        // taken as the path (it is the positional instance name).
+        args.baseline = true;
         break;
       case "--severity": {
         const [name, level] = parseSeverityFlag(takeValue(arg));
@@ -583,7 +653,7 @@ function parseArgs(argv: string[]): ParsedArgs {
         break;
       }
       case "--write-baseline":
-        args.writeBaseline = takeOptionalValue();
+        args.writeBaseline = true;
         break;
       case "-i":
       case "--instance":
@@ -1088,12 +1158,12 @@ Options:
       --require-passing-runs
                          drift: fail instead of warn when a source test's last
                          recorded run (sync --with-last-run) did not pass
-      --baseline [path]  run: demote findings recorded in a baseline file to
+      --baseline[=path]  run: demote findings recorded in a baseline file to
                          warn (default .preflight/baseline.json; a registry
                          instance tries .preflight/baseline.<env>.json first).
                          A missing or malformed file is exit 2. A finding whose
                          message changed keeps its status (not demoted).
-      --write-baseline [path]
+      --write-baseline[=path]
                          run: record every non-pass result as a baseline
                          (default .preflight/baseline.json, or
                          baseline.<env>.json per registry instance); exits
@@ -2128,7 +2198,7 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
     // One explicit path cannot hold every instance's findings: each instance
     // would overwrite the previous one's file.
     throw new UsageError(
-      "--write-baseline <path> cannot be combined with --all; omit the path to write .preflight/baseline.<env>.json per instance.",
+      "--write-baseline=<path> cannot be combined with --all; omit the path to write .preflight/baseline.<env>.json per instance.",
     );
   }
   if (args.recordDir !== undefined && args.replayDir !== undefined) {
@@ -2142,6 +2212,10 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
       "--record and --replay hold one instance; run them without --all.",
     );
   }
+  // CLI-7: a sink that cannot be written, or a malformed SNPF_SUMMARY, is a
+  // usage error before the run, not a crash after the report.
+  assertWritableOutputs(args, cwd);
+  summarySwitch();
   const registry = await loadRegistry(cwd, args.registryPath);
   const targets = resolveRunTargets(args, registry);
 
@@ -2224,7 +2298,7 @@ async function runTargets(
     let replay: ReplayInfo | undefined;
     let failOn: FailOn = "fail";
     for (const target of targets) {
-      const run = await runOneInstance(target, args, cwd, trace);
+      const run = await runInstanceRow(target, args, cwd, trace);
       const { report, url, timings } = run;
       replay ??= run.replay;
       if (run.failOn === "warn") failOn = "warn";
@@ -2264,34 +2338,168 @@ async function runTargets(
       );
   }
 
-  process.stdout.write(renderAs(args.format));
-  for (const output of args.outputs) {
-    writeAtomic(resolve(cwd, output.path), renderAs(output.format));
-  }
-  publishToGitHub(
-    args,
-    runs.map((r) => r.report),
-    () => renderAs("markdown"),
-  );
+  const reports = runs.map((r) => r.report);
+  const verdict = reports.every((r) => r.ok) ? 0 : 1;
+  deliver(verdict, renderAs(args.format), [
+    ...outputSinks(args, cwd, renderAs),
+    ...gitHubSinks(args, reports, () => renderAs("markdown")),
+  ]);
   writeTimings(args.format, runs);
   writeFailOnNote(runs);
-  process.exitCode = runs.every((r) => r.report.ok) ? 0 : 1;
 }
 
 /**
- * Inside GitHub Actions (F-X-16): append the markdown report to the step
- * summary unless `--no-summary` / `SNPF_SUMMARY=0`, and the verdict to the
- * step outputs.
+ * CLI-18: in a multi-instance run, a throw on one instance used to discard the
+ * reports of the instances before it. It now becomes that instance's runner
+ * `error` row, so the run still exits non-zero and every report is kept. A
+ * usage error still stops the whole run (exit 2).
  */
-function publishToGitHub(
+async function runInstanceRow(
+  target: RunTarget,
+  args: ParsedArgs,
+  cwd: string,
+  trace: TraceSink,
+): Promise<InstanceRun> {
+  try {
+    return await runOneInstance(target, args, cwd, trace);
+  } catch (err) {
+    if (err instanceof UsageError) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      report: summarizeResults([
+        {
+          name: "preflight",
+          status: "error",
+          kind: "runner",
+          message: `The run on this instance stopped: ${message}`,
+        },
+      ]),
+      ...(target.instanceUrl ? { url: target.instanceUrl } : {}),
+      failOn: args.failOn ?? "fail",
+    };
+  }
+}
+
+/** One report destination besides stdout, written after the verdict is set. */
+interface Sink {
+  label: string;
+  write: () => void;
+}
+
+/**
+ * CLI-7: set the verdict's exit code first, then write stdout and every sink.
+ * A sink that cannot be written no longer hides the verdict or the sinks after
+ * it: it is reported on stderr and the run exits `max(verdict, 3)`.
+ */
+function deliver(verdict: number, stdout: string, sinks: Sink[]): void {
+  process.exitCode = verdict;
+  process.stdout.write(stdout);
+  for (const sink of sinks) {
+    try {
+      sink.write();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `servicenow-preflight: could not write ${sink.label}: ${message}\n`,
+      );
+      process.exitCode = Math.max(verdict, 3);
+    }
+  }
+}
+
+/** The `--output` files, in the order given. */
+function outputSinks(
+  args: ParsedArgs,
+  cwd: string,
+  renderAs: (format: OutputFormat) => string,
+): Sink[] {
+  return args.outputs.map((output) => ({
+    label: output.path,
+    write: () => {
+      writeAtomic(resolve(cwd, output.path), renderAs(output.format));
+    },
+  }));
+}
+
+/**
+ * Inside GitHub Actions (F-X-16): the verdict for the step outputs, and the
+ * markdown report for the step summary unless `--no-summary` /
+ * `SNPF_SUMMARY=0`. The outputs go first: they carry the verdict a later step
+ * reads, so a broken summary file never blocks them (CLI-7).
+ */
+function gitHubSinks(
   args: ParsedArgs,
   reports: readonly PreflightReport[],
   markdown: () => string,
-): void {
+): Sink[] {
   const env = process.env;
-  const summary = parseSwitch(env.SNPF_SUMMARY, "SNPF_SUMMARY") ?? true;
-  if (!args.noSummary && summary) appendSummary(env, markdown());
-  appendOutputs(env, reports);
+  const sinks: Sink[] = [
+    {
+      label: "GITHUB_OUTPUT",
+      write: () => {
+        appendOutputs(env, reports);
+      },
+    },
+  ];
+  if (!args.noSummary && summarySwitch()) {
+    sinks.push({
+      label: "GITHUB_STEP_SUMMARY",
+      write: () => {
+        appendSummary(env, markdown());
+      },
+    });
+  }
+  return sinks;
+}
+
+/** `SNPF_SUMMARY`, default on; a malformed value is a usage error. */
+function summarySwitch(): boolean {
+  return parseSwitch(process.env.SNPF_SUMMARY, "SNPF_SUMMARY") ?? true;
+}
+
+/**
+ * CLI-7: refuse a report destination that cannot be written before the run,
+ * not after it (exit 2): the nearest existing ancestor of the path must be a
+ * writable directory, and the path itself must not be a directory. Nothing is
+ * created here; `writeAtomic` creates missing directories later.
+ */
+function assertWritableOutputs(args: ParsedArgs, cwd: string): void {
+  for (const output of args.outputs) {
+    const target = resolve(cwd, output.path);
+    const problem = unwritableReason(target);
+    if (problem) {
+      throw new UsageError(
+        `--output ${output.format}=${output.path} cannot be written: ${problem}.`,
+      );
+    }
+  }
+}
+
+function unwritableReason(target: string): string | undefined {
+  try {
+    if (statSync(target).isDirectory()) return "it is a directory";
+  } catch {
+    // Absent: the parent decides.
+  }
+  let dir = dirname(target);
+  for (;;) {
+    let isDir: boolean;
+    try {
+      isDir = statSync(dir).isDirectory();
+    } catch {
+      const parent = dirname(dir);
+      if (parent === dir) return `no existing parent directory`;
+      dir = parent;
+      continue;
+    }
+    if (!isDir) return `${dir} is not a directory`;
+    try {
+      accessSync(dir, constants.W_OK);
+    } catch {
+      return `${dir} is not writable`;
+    }
+    return undefined;
+  }
 }
 
 /** `sync <env>` — pull ATF metadata and write the instance's manifest. */
@@ -2393,6 +2601,7 @@ function driftPair(args: ParsedArgs): [string, string] {
  */
 async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
   const [src, dst] = driftPair(args);
+  assertWritableOutputs(args, cwd);
   // Delegated decision 2026-09-28 (wave 13): resolve the registry BEFORE the
   // manifests, so a mistyped explicit --registry is a usage error (exit 2)
   // rather than masked by a missing-manifest error.
@@ -2435,12 +2644,8 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
       format,
       failOn,
     );
-  process.stdout.write(renderAs(args.format));
-  for (const output of args.outputs) {
-    writeAtomic(resolve(cwd, output.path), renderAs(output.format));
-  }
+  deliver(ok ? 0 : 1, renderAs(args.format), outputSinks(args, cwd, renderAs));
   writeFailOnNote([{ report }]);
-  process.exitCode = ok ? 0 : 1;
 }
 
 /** `list` / `explain` print only pretty or json; any other format is exit 2. */
@@ -2533,14 +2738,46 @@ function commandExplain(args: ParsedArgs): void {
  */
 const interrupt = new AbortController();
 
+/**
+ * CLI-10: a reader that closes the pipe early (`| head`, `| true`) must not
+ * turn the run into an EPIPE crash with exit 1: stop writing and keep the
+ * verdict's exit code. Any other stdout failure means the report was lost, so
+ * it is a runtime error (exit 3).
+ */
+function guardStdout(): void {
+  process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EPIPE") return;
+    process.stderr.write(
+      `servicenow-preflight: could not write stdout: ${err.message}\n`,
+    );
+    process.exit(3);
+  });
+}
+
+/**
+ * CLI-11: the exit code until a command settles it. If the event loop drains
+ * while a check is still pending (a promise that never settles), Node exits
+ * with this code instead of 0 with no report.
+ */
+const UNSETTLED = 3;
+
+/** A command that sets no exit code of its own succeeded: exit 0. */
+function settled(): void {
+  if (process.exitCode === UNSETTLED) process.exitCode = 0;
+}
+
 async function main(): Promise<void> {
+  process.exitCode = UNSETTLED;
+  guardStdout();
   const args = parseArgs(process.argv.slice(2));
   if (args.version) {
     process.stdout.write(`${readVersion()}\n`);
+    process.exitCode = 0;
     return;
   }
   if (args.help) {
     process.stdout.write(HELP);
+    process.exitCode = 0;
     return;
   }
 
@@ -2565,6 +2802,22 @@ async function main(): Promise<void> {
       "--fail-on / --output apply to run and drift, not sync: sync writes a manifest, not a report.",
     );
   }
+  // CLI-16: doctor, list, explain, config and init write no gate report, so
+  // these would be silently ignored there.
+  if (
+    args.command !== "run" &&
+    args.command !== "drift" &&
+    (args.failOn !== undefined || args.outputs.length > 0)
+  ) {
+    throw new UsageError(
+      `--fail-on / --output apply to run and drift only, not ${args.command}.`,
+    );
+  }
+  if (args.command !== "run" && args.changedSince !== undefined) {
+    throw new UsageError(
+      `--changed-since applies to run only, not ${args.command}.`,
+    );
+  }
   if (args.command !== "config" && (args.out !== undefined || args.write)) {
     throw new UsageError(
       `--out / --write apply to config only, not ${args.command}.`,
@@ -2586,21 +2839,27 @@ async function main(): Promise<void> {
   switch (args.command) {
     case "init":
       await commandInit(args, cwd);
+      settled();
       return;
     case "doctor":
       await commandDoctor(args, cwd);
+      settled();
       return;
     case "config":
       await commandConfig(args, cwd, [...defaultChecks, testDrift]);
+      settled();
       return;
     case "list":
       commandList(args);
+      settled();
       return;
     case "explain":
       commandExplain(args);
+      settled();
       return;
     case "sync":
       await commandSync(args, cwd);
+      settled();
       return;
     case "drift":
       await commandDrift(args, cwd);
@@ -2636,5 +2895,8 @@ void main().catch((err: unknown) => {
   // tell "the tool could not run" apart from "a check failed" (exit 1, set by
   // the command through process.exitCode). Failures inside a check stay `fail`
   // rows (fail-closed), so they still exit 1.
+  // CLI-18: a SIGINT that ended in a throw still exits 130, the interrupt's
+  // code, not 3.
+  if (interrupt.signal.aborted) process.exit(130);
   process.exit(err instanceof UsageError ? 2 : 3);
 });

@@ -346,7 +346,7 @@ test("readBaseline rejects each malformed shape with UsageError", () => {
 test("CLI: --baseline with a missing file exits 2 naming the path", () => {
   const dir = tempDir();
   try {
-    const res = runCli(["run", "--baseline", "missing.json"], { cwd: dir });
+    const res = runCli(["run", "--baseline=missing.json"], { cwd: dir });
     assert.equal(res.status, 2);
     assert.match(res.stderr, /missing\.json/);
   } finally {
@@ -514,7 +514,7 @@ test("CLI: baseline flags are refused outside run and with --all + a path", () =
   const drift = runCli(["drift", "dev", "prod", "--baseline"]);
   assert.equal(drift.status, 2);
   assert.match(drift.stderr, /run only/);
-  const all = runCli(["run", "--all", "--write-baseline", "x.json"]);
+  const all = runCli(["run", "--all", "--write-baseline=x.json"]);
   assert.equal(all.status, 2);
   assert.match(all.stderr, /--all/);
   const empty = runCli(["run", "--baseline="]);

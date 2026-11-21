@@ -755,6 +755,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A write that still fails rolls back: overwritten files get their old
     content back, new files and the directories `init` created are removed.
 
+- **Exit codes and output hygiene of the CLI** (RR-63, CLI-7, CLI-10,
+  CLI-11, CLI-12, CLI-14, CLI-15, CLI-16, CLI-18) — **exit-code changes:**
+  - An `--output` path that cannot be written (a directory, a missing or
+    non-directory parent, no write access) is exit `2` **before** the run;
+    `run` and `drift` used to run first and then crash with exit `3`. A
+    malformed `SNPF_SUMMARY` is also exit `2` before the run, not a crash
+    after the report.
+  - A report sink that fails after the run (an `--output` file, the GitHub
+    step summary) prints `could not write <sink>: …` and the exit code
+    becomes `max(verdict, 3)`; the other sinks are still written, and
+    `GITHUB_OUTPUT` is written before the step summary, so the `ok` output
+    survives a failing summary.
+  - A reader that closes stdout early (`| head`) no longer crashes with
+    `EPIPE` and exit `1`: the run keeps its verdict's exit code. Any other
+    stdout error is exit `3`.
+  - A run whose event loop drains before it settles (a request that never
+    completes) is exit `3`; it used to exit `0` with no report.
+  - The launcher's start-up failures — Node older than 20, a missing or
+    broken `build/` — are exit `3` (runtime error), not `1` ("a check
+    failed").
+  - **Breaking:** the optional path of `--baseline` / `--write-baseline`
+    needs the `=` form (`--baseline=<path>`). A following token is never
+    taken as the path, so `run --write-baseline dev` now writes the default
+    baseline for instance `dev` instead of a file named `dev`.
+  - A value flag given twice (`--only a --only b`, `-i x --instance=y`) is
+    exit `2` instead of last-wins. An empty value for `--instance`, `--env`,
+    `--config`, `--scope`, `--concurrency`, `--max-inflight` or `--rps` is
+    exit `2`. `--` ends the options; later tokens are positionals.
+  - `--fail-on` and `--output` are exit `2` outside `run` / `drift`, and
+    `--changed-since` outside `run` (they were silently ignored by `doctor`,
+    `list`, `explain`, `config` and `init`).
+  - `run --all`: a runtime error on one instance becomes a `preflight`
+    runner `error` row in that instance's report (exit `1`) and the other
+    instances' reports are kept; the whole run used to stop with exit `3`
+    and no report. A usage error still stops the run with exit `2`.
+  - A run interrupted with SIGINT that then throws still exits `130`, not
+    `3`.
+
 - **Config type checks, strict number and switch parsing, credential edge
   cases** (RR-62, CFG-13…CFG-16). Behaviour changes — values that loaded
   before can now be rejected with exit `2`:

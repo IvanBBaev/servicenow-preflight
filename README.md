@@ -249,8 +249,8 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
 | `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github` (`list`/`explain`: `pretty` or `json`).                                                                       |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
-| `--baseline [path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](#baseline-accepted-findings)).                                                                    |
-| `--write-baseline [path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
+| `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](#baseline-accepted-findings)).                                                                    |
+| `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
 | `--force`                     | `--write-baseline`: overwrite an existing baseline file.                                                                                                                         |
 | `--severity <check>=<level>`  | `run`: report a check's non-pass result as `fail` or `warn`, or skip it (`off`). Repeatable; wins over the config `severity`.                                                    |
 | `--timeout <dur>`             | `run`: fail any check still running after `<dur>` (e.g. `30s`, `500ms`) and move on. Default: none; `SNPF_CHECK_TIMEOUT`.                                                        |
@@ -773,7 +773,7 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
 - A registry instance (`snpf run dev`, `--all`) uses
   `.preflight/baseline.<env>.json` when present, else the shared file;
   `--write-baseline` writes the per-instance file. An explicit path applies to
-  every instance (`--write-baseline <path>` is refused with `--all`).
+  every instance (`--write-baseline=<path>` is refused with `--all`).
 - `--write-baseline` records the instance URL's origin as `url` (and the
   registry name as `instance`). Applying a baseline whose `instance` or `url`
   differs from the run's target is a usage error (exit 2), so one instance's
@@ -782,9 +782,9 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
 - `--write-baseline` keeps `--fail-on warn`: the run that records the baseline
   still exits `1` on an unaccepted warning.
 - A missing or malformed baseline file is a usage error (exit 2). `--baseline`
-  and `--write-baseline` cannot be combined. The optional path is the next
-  token unless it starts with `-`; use `--baseline=<path>` before a positional
-  instance name.
+  and `--write-baseline` cannot be combined. The optional path needs the `=`
+  form (`--baseline=<path>`); a following token is never taken as the path, so
+  `snpf run --baseline dev` applies the default baseline to instance `dev`.
 
 ## Multi-instance: registry, sync & drift
 
