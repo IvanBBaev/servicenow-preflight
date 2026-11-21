@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { basename, resolve, isAbsolute } from "node:path";
 import type { CheckSelection, PreflightAuth, SnTls } from "./types.js";
 import { isSafeIdentifier } from "./http/query.js";
+import { parseProxyUrl } from "./http/proxy.js";
 import { limitProblem } from "./http/limiter.js";
 import { decodeBase32, totpOptionsProblem } from "./http/totp.js";
 import type { SnMfa } from "./http/client.js";
@@ -253,12 +254,23 @@ export function parseConcurrency(
   label: string,
 ): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
-  const n = Number(value.trim());
+  const n = strictNumber(value.trim(), false);
   const problem = concurrencyProblem(n);
   if (problem) {
     throw new UsageError(`${label} ${problem} (got "${value.trim()}").`);
   }
   return n;
+}
+
+/**
+ * Parse a plain decimal number (RR-62): digits, plus an optional fraction
+ * when `fraction` is set. `Number()` alone also accepts `0x10`, `1e1`, `0b1`
+ * and `Infinity`, so a typo could turn into a silently different limit;
+ * anything else is `NaN`, which every range check rejects.
+ */
+function strictNumber(value: string, fraction: boolean): number {
+  const shape = fraction ? /^(?:\d+(?:\.\d*)?|\.\d+)$/ : /^\d+$/;
+  return shape.test(value) ? Number(value) : Number.NaN;
 }
 
 /** Client request limits (see `SnClientConfig.maxInFlight` / `rps`). */
@@ -278,7 +290,7 @@ export function parseRequestLimit(
   label: string,
 ): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
-  const n = Number(value.trim());
+  const n = strictNumber(value.trim(), name === "rps");
   const problem = limitProblem(name, n);
   if (problem) {
     throw new UsageError(`${label} ${problem} (got "${value.trim()}").`);
@@ -307,7 +319,8 @@ export function parseSwitch(
 ): boolean | undefined {
   const v = value?.trim().toLowerCase();
   if (v === undefined || v === "") return undefined;
-  const on = SWITCH_VALUES[v];
+  // RR-62: an own-key lookup, so `constructor` or `toString` is not a switch.
+  const on = Object.hasOwn(SWITCH_VALUES, v) ? SWITCH_VALUES[v] : undefined;
   if (on === undefined) {
     throw new UsageError(
       `${label} must be one of 0, 1, false, true, off, on, no, yes (got "${value?.trim()}").`,
@@ -651,7 +664,11 @@ function mergeDotEnv(
   const ns = p ? `SNPF_${p}_` : undefined;
   const merged: NodeJS.ProcessEnv = { ...env };
   for (const [key, value] of Object.entries(dotenv)) {
-    if (merged[key] !== undefined) continue;
+    // RR-62: an empty (or blank) real variable counts as unset, the same as
+    // everywhere else credentials are read, so it does not hide the `.env`
+    // value and leave the run with no auth.
+    const current = merged[key];
+    if (typeof current === "string" && current.trim() !== "") continue;
     if (ns !== undefined && key.startsWith(ns)) {
       const real = env[`SNPF_${key.slice(ns.length)}`];
       if (typeof real === "string" && real.length > 0) continue;
@@ -692,7 +709,7 @@ function resolveMfaFromEnv(env: NodeJS.ProcessEnv): SnMfa | undefined {
   ] as const) {
     const raw = env[label]?.trim();
     if (!raw) continue;
-    const n = Number(raw);
+    const n = strictNumber(raw, false);
     const problem = totpOptionsProblem({ [name]: n });
     if (problem) throw new UsageError(`${label}: ${problem} (got "${raw}").`);
     mfa[name] = n;
@@ -711,17 +728,32 @@ function basicAuth(
 }
 
 /**
+ * A secret read verbatim from the environment (a password or a key
+ * passphrase), RR-62: trailing line breaks are dropped, since they come from
+ * a secret file or a copied value and no one types them; a value that is
+ * empty or only whitespace counts as unset, so it is reported as a missing
+ * credential instead of being sent. Leading and inner spaces are kept: they
+ * can be part of a real password.
+ */
+function envSecret(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = env[name]?.replace(/[\r\n]+$/, "");
+  return value === undefined || value.trim() === "" ? undefined : value;
+}
+
+/**
  * Build a specific auth {@link PreflightAuth} kind from the environment, or
- * `undefined` when the inputs that kind requires are not all present.
+ * `undefined` when the inputs that kind requires are not all present. An
+ * `@path` value is read relative to `cwd`.
  */
 function buildAuthByKind(
   kind: string,
   env: NodeJS.ProcessEnv,
+  cwd?: string,
 ): PreflightAuth | undefined {
   switch (kind) {
     case "basic": {
       const user = env[ENV.user]?.trim();
-      const pass = env[ENV.pass];
+      const pass = envSecret(env, ENV.pass);
       return user && pass ? basicAuth(env, user, pass) : undefined;
     }
     case "token": {
@@ -735,7 +767,7 @@ function buildAuthByKind(
     case "oauth-password": {
       const { clientId, clientSecret, tokenUrl } = oauthCommon(env);
       const user = env[ENV.user]?.trim();
-      const pass = env[ENV.pass];
+      const pass = envSecret(env, ENV.pass);
       if (!clientId || !clientSecret || !user || !pass) return undefined;
       return {
         kind: "oauth-password",
@@ -772,8 +804,8 @@ function buildAuthByKind(
       const { clientId, clientSecret, tokenUrl } = oauthCommon(env);
       if (!clientId) return undefined;
       // The signing key and the (optional) pre-signed assertion support `@path`.
-      const assertion = readMaybeFile(env[ENV.jwtAssertion]);
-      const privateKey = readMaybeFile(env[ENV.jwtKey]);
+      const assertion = readMaybeFile(env[ENV.jwtAssertion], cwd);
+      const privateKey = readMaybeFile(env[ENV.jwtKey], cwd);
       if (!assertion && !privateKey) return undefined;
       const keyId = env[ENV.jwtKid]?.trim();
       const subject = env[ENV.jwtSub]?.trim();
@@ -802,9 +834,10 @@ function buildAuthByKind(
  * selector picks the method; otherwise the method is auto-detected, first match
  * winning:
  *
- * 1. `SNPF_OAUTH_CLIENT_ID` + `_SECRET` → an OAuth grant flow — `oauth-refresh`
- *    (refresh token present), else `oauth-jwt` (JWT key/assertion present), else
- *    `oauth-password` (user+pass present), else `oauth-client`.
+ * 1. `SNPF_OAUTH_CLIENT_ID` + `_SECRET` + a refresh token → `oauth-refresh`;
+ *    else the client id + a JWT key or assertion → `oauth-jwt` (the secret is
+ *    optional for it); else the client id + secret → `oauth-password`
+ *    (user+pass present), else `oauth-client`.
  * 2. `SNPF_TOKEN` → a static `oauth` bearer.
  * 3. `SNPF_API_KEY` → `apikey`.
  * 4. `SNPF_USER` + `SNPF_PASS` → `basic`, carrying an MFA one-time password
@@ -814,18 +847,20 @@ function buildAuthByKind(
  * Throws a {@link UsageError} naming the missing variable when a credential set
  * is only half there (RR-4) — e.g. `SNPF_USER` without `SNPF_PASS`, an OAuth
  * client id without its secret, or a known `SNPF_AUTH` kind whose inputs are
- * incomplete — instead of silently resolving to no auth.
+ * incomplete — instead of silently resolving to no auth. An `@path` JWT key
+ * or assertion is read relative to `cwd` (default `process.cwd()`).
  */
 export function resolveAuthFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   prefix?: string,
+  cwd?: string,
 ): PreflightAuth | undefined {
   const src = namespacedEnv(env, prefix);
   // RR-5 (DEV-6 = DX-2): an explicit selector is canonicalised up front, so a
   // typo or an unknown method is a config error rather than silently "no auth".
   const selector = canonicalAuthSelector(src[ENV.auth], prefix);
   const scoped = selector ? { ...src, [ENV.auth]: selector } : src;
-  const auth = detectAuth(scoped);
+  const auth = detectAuth(scoped, cwd);
   if (!auth) {
     // RR-4 (DX-1): half a credential set is a config error, not "no auth" —
     // a renamed CI secret must not turn the gate into a silent pass.
@@ -866,7 +901,9 @@ function canonicalAuthSelector(
 ): string | undefined {
   const value = raw?.trim().toLowerCase();
   if (!value) return undefined;
-  const canonical = AUTH_SELECTOR_ALIASES[value] ?? value;
+  const canonical = Object.hasOwn(AUTH_SELECTOR_ALIASES, value)
+    ? AUTH_SELECTOR_ALIASES[value]!
+    : value;
   if ((AUTH_SELECTORS as readonly string[]).includes(canonical))
     return canonical;
   const aliases = Object.entries(AUTH_SELECTOR_ALIASES)
@@ -961,26 +998,31 @@ function authGap(env: NodeJS.ProcessEnv, prefix?: string): string | undefined {
 }
 
 /** Auto-detect (or build the selected) auth; `undefined` when none resolves. */
-function detectAuth(src: NodeJS.ProcessEnv): PreflightAuth | undefined {
+function detectAuth(
+  src: NodeJS.ProcessEnv,
+  cwd?: string,
+): PreflightAuth | undefined {
   const selector = src[ENV.auth]?.trim();
-  if (selector) return buildAuthByKind(selector, src);
+  if (selector) return buildAuthByKind(selector, src, cwd);
 
   const { clientId, clientSecret } = oauthCommon(src);
+  if (clientId && clientSecret && src[ENV.oauthRefreshToken]?.trim())
+    return buildAuthByKind("oauth-refresh", src, cwd);
+  // RR-62: the JWT bearer grant needs no client secret, so a client id with
+  // a key or an assertion is detected before the secret pair is required.
+  if (clientId && (isSet(src, ENV.jwtKey) || isSet(src, ENV.jwtAssertion)))
+    return buildAuthByKind("oauth-jwt", src, cwd);
   if (clientId && clientSecret) {
-    if (src[ENV.oauthRefreshToken]?.trim())
-      return buildAuthByKind("oauth-refresh", src);
-    if (src[ENV.jwtKey]?.trim() || src[ENV.jwtAssertion]?.trim())
-      return buildAuthByKind("oauth-jwt", src);
-    if (src[ENV.user]?.trim() && src[ENV.pass])
-      return buildAuthByKind("oauth-password", src);
-    return buildAuthByKind("oauth-client", src);
+    if (src[ENV.user]?.trim() && envSecret(src, ENV.pass))
+      return buildAuthByKind("oauth-password", src, cwd);
+    return buildAuthByKind("oauth-client", src, cwd);
   }
   const token = src[ENV.token]?.trim();
   if (token) return { kind: "oauth", token };
   const apiKey = src[ENV.apiKey]?.trim();
   if (apiKey) return { kind: "apikey", apiKey };
   const user = src[ENV.user]?.trim();
-  const pass = src[ENV.pass];
+  const pass = envSecret(src, ENV.pass);
   if (user && pass) return basicAuth(src, user, pass);
   return undefined;
 }
@@ -991,14 +1033,16 @@ function detectAuth(src: NodeJS.ProcessEnv): PreflightAuth | undefined {
  * bundle and key passphrase are optional. Resolves independently of the header
  * auth — a client cert may accompany any method or stand alone. Throws a
  * {@link UsageError} when only one of the certificate and key is set (RR-4).
+ * An `@path` value is read relative to `cwd` (default `process.cwd()`).
  */
 export function resolveTlsFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   prefix?: string,
+  cwd?: string,
 ): SnTls | undefined {
   const src = namespacedEnv(env, prefix);
-  const cert = readMaybeFile(src[ENV.mtlsCert]);
-  const key = readMaybeFile(src[ENV.mtlsKey]);
+  const cert = readMaybeFile(src[ENV.mtlsCert], cwd);
+  const key = readMaybeFile(src[ENV.mtlsKey], cwd);
   if (!cert && !key) return undefined;
   if (!cert || !key) {
     // RR-4: a client certificate without its key (or the reverse) is a
@@ -1011,9 +1055,9 @@ export function resolveTlsFromEnv(
     );
   }
   const tls: SnTls = { cert, key };
-  const ca = readMaybeFile(src[ENV.mtlsCa]);
+  const ca = readMaybeFile(src[ENV.mtlsCa], cwd);
   if (ca) tls.ca = ca;
-  const passphrase = src[ENV.mtlsPassphrase];
+  const passphrase = envSecret(src, ENV.mtlsPassphrase);
   if (passphrase) tls.passphrase = passphrase;
   return tls;
 }
@@ -1224,15 +1268,89 @@ function assertSeverityConfigType(config: PreflightConfig): void {
 /**
  * Credentials are env-only (F-X-11): a config-file key that looks like an MFA
  * seed or code is refused rather than ignored, so a seed committed to a config
- * file fails the run instead of silently doing nothing.
+ * file fails the run instead of silently doing nothing. RR-62: the whole tree
+ * is searched (`options`, `checks.<name>`, arrays of objects), not only the
+ * top level. The keys of `checks` and `severity` are check names, not
+ * settings, so only their values are searched.
  */
 function assertNoMfaInConfig(config: PreflightConfig): void {
-  for (const key of Object.keys(config)) {
-    if (/mfa|totp|otp/i.test(key)) {
+  const NAME_MAPS = new Set(["checks", "severity"]);
+  const visit = (value: unknown, path: string, namesOnly: boolean): void => {
+    if (Array.isArray(value)) {
+      value.forEach((entry, i) => visit(entry, `${path}[${i}]`, false));
+      return;
+    }
+    if (!isPlainObject(value)) return;
+    for (const [key, entry] of Object.entries(value)) {
+      const at = path ? `${path}.${key}` : key;
+      if (!namesOnly && /mfa|totp|otp/i.test(key)) {
+        throw new UsageError(
+          `Config key "${at}" looks like an MFA credential. Credentials are read only from the environment: set ${ENV.mfaTotpSecret} or ${ENV.mfaCode}.`,
+        );
+      }
+      visit(entry, at, path === "" && NAME_MAPS.has(key));
+    }
+  };
+  visit(config, "", false);
+}
+
+/**
+ * Fail closed on mistyped core config-file fields (RR-62). A JSON config is
+ * untyped at run time: a numeric `instanceUrl`, an array `scope`, an object
+ * `updateSetId`, a string `select` or an array `options` used to load and
+ * then either vanish (a falsy value fell through to the environment), reach
+ * the query guard by accident or crash later on a string method. Run on the
+ * file's own values, before the environment fills any gap.
+ */
+function assertCoreConfigTypes(config: PreflightConfig): void {
+  const raw = config as Record<string, unknown>;
+  for (const field of ["instanceUrl", "scope", "updateSetId"]) {
+    const value = raw[field];
+    if (value !== undefined && typeof value !== "string") {
       throw new UsageError(
-        `Config key "${key}" looks like an MFA credential. Credentials are read only from the environment: set ${ENV.mfaTotpSecret} or ${ENV.mfaCode}.`,
+        `Config ${field} must be a string, got ${describeJson(value)}.`,
       );
     }
+  }
+  const select = raw.select;
+  if (select !== undefined) {
+    if (!isPlainObject(select)) {
+      throw new UsageError(
+        `Config select must be an object such as { "only": ["check-name"] } or { "skip": [...] }, got ${describeJson(select)}.`,
+      );
+    }
+    for (const list of ["only", "skip"]) {
+      const names = select[list];
+      if (
+        names !== undefined &&
+        !(Array.isArray(names) && names.every((n) => typeof n === "string"))
+      ) {
+        throw new UsageError(
+          `Config select.${list} must be an array of check names, got ${describeJson(names)}.`,
+        );
+      }
+    }
+  }
+  if (raw.options !== undefined && !isPlainObject(raw.options)) {
+    throw new UsageError(
+      `Config options must be an object of option values, got ${describeJson(raw.options)}.`,
+    );
+  }
+}
+
+/**
+ * Reject a malformed proxy URL at load time (RR-62), so `config validate`
+ * and a run both stop with a usage error naming the source instead of the
+ * client failing at construction. The value is never echoed: it may carry
+ * credentials.
+ */
+function assertProxyUrl(config: PreflightConfig, source: string): void {
+  const proxy = config.proxy;
+  if (typeof proxy !== "string" || proxy.trim() === "") return;
+  try {
+    parseProxyUrl(proxy, source);
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -1305,6 +1423,10 @@ export async function loadConfig(
 
   const configPath = findConfigFile(cwd, opts.configPath);
   const config = configPath ? await readConfigFile(configPath) : {};
+  // RR-62: the file's own field types are checked before the environment
+  // fills any gap, so a mistyped value is a usage error, not a fallback.
+  assertCoreConfigTypes(config);
+  assertProxyConfigTypes(config);
 
   const env = namespacedEnv(fullEnv, opts.envPrefix);
 
@@ -1337,9 +1459,14 @@ export async function loadConfig(
     if (note) (opts.onWarning ?? (() => {}))(note);
   }
 
-  // Fail closed at load time on a mistyped proxy/noProxy config value (SR-5)
-  // before it can reach the client as a silent bypass or a mid-request crash.
-  assertProxyConfigTypes(config);
+  // Fail closed at load time on a malformed proxy URL (RR-62) before it can
+  // reach the client; its type was checked above (SR-5).
+  assertProxyUrl(
+    config,
+    sources.proxy === "env"
+      ? suppliedEnvName(fullEnv, ENV.proxy, opts.envPrefix)
+      : `proxy in ${configPath ? basename(configPath) : "the config file"}`,
+  );
   assertBaselineConfigType(config);
   assertSeverityConfigType(config);
   assertFailOnConfigType(config);
@@ -1352,10 +1479,10 @@ export async function loadConfig(
 
   const withCredentials = opts.credentials ?? true;
   const auth = withCredentials
-    ? resolveAuthFromEnv(fullEnv, opts.envPrefix)
+    ? resolveAuthFromEnv(fullEnv, opts.envPrefix, cwd)
     : undefined;
   const tls = withCredentials
-    ? resolveTlsFromEnv(fullEnv, opts.envPrefix)
+    ? resolveTlsFromEnv(fullEnv, opts.envPrefix, cwd)
     : undefined;
 
   const limits: RequestLimits = {};

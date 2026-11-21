@@ -6,9 +6,51 @@
  * warnings, and is emitted as `schemas/preflight.config.v1.json`.
  */
 import { closestNames } from "../catalogue.js";
+import { normaliseInstanceUrl } from "../config.js";
+import { parseProxyUrl } from "../http/proxy.js";
 import type { Check } from "../types.js";
 import { formatIssue, o, parse } from "./dsl.js";
-import type { Issue, JsonSchema, ObjectSchema, Schema, Shape } from "./dsl.js";
+import type {
+  Issue,
+  JsonSchema,
+  ObjectSchema,
+  Schema,
+  Shape,
+  StringFormat,
+} from "./dsl.js";
+
+/** True when `fn` accepts `value` without throwing. */
+function accepts(fn: (value: string) => unknown, value: string): boolean {
+  try {
+    fn(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The value formats the loader enforces (RR-62), so `config validate` and
+ * the editor schema reject what a run would reject. A blank value means
+ * "unset" at run time and passes.
+ */
+const FORMATS = {
+  instanceUrl: {
+    expected: "an http(s) URL or a bare host",
+    test: (v) =>
+      v.trim() === "" ||
+      accepts((u) => normaliseInstanceUrl(u, "instanceUrl"), v),
+  },
+  identifier: {
+    expected: "a ServiceNow identifier ([A-Za-z0-9_.-])",
+    test: (v) => /^\s*[A-Za-z0-9_.-]*\s*$/.test(v),
+    pattern: /^\s*[A-Za-z0-9_.-]*\s*$/,
+  },
+  proxy: {
+    expected: "an http(s) proxy URL",
+    test: (v) => v.trim() === "" || accepts((u) => parseProxyUrl(u), v),
+  },
+} satisfies Record<string, StringFormat>;
 
 /** Where the published config schema lives (the `$id`). */
 export const CONFIG_SCHEMA_ID =
@@ -44,15 +86,22 @@ export function buildConfigSchema(checks: readonly Check[]): ObjectSchema {
     {
       instanceUrl: o.optional(
         o.string({
+          format: FORMATS.instanceUrl,
           description:
             "Base URL of the target instance (https://<instance>.service-now.com). A bare host gets https:// prepended. A cleartext http:// URL is refused while credentials are set, unless --allow-insecure-http or SNPF_ALLOW_INSECURE_HTTP=1 is given (loopback hosts are exempt); the opt-in is not a config key.",
         }),
       ),
       scope: o.optional(
-        o.string({ description: "Target scope name or scoped-app sys_id." }),
+        o.string({
+          format: FORMATS.identifier,
+          description: "Target scope name or scoped-app sys_id.",
+        }),
       ),
       updateSetId: o.optional(
-        o.string({ description: "Target update set sys_id." }),
+        o.string({
+          format: FORMATS.identifier,
+          description: "Target update set sys_id.",
+        }),
       ),
       select: o.optional(
         o.object(
@@ -75,7 +124,10 @@ export function buildConfigSchema(checks: readonly Check[]): ObjectSchema {
         }),
       ),
       proxy: o.optional(
-        o.string({ description: "Outbound HTTP(S) proxy URL." }),
+        o.string({
+          format: FORMATS.proxy,
+          description: "Outbound HTTP(S) proxy URL.",
+        }),
       ),
       noProxy: o.optional(
         o.string({

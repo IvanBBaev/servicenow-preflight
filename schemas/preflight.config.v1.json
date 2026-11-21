@@ -11,11 +11,13 @@
     },
     "scope": {
       "description": "Target scope name or scoped-app sys_id.",
-      "type": "string"
+      "type": "string",
+      "pattern": "^\\s*[A-Za-z0-9_.-]*\\s*$"
     },
     "updateSetId": {
       "description": "Target update set sys_id.",
-      "type": "string"
+      "type": "string",
+      "pattern": "^\\s*[A-Za-z0-9_.-]*\\s*$"
     },
     "select": {
       "description": "Run only these checks, or all except these.",

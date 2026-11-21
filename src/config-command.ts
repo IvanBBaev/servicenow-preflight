@@ -118,6 +118,13 @@ async function migrate(
   }
   const raw = await readConfigFile(path);
   const result = migrateConfig(raw as Record<string, unknown>, checks);
+  if (result.problem) throw new UsageError(`${shown}: ${result.problem}.`);
+  if (result.kept.length > 0) {
+    // RR-62: say what stays behind instead of leaving it silently.
+    process.stderr.write(
+      `${shown}: left in options (no selected check declares them): ${result.kept.join(", ")}.\n`,
+    );
+  }
   if (!result.changed) {
     process.stdout.write(`${shown} is already in the checks layout.\n`);
     return;

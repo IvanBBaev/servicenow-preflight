@@ -133,18 +133,36 @@ function make<T>(
   };
 }
 
-function string(opts: Common & { nonEmpty?: boolean } = {}): Schema<string> {
-  const expected = opts.nonEmpty ? "non-empty string" : "string";
+/** A string format: `test` decides, `expected` names it in messages. */
+export interface StringFormat {
+  test: (value: string) => boolean;
+  expected: string;
+  /** The same rule as a JSON Schema `pattern`, when a regex can express it. */
+  pattern?: RegExp;
+}
+
+function string(
+  opts: Common & { nonEmpty?: boolean; format?: StringFormat } = {},
+): Schema<string> {
+  const expected =
+    opts.format?.expected ?? (opts.nonEmpty ? "non-empty string" : "string");
   return make<string>(
     "string",
     expected,
     (value, path, issues) => {
-      if (typeof value !== "string" || (opts.nonEmpty && value.trim() === "")) {
+      if (
+        typeof value !== "string" ||
+        (opts.nonEmpty && value.trim() === "") ||
+        (opts.format && !opts.format.test(value))
+      ) {
         mismatch(issues, path, expected, value);
       }
     },
-    () =>
-      opts.nonEmpty ? { type: "string", minLength: 1 } : { type: "string" },
+    () => ({
+      type: "string",
+      ...(opts.nonEmpty ? { minLength: 1 } : {}),
+      ...(opts.format?.pattern ? { pattern: opts.format.pattern.source } : {}),
+    }),
     opts.description,
   );
 }
@@ -265,7 +283,8 @@ function object(
       }
       if (!report) return;
       for (const key of Object.keys(value)) {
-        if (key in shape || extra.has(key)) continue;
+        // RR-62: own keys only, so `constructor` or `toString` is unknown.
+        if (Object.hasOwn(shape, key) || extra.has(key)) continue;
         issues.push({
           path: joinPath(path, key),
           message: "unknown key",

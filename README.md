@@ -568,12 +568,16 @@ targets (`10.0.0.0/8`, `fd00::/8`), or `*` (bypass everything). Any other
 wildcard form never matches, so the proxy stays in use.
 
 **Detection precedence** (with `SNPF_AUTH` unset, first match wins): OAuth client
-id + secret (→ `oauth-refresh` if a refresh token is present, else `oauth-jwt` if
-a JWT key/assertion is, else `oauth-password` if user + pass are, else
-`oauth-client`) → `SNPF_TOKEN` → `SNPF_API_KEY` → `SNPF_USER` + `SNPF_PASS` → no
-header auth. Mutual TLS (`SNPF_MTLS_*`) resolves **independently** and attaches on
-top of whatever is selected. A `.env` file in the working directory is loaded
-automatically, but **real environment variables always win** over it — also
+id + secret + refresh token → `oauth-refresh`; client id + JWT key/assertion →
+`oauth-jwt` (the client secret is optional); client id + secret →
+`oauth-password` if user + pass are set, else `oauth-client`; then `SNPF_TOKEN` →
+`SNPF_API_KEY` → `SNPF_USER` + `SNPF_PASS` → no header auth. Mutual TLS
+(`SNPF_MTLS_*`) resolves **independently** and attaches on top of whatever is
+selected. An `@path` value is read relative to the working directory the config
+is loaded from. A password or passphrase loses a trailing newline (a secret read
+from a file); a blank one is an error. A `.env` file in the working directory is
+loaded automatically, but **real environment variables always win** over it (an
+empty or blank real variable counts as unset and does not hide the `.env` value) — also
 across an instance namespace: a `.env` `SNPF_PROD_PROXY` is dropped when the
 real environment sets `SNPF_PROXY`. Its values are read into a private copy and
 are never exported into `process.env`. The file follows the dotenv grammar:
@@ -654,8 +658,10 @@ accept any keys.
   `scope` names) without reading the environment or `.env`.
 - `snpf config migrate` shows, as a unified diff, the config with each shared
   `options` key moved into the `checks` block of every check that declares it
-  (an existing per-check value wins). `--write` rewrites the file atomically.
-  JSON configs only.
+  (an existing per-check value wins). Only checks the config's `select` keeps
+  receive options; keys no selected check declares stay in `options` and are
+  listed on stderr. An `options` value that is not an object exits `2`.
+  `--write` rewrites the file atomically. JSON configs only.
 
 A normal `run` does not fail on these problems in 1.x: it prints each one to
 stderr once as `servicenow-preflight: config warning: …` and carries on.

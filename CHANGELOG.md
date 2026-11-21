@@ -676,6 +676,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Config type checks, strict number and switch parsing, credential edge
+  cases** (RR-62, CFG-13…CFG-16). Behaviour changes — values that loaded
+  before can now be rejected with exit `2`:
+  - Number variables (`SNPF_CONCURRENCY`, request limits, MFA digits/period)
+    accept only plain decimal digits (a decimal fraction for the rate);
+    `0x10`, `1e1`, `0b11` and `Infinity` are rejected. Switch variables and
+    `SNPF_AUTH` no longer accept inherited object names such as
+    `constructor`.
+  - A config file whose `instanceUrl`, `scope` or `updateSetId` is not a
+    string (including `null`), whose `select` / `options` is not an object,
+    or whose `select.only` / `select.skip` is not a list of names is a load
+    error. Non-string `proxy` / `noProxy` values are rejected even when the
+    environment wins by precedence. A malformed `proxy` URL (file or
+    `SNPF_PROXY`) fails at load instead of at the first request.
+  - MFA-looking keys are rejected at any depth of the config file, not only
+    at the top level.
+  - `config validate` and the JSON Schema check the format of `instanceUrl`,
+    `proxy`, `scope` and `updateSetId`, and report `constructor` /
+    `toString` as unknown keys.
+  - An empty or blank real `SNPF_*` variable no longer hides the same key
+    from `.env`. `@path` values resolve against the directory the config is
+    loaded from, not the process directory. A client id with a JWT key or
+    assertion is detected as `oauth-jwt` without a client secret. Passwords
+    and the mTLS passphrase lose a trailing newline; a blank one is an
+    error.
+  - `config migrate` moves options only to checks the config's `select`
+    keeps, lists the keys it leaves in `options`, and exits `2` on an
+    `options` value that is not an object.
+
 - **`.env` grammar, recording redaction and file modes, trace paths**
   (RR-61, RR-30, CFG-4, CFG-5, CFG-6, CFG-17, CFG-18, SEC-9) — **behaviour
   changes:**
