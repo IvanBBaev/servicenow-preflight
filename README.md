@@ -111,6 +111,21 @@ defaults); with `--yes` or without a TTY it uses the flags only and never
 waits for input. An existing file is never overwritten without `--force` —
 `init` exits `2` and names the files, and writes nothing.
 
+Every target is checked before anything is written: a symlink anywhere on a
+target's path is refused even with `--force` (`init` never writes through or
+replaces one, so a shared `.gitignore` link stays as it is), and so is a file
+where a directory must go or a directory where a file must go. If a write
+still fails, the files written so far get their old content back and new
+ones are removed.
+
+The generated pipeline runs on manual dispatch and on pushes to `main`, **not
+on pull requests**: the job holds the instance credentials, and a pull request
+from the same repository could change the config or `.env` the run reads. The
+`pull_request` (Azure `pr`) trigger is there as a comment to enable when every
+PR author is trusted with those credentials. The pipeline pins this build's
+release (`@vX.Y.Z`); a build without a release version (a git checkout) refuses
+`--ci` instead of pinning `main`.
+
 `init --check` runs [`doctor`](#readiness-check-doctor) against what it just
 wrote (the `dev` instance with `--multi`) once the credentials are in the
 environment; it exits `1` when a doctor row fails.

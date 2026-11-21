@@ -676,6 +676,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`init` safety: CI trigger and pin, transactional apply, symlinks** (RR-64,
+  CFG-8, CFG-9).
+  - **Security:** the generated GitHub workflow no longer runs on
+    `pull_request` — it runs on `workflow_dispatch` and on pushes to `main`.
+    The job holds the instance credentials, and a pull request from the same
+    repository could edit the config or `.env` the run reads. The
+    `pull_request` trigger is a comment to enable when every PR author is
+    trusted. The Azure pipeline likewise moves from `pr: [main]` to
+    `trigger: main` with `pr: none`. Pipelines already scaffolded are not
+    touched; review their triggers.
+  - The CI file always pins this build's release (`@vX.Y.Z`, the GitLab
+    include tag, the `npx` version). A build without a release version (for
+    example `unknown` in a git checkout) now refuses `--ci github|gitlab|azure`
+    with exit `2` instead of pinning `@main` / `latest`.
+  - Every target is checked before anything is written, without following
+    links: a symlink anywhere on a target's path (a dangling one included) is
+    refused even with `--force`, so a symlinked shared `.gitignore` is no
+    longer replaced by a regular file and nothing is written through a link.
+    A file where a directory must go (`.github` as a file) or a directory
+    where a file must go is refused up front with nothing written, where it
+    used to fail with `ENOTDIR` and leave half a scaffold.
+  - A write that still fails rolls back: overwritten files get their old
+    content back, new files and the directories `init` created are removed.
+
 - **Config type checks, strict number and switch parsing, credential edge
   cases** (RR-62, CFG-13…CFG-16). Behaviour changes — values that loaded
   before can now be rejected with exit `2`:

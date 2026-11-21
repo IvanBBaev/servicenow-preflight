@@ -4,8 +4,8 @@
  * {@link applyInit} writes the plan. Credentials are never written: `init`
  * only prints the environment variable names to set.
  */
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { lstatSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { writeAtomic } from "./atomic-write.js";
 import { UsageError } from "./config.js";
 import { isSafeIdentifier } from "./http/query.js";
@@ -188,12 +188,28 @@ function ciEnv(answers: InitAnswers): string[] {
   ];
 }
 
+/** A release version (`x.y.z`, optional prerelease): the only thing CI pins to. */
+const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+/**
+ * CFG-8: the CI file pins this build's release version, never a moving ref
+ * (`@main`, `latest`). A build without one (a git checkout, `unknown`) refuses
+ * to scaffold CI rather than emit an unpinned pipeline.
+ */
+function ciTag(version: string): string {
+  if (RELEASE_VERSION.test(version)) return version;
+  throw new UsageError(
+    `init cannot pin the CI pipeline: this build's version ${JSON.stringify(version)} is not a release (x.y.z). Install a released servicenow-preflight, or pass --ci none.`,
+  );
+}
+
 function ciFile(
   answers: InitAnswers,
   version: string,
 ): { path: string; content: string } | undefined {
+  if (answers.ci === "none") return undefined;
   const names = ciEnv(answers);
-  const tag = /^\d+\.\d+\.\d+/.test(version) ? version : "latest";
+  const tag = ciTag(version);
   const args = answers.multi ? `run ${MULTI_INSTANCE}` : "run";
   switch (answers.ci) {
     case "github":
@@ -201,7 +217,15 @@ function ciFile(
         path: ".github/workflows/preflight.yml",
         content: [
           "name: ServiceNow preflight",
-          "on: [workflow_dispatch, pull_request]",
+          // CFG-8: the job gets the instance credentials, so it never runs
+          // on pull_request by default: a same-repo PR could edit the config
+          // or `.env` the run reads and send them elsewhere.
+          "on:",
+          "  workflow_dispatch:",
+          "  push:",
+          "    branches: [main]",
+          "  # pull_request: runs with the instance secrets above. Enable it only",
+          "  # when every PR author is trusted with those credentials.",
           "",
           "jobs:",
           "  preflight:",
@@ -211,7 +235,7 @@ function ciFile(
           "      security-events: write # to upload SARIF",
           "    steps:",
           "      - uses: actions/checkout@v5",
-          `      - uses: IvanBBaev/servicenow-preflight@${tag === "latest" ? "main" : `v${tag}`}`,
+          `      - uses: IvanBBaev/servicenow-preflight@v${tag}`,
           "        env:",
           ...names.map((n) => `          ${n}: \${{ secrets.${n} }}`),
           ...(answers.multi
@@ -226,7 +250,7 @@ function ciFile(
         content: [
           "# Set " + names.join(", ") + " as masked CI/CD variables.",
           "include:",
-          `  - remote: "https://raw.githubusercontent.com/IvanBBaev/servicenow-preflight/${tag === "latest" ? "main" : `v${tag}`}/ci/gitlab/servicenow-preflight.gitlab-ci.yml"`,
+          `  - remote: "https://raw.githubusercontent.com/IvanBBaev/servicenow-preflight/v${tag}/ci/gitlab/servicenow-preflight.gitlab-ci.yml"`,
           "",
           "servicenow-preflight:",
           "  variables:",
@@ -240,9 +264,14 @@ function ciFile(
         path: "azure-pipelines.yml",
         content: [
           "# Define " + names.join(", ") + " as (secret) pipeline variables.",
-          "trigger: none",
-          "pr:",
-          "  - main",
+          // CFG-8: no PR trigger by default; the job holds the credentials.
+          "trigger:",
+          "  branches:",
+          "    include:",
+          "      - main",
+          "# pr: runs with the secret variables above. Enable it only when every",
+          "# PR author is trusted with those credentials.",
+          "pr: none",
           "",
           "pool:",
           "  vmImage: ubuntu-latest",
@@ -265,8 +294,6 @@ function ciFile(
           "",
         ].join("\n"),
       };
-    default:
-      return undefined;
   }
 }
 
@@ -277,39 +304,126 @@ export interface InitResult {
   appended: string[];
 }
 
+/** What is on disk at one planned target, found before anything is written. */
+interface Target {
+  op: FileOp;
+  abs: string;
+  /** The current content, when the target is an existing regular file. */
+  before?: string;
+  /** Directories under `cwd` the write will create, outermost first. */
+  newDirs: string[];
+}
+
 /**
- * Write the plan under `cwd`. Every `create` target is checked first: an
- * existing one without `force` refuses the whole plan (nothing written).
+ * CFG-9: look at a target without following links. Every path segment under
+ * `cwd` is `lstat`ed: a symlink anywhere is refused (`init` never writes
+ * through or replaces one, even with `--force`), a non-directory on the way
+ * and a non-file at the end are refused, so the write cannot fail half-way.
+ */
+function inspect(cwd: string, op: FileOp): Target {
+  const abs = resolve(cwd, op.path);
+  const segments = op.path.split("/");
+  const newDirs: string[] = [];
+  let current = cwd;
+  for (const [i, segment] of segments.entries()) {
+    current = join(current, segment);
+    const shown = segments.slice(0, i + 1).join("/");
+    const last = i === segments.length - 1;
+    let st;
+    try {
+      st = lstatSync(current);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      if (!last) newDirs.push(current);
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      throw new UsageError(
+        `init will not write through the symlink ${shown}; replace it with a regular ${last ? "file" : "directory"} or edit the files by hand.`,
+      );
+    }
+    if (!last && !st.isDirectory()) {
+      throw new UsageError(
+        `init needs ${shown} to be a directory, but it is a file.`,
+      );
+    }
+    if (last && !st.isFile()) {
+      throw new UsageError(
+        `init would write ${shown}, but it is not a regular file.`,
+      );
+    }
+    if (last) return { op, abs, before: readFileSync(abs, "utf8"), newDirs };
+  }
+  return { op, abs, newDirs };
+}
+
+/**
+ * Write the plan under `cwd`. Every target is checked first (CFG-9): an
+ * existing `create` target without `force`, a symlink or a wrong file type
+ * refuses the whole plan with nothing written. A write that still fails
+ * rolls back: files written so far get their old content back (or are
+ * removed), and the directories `init` created are removed again.
  */
 export function applyInit(
   cwd: string,
   ops: readonly FileOp[],
   { force }: { force: boolean },
 ): InitResult {
-  const conflicts = ops.filter(
-    (op) => op.kind === "create" && existsSync(resolve(cwd, op.path)),
+  const targets = ops.map((op) => inspect(cwd, op));
+  const conflicts = targets.filter(
+    (t) => t.op.kind === "create" && t.before !== undefined,
   );
   if (conflicts.length > 0 && !force) {
     throw new UsageError(
-      `init would overwrite ${conflicts.map((op) => op.path).join(", ")}; pass --force to replace ${conflicts.length === 1 ? "it" : "them"}.`,
+      `init would overwrite ${conflicts.map((t) => t.op.path).join(", ")}; pass --force to replace ${conflicts.length === 1 ? "it" : "them"}.`,
     );
   }
   const result: InitResult = { created: [], overwritten: [], appended: [] };
-  for (const op of ops) {
-    const abs = resolve(cwd, op.path);
-    if (op.kind === "create") {
-      (existsSync(abs) ? result.overwritten : result.created).push(op.path);
-      writeAtomic(abs, op.content);
-      continue;
-    }
-    const before = existsSync(abs) ? readFileSync(abs, "utf8") : "";
-    const next = appendLines(before, op.lines);
-    if (next !== before) {
+  const written: Target[] = [];
+  const createdDirs = new Set<string>();
+  try {
+    for (const target of targets) {
+      const { op, abs, before } = target;
+      const next =
+        op.kind === "create" ? op.content : appendLines(before ?? "", op.lines);
+      if (next === before) continue;
+      for (const dir of target.newDirs) createdDirs.add(dir);
+      written.push(target);
       writeAtomic(abs, next);
-      result.appended.push(op.path);
+      if (op.kind === "append-lines") result.appended.push(op.path);
+      else
+        (before === undefined ? result.created : result.overwritten).push(
+          op.path,
+        );
     }
+  } catch (err) {
+    rollBack(written, createdDirs);
+    throw err;
   }
   return result;
+}
+
+/** Undo the writes of a failed {@link applyInit}, best effort, newest first. */
+function rollBack(written: readonly Target[], createdDirs: Set<string>): void {
+  for (const { abs, before } of [...written].reverse()) {
+    try {
+      if (before === undefined) rmSync(abs, { force: true });
+      else writeAtomic(abs, before);
+    } catch {
+      // Keep undoing the rest; the original error is what the user sees.
+    }
+  }
+  // Deepest first, so a parent is empty by the time it is removed.
+  const dirs = [...createdDirs].sort(
+    (a, b) => b.split(sep).length - a.split(sep).length,
+  );
+  for (const dir of dirs) {
+    try {
+      rmdirSync(dir);
+    } catch {
+      // Not empty (or already gone): leave it.
+    }
+  }
 }
 
 /** Add each line `text` lacks (exact, trimmed match), keeping a final newline. */
