@@ -676,6 +676,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Drift/sync accuracy** (RR-65; ST-12…ST-14, ST-18, ST-25…ST-29, CFG-19).
+  Manifest changes — the format stays `version: 1`, and older builds read the
+  new files (they ignore, and drop on rewrite, the additive `aliases` field):
+  - Logical-id slugs keep letters, marks and digits of every script (NFKC,
+    lowercased). ASCII names slug as before, but a name with non-ASCII
+    letters now gets a new id on its next fresh pull (`Café` → `café`, not
+    `caf`; a Cyrillic name no longer collapses to `unnamed`). Committed ids
+    are kept by the merge; the new id is recorded as an alias.
+  - Tests or suites in one scope whose names slug alike now get their
+    `sys_id` prefix appended (`login-1a2b3c4d`) instead of failing the sync.
+    A collision that only appears after the merge is still refused.
+  - A test the merge matches under a different fresh id (a rename) keeps its
+    committed id and records the fresh one in a new, sorted `aliases` list.
+    A malformed `aliases` value is exit `2` on load.
+  - `lastRun.at` is stored as ISO UTC (`2026-06-30T08:15:00Z`) instead of the
+    raw instance datetime.
+  - Every sync stamps `syncedAt` (the current time when no `now` is given),
+    and `mergeManifest` never inherits the committed `syncedAt`.
+  - Arrays and app lists serialise in code-unit order, not host-locale order,
+    so a manifest is byte-identical across machines. App scopes are deduped
+    case-insensitively on sync.
+  - `sync` holds an exclusive `<manifest>.lock` file for the whole
+    load → merge → write. A second concurrent sync of the same instance is
+    exit `2` and names the lock. A lock left by a killed process must be
+    deleted by hand. The library helper is `withManifestLock`.
+
+  Drift changes — some compares that passed or warned before now fail:
+  - Instance parity compares the release family case- and
+    whitespace-insensitively (`Yokohama` = `yokohama `). When both
+    `glide.war` values parse, it orders the build as a (family, patch,
+    hotfix) tuple: a target on an older patch or hotfix **fails**
+    (`patch-behind`), and a newer one still warns. The `glide.war`-only
+    fallback does the same.
+  - A `syncedAt` without a time zone (e.g. `2026-11-20 11:59:00`) is
+    unreadable, not host-local time: freshness warns, and fails under
+    `--max-age`.
+  - A rename alias matches: a source test is not missing when the target
+    carries it under one of its aliases, and the target test is not extra.
+  - A new `source-test-runs` row judges the source's recorded last runs
+    (`sync --with-last-run`). A last run that did not pass, or no run while
+    others have one, warns. The new `drift --require-passing-runs` flag
+    (`requirePassingRuns` on `runDrift`) makes it fail, and also fails when
+    no runs are recorded at all. Manifests without runs get no row.
+  - App ids compare case-insensitively. A manifest recording one app id twice
+    (case-folded) fails app parity instead of comparing an arbitrary one.
+  - Versions compare exactly at any size (BigInt segments, no rounding
+    above 2^53), accept a leading `v`, and order a semver pre-release below
+    its release (`1.2.3-rc.1` < `1.2.3`); a `+build` suffix is ignored.
+  - Drift report lists sort in code-unit order.
+  - API: `compareFamilies` now returns `number | null`, and `null` when
+    either side is not a known family; it also accepts a `glide-` prefix and
+    any case. The `platform-release` check fails closed on an unknown
+    `minRelease`. New exports: `lastRunResults`, `SOURCE_RUNS_CHECK`,
+    `LastRunOptions`, `withManifestLock`, `ManifestLockOptions`.
+
 - **`init` safety: CI trigger and pin, transactional apply, symlinks** (RR-64,
   CFG-8, CFG-9).
   - **Security:** the generated GitHub workflow no longer runs on

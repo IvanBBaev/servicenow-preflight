@@ -66,9 +66,12 @@ test("slugify returns an empty string for empty or punctuation-only input", () =
   assert.equal(slugify("***"), "");
 });
 
-test("slugify collapses non-ascii-word characters to hyphens", () => {
-  // Only [a-z0-9] survive; accented/unicode letters collapse to a single hyphen.
-  assert.equal(slugify("Café Münchén"), "caf-m-nch-n");
+test("slugify keeps letters of any script and collapses the rest to hyphens (RR-65 ST-13)", () => {
+  // Accented and non-Latin letters survive (NFKC, lowercased); punctuation and
+  // spaces collapse to a single hyphen.
+  assert.equal(slugify("Café Münchén"), "café-münchén");
+  assert.equal(slugify("Вход / Изход"), "вход-изход");
+  assert.equal(slugify("Ｌｏｇｉｎ"), "login");
 });
 
 // --- logicalId -------------------------------------------------------------
@@ -1134,9 +1137,12 @@ test("mergeManifest preserves the committed logical id when matched by sysId", (
     suites: [],
   };
   const merged = mergeManifest(existing, incoming);
+  // RR-65 (ST-14): the fresh id is kept as an alias so drift still matches a
+  // target synced under the new name.
   assert.deepEqual(merged.tests, [
     {
       id: "committed/login",
+      aliases: ["fresh/login"],
       sysId: "shared-sys",
       name: "Login Renamed",
       active: true,
@@ -1158,7 +1164,12 @@ test("mergeManifest matches by name and keeps the committed id while updating sy
   };
   const merged = mergeManifest(existing, incoming);
   assert.deepEqual(merged.tests, [
-    { id: "committed/login", sysId: "new-sys", name: "Login" },
+    {
+      id: "committed/login",
+      aliases: ["prod/login"],
+      sysId: "new-sys",
+      name: "Login",
+    },
   ]);
 });
 
@@ -1306,6 +1317,7 @@ test("mergeManifest carries volatile fields (active, covers, lastRun) from incom
   const merged = mergeManifest(existing, incoming);
   assert.deepEqual(merged.tests[0], {
     id: "committed/login",
+    aliases: ["fresh/login"],
     sysId: "shared",
     name: "Login",
     active: false,
@@ -1408,7 +1420,7 @@ test("mergeManifest leaves a suite testId untouched when it was not remapped", (
   ]);
 });
 
-test("mergeManifest prefers incoming url/scope/syncedAt but falls back to existing for each (CC-38)", () => {
+test("mergeManifest prefers incoming url/scope/syncedAt; url/scope fall back, syncedAt never does (CC-38, RR-65 ST-29)", () => {
   const existing = {
     instance: "dev",
     url: "https://old.service-now.com",
@@ -1431,15 +1443,15 @@ test("mergeManifest prefers incoming url/scope/syncedAt but falls back to existi
   assert.equal(merged1.scope, "x_new");
   assert.equal(merged1.syncedAt, "2026-07-04T00:00:00.000Z");
 
-  // CC-38: a library caller that pulls WITHOUT `opts.now` produces a snapshot
-  // with no `syncedAt`. Taking it verbatim (the old behaviour) would erase the
-  // last-known sync time and make the manifest read as never-synced, failing the
-  // freshness gate. The committed value must be preserved instead.
+  // RR-65 (ST-29): a snapshot without `syncedAt` must not inherit the committed
+  // (older) sync time — that stamped fresh content as synced long ago. A pull
+  // always stamps one now; a hand-built snapshot merges to "never synced".
   const incomingWithout = { instance: "dev", tests: [], suites: [] };
   const merged2 = mergeManifest(existing, incomingWithout);
   assert.equal(merged2.url, "https://old.service-now.com");
   assert.equal(merged2.scope, "x_old");
-  assert.equal(merged2.syncedAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(merged2.syncedAt, undefined);
+  assert.equal("syncedAt" in merged2, false);
 });
 
 test("mergeManifest takes the instance from incoming", () => {

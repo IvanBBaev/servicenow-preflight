@@ -1,5 +1,12 @@
-import { readFile, writeFile, mkdir, rename, unlink } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  open,
+  rename,
+  unlink,
+} from "node:fs/promises";
+import { existsSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, resolve, dirname } from "node:path";
 import { UsageError } from "../config.js";
@@ -56,6 +63,14 @@ export interface AtfTestState {
   active?: boolean;
   /** Last observed run. */
   lastRun?: AtfRunRef;
+  /**
+   * Other logical ids this test answers to — the fresh slug of a test that
+   * was renamed on the instance while its committed `id` stayed pinned
+   * (RR-65, ST-14). Drift matches a test by `id` first, then by these.
+   * Optional and additive: a manifest without it loads unchanged, and an
+   * older tool ignores the field (and drops it on its next write).
+   */
+  aliases?: string[];
 }
 
 /** One ATF test suite as recorded on an instance. */
@@ -177,13 +192,29 @@ export function manifestPath(
   return resolve(cwd, PREFLIGHT_DIR, STATE_DIR, `${instance}.state.json`);
 }
 
-/** A `slug` fragment from a free-text name (lowercase, non-word → `-`). */
+/**
+ * A `slug` fragment from a free-text name: NFKC-normalised, lowercased, and
+ * every run of characters that is not a letter, mark or digit in any script
+ * collapsed to `-` (RR-65, ST-13). ASCII names slug exactly as before; a
+ * Cyrillic, Greek or CJK name keeps its letters instead of collapsing to
+ * `"unnamed"` and colliding with every other non-Latin name.
+ */
 export function slugify(name: string): string {
   return name
     .trim()
+    .normalize("NFKC")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Order two strings by UTF-16 code unit — locale-independent, so a manifest
+ * serialises and a drift report sorts byte-identically on every machine and
+ * ICU build (RR-65, ST-27). `localeCompare` depends on the host locale.
+ */
+export function byCodeUnit(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Build a logical `id` (`scope/slug`) from a scope and an artifact name. */
@@ -269,6 +300,7 @@ export async function loadManifest(
   // would silently corrupt both, so fail with the file and element index named.
   validateElements(tests, "tests", path);
   validateElements(suites, "suites", path);
+  validateAliases(tests, path);
   // RR-48 (ST-4): two entries sharing one logical id collapse into one when
   // drift indexes by id, so a test could vanish from the gate unseen.
   rejectDuplicateIds(
@@ -299,6 +331,28 @@ export async function loadManifest(
   const apps = readApps(m.apps, path);
   if (apps) loaded.apps = apps;
   return loaded;
+}
+
+/**
+ * RR-65 (ST-14): `aliases`, when present, must be an array of non-empty
+ * strings — drift matches on them, so a malformed entry is refused rather
+ * than silently ignored.
+ */
+function validateAliases(tests: AtfTestState[], path: string): void {
+  tests.forEach((t, i) => {
+    const raw: unknown = (t as { aliases?: unknown }).aliases;
+    if (raw === undefined) return;
+    if (
+      !Array.isArray(raw) ||
+      raw.some((a) => typeof a !== "string" || a.trim() === "")
+    ) {
+      throw new UsageError(
+        `Manifest ${path}: tests[${i}] ("${t.id}") has an invalid "aliases" ` +
+          `value ${describeJson(raw)}; expected an array of non-empty ` +
+          `strings. Re-run sync to rewrite it.`,
+      );
+    }
+  });
 }
 
 /** The value of a required list key, or a {@link UsageError} naming the file. */
@@ -461,9 +515,12 @@ function validateElements(
 /** Serialize a manifest with a stable field order for clean diffs. */
 function serialize(m: StateManifest): string {
   const tests = [...m.tests]
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => byCodeUnit(a.id, b.id))
     .map((t) => ({
       id: t.id,
+      ...(t.aliases && t.aliases.length > 0
+        ? { aliases: [...t.aliases].sort(byCodeUnit) }
+        : {}),
       ...(t.sysId ? { sysId: t.sysId } : {}),
       name: t.name,
       ...(t.covers
@@ -481,12 +538,12 @@ function serialize(m: StateManifest): string {
         : {}),
     }));
   const suites = [...m.suites]
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => byCodeUnit(a.id, b.id))
     .map((s) => ({
       id: s.id,
       ...(s.sysId ? { sysId: s.sysId } : {}),
       name: s.name,
-      testIds: [...s.testIds].sort((a, b) => a.localeCompare(b)),
+      testIds: [...s.testIds].sort(byCodeUnit),
     }));
   // Identity is omitted entirely when absent or empty — the omit-when-absent
   // discipline IS the schema-compat mechanism, so a manifest without version
@@ -516,7 +573,7 @@ function serialize(m: StateManifest): string {
   const apps = m.apps
     ? {
         apps: [...m.apps]
-          .sort((a, b) => a.id.localeCompare(b.id))
+          .sort((a, b) => byCodeUnit(a.id, b.id))
           .map((a) => ({
             id: a.id,
             ...(a.name ? { name: a.name } : {}),
@@ -571,6 +628,74 @@ export async function writeManifest(
   return path;
 }
 
+/** Where {@link withManifestLock} looks for a manifest: its default or an explicit path. */
+export interface ManifestLockOptions {
+  /** Working directory the default `.preflight/state/` path resolves from. */
+  cwd?: string;
+  /** An explicit manifest path (relative paths resolve from `cwd`). */
+  path?: string;
+}
+
+/**
+ * Run `fn` holding an exclusive lock on one instance's manifest — the
+ * `<manifest>.lock` sibling, created with `O_EXCL` — so two concurrent syncs
+ * of the same instance cannot both read the committed manifest, merge, and
+ * have the second write silently drop the first one's merge (RR-65, ST-28).
+ * Wrap the whole load → merge → write sequence in it.
+ *
+ * A lock already held is a {@link UsageError} (CLI exit 2) naming the lock
+ * file; it is never waited on or broken automatically. The lock is removed
+ * when `fn` settles and, best effort, when the process exits; a lock left by
+ * a killed process must be deleted by hand once no sync is running.
+ */
+export async function withManifestLock<T>(
+  instance: string,
+  fn: () => Promise<T>,
+  opts: ManifestLockOptions = {},
+): Promise<T> {
+  const cwd = opts.cwd ?? process.cwd();
+  const path = opts.path
+    ? isAbsolute(opts.path)
+      ? opts.path
+      : resolve(cwd, opts.path)
+    : manifestPath(instance, cwd);
+  const lock = `${path}.lock`;
+  await mkdir(dirname(lock), { recursive: true });
+  let handle;
+  try {
+    handle = await open(lock, "wx");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    const holder = await readFile(lock, "utf8").catch(() => "");
+    throw new UsageError(
+      `Manifest ${path} is locked by another sync (${lock}${
+        holder.trim() ? `: ${holder.trim()}` : ""
+      }). Wait for it to finish; if no sync is running, delete the lock file.`,
+    );
+  }
+  try {
+    await handle.writeFile(
+      `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`,
+    );
+  } finally {
+    await handle.close();
+  }
+  const release = (): void => {
+    try {
+      unlinkSync(lock);
+    } catch {
+      // Already gone.
+    }
+  };
+  process.once("exit", release);
+  try {
+    return await fn();
+  } finally {
+    process.removeListener("exit", release);
+    await unlink(lock).catch(() => {});
+  }
+}
+
 /** Whether two coverage descriptors refer to the same artifact. */
 function sameCoverage(a?: AtfCoverage, b?: AtfCoverage): boolean {
   if (!a || !b) return false;
@@ -608,10 +733,29 @@ function reconcileTests(
   existing: AtfTestState[],
   incoming: AtfTestState[],
 ): AtfTestState[] {
-  return incoming.map((t) => {
+  const reconciled = incoming.map((t) => {
     const match = matchTest(t, existing);
-    return { ...t, id: match?.id ?? t.id };
+    if (!match) return { ...t };
+    // RR-65 (ST-14): keep the committed id, and remember the fresh slug (and
+    // every alias recorded before) so drift still pairs this test with a
+    // manifest that took the fresh id.
+    const aliases = new Set([...(match.aliases ?? []), ...(t.aliases ?? [])]);
+    if (t.id !== match.id) aliases.add(t.id);
+    const out: AtfTestState = { ...t, id: match.id };
+    delete out.aliases;
+    if (aliases.size > 0) out.aliases = [...aliases];
+    return out;
   });
+  // An alias that is a test's own id, or another test's, would pair the
+  // wrong tests; drop it.
+  const primary = new Set(reconciled.map((t) => t.id));
+  for (const t of reconciled) {
+    if (!t.aliases) continue;
+    const aliases = t.aliases.filter((a) => !primary.has(a)).sort(byCodeUnit);
+    if (aliases.length > 0) t.aliases = aliases;
+    else delete t.aliases;
+  }
+  return reconciled;
 }
 
 /** Reconcile synced suites against the committed ones, preserving logical `id`s. */
@@ -670,14 +814,13 @@ export function mergeManifest(
     instance: incoming.instance,
     url: incoming.url ?? existing?.url,
     scope: incoming.scope ?? existing?.scope,
-    // CC-38: preserve the committed `syncedAt` when the incoming snapshot omits
-    // one. A library caller that pulls without `opts.now` produces a snapshot
-    // with no `syncedAt`; taking it verbatim would erase the last-known sync
-    // time and make the manifest read as never-synced (failing the freshness
-    // gate). A fresh sync that DOES set `syncedAt` still wins.
-    syncedAt: incoming.syncedAt ?? existing?.syncedAt,
-    // OPP-1/OPP-5: the incoming snapshot wins verbatim, INCLUDING absence — the
-    // deliberate opposite of the CC-38 fallback above. Version capture reflects
+    // RR-65 (ST-29): the incoming snapshot's `syncedAt`, never the committed
+    // one. Falling back (the CC-38 behaviour) stamped freshly merged content
+    // with the OLD sync time; a pull now always stamps `syncedAt`, and a
+    // hand-built snapshot without one merges to an honest "never synced"
+    // (freshness warns, and fails under --max-age).
+    ...(incoming.syncedAt !== undefined ? { syncedAt: incoming.syncedAt } : {}),
+    // OPP-1/OPP-5: the incoming snapshot wins verbatim, INCLUDING absence. Version capture reflects
     // the instance NOW; falling back to a stale committed identity/app list
     // when the fresh pull could not read them would let outdated versions gate
     // a promote. Honest absence (→ advisory warn in drift) beats stale data.

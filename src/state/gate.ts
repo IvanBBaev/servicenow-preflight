@@ -7,6 +7,7 @@ import type { PreflightContext, PreflightReport } from "../types.js";
 import {
   DEFAULT_STALE_WARN_MS,
   identityResults,
+  lastRunResults,
   promotionOrderResult,
   stalenessResults,
   versionParityResults,
@@ -37,6 +38,11 @@ export interface RunDriftOptions {
   maxAgeMs?: number;
   /** A manifest older than this warns. Default {@link DEFAULT_STALE_WARN_MS}. */
   warnAfterMs?: number;
+  /**
+   * A source test whose recorded last run did not pass fails the compare
+   * instead of warning (`--require-passing-runs`; RR-65, ST-18).
+   */
+  requirePassingRuns?: boolean;
   /** A skipped pipeline stage warns instead of failing (`--allow-stage-skip`). */
   allowStageSkip?: boolean;
   /** The clock for manifest freshness, in epoch milliseconds. Default: now. */
@@ -50,7 +56,8 @@ export interface RunDriftOptions {
  * check over the two manifests, then manifest identity and scope (each manifest
  * belongs to its name and registry URL, the two are different instances synced
  * for one scope), promotion order from the registry's `promotesTo` edges,
- * manifest freshness, and instance / app version parity. Offline:
+ * manifest freshness, instance / app version parity, and the source tests'
+ * recorded last runs. Offline:
  * no request is made. Returns the raw report, the same one `drift` prints; pass
  * it to `evaluate` for the `failOn` decision.
  */
@@ -93,6 +100,9 @@ export async function runDrift(
     allowStageSkip: opts.allowStageSkip ?? false,
   });
   const parity = versionParityResults(source.manifest, target.manifest);
+  const runs = lastRunResults(source.manifest, {
+    requirePassingRuns: opts.requirePassingRuns ?? false,
+  });
   // Recomputed fail-closed: an unknown status counts as a failure.
   return summarizeResults([
     ...report.results,
@@ -100,5 +110,6 @@ export async function runDrift(
     order,
     ...stale,
     ...parity,
+    ...runs,
   ]);
 }

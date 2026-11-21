@@ -237,13 +237,13 @@ test("pullManifest with withLastRun reads the result table once per test with a 
   const login = m.tests.find((t) => t.id === "x_acme_app/login-works");
   // Newest result (r1new, success) wins over the older failure; status normalised.
   assert.deepEqual(login.lastRun, {
-    at: "2026-06-30 00:00:00",
+    at: "2026-06-30T00:00:00Z",
     status: "pass",
     resultId: "r1new",
   });
   const logout = m.tests.find((t) => t.id === "x_acme_app/logout-works");
   assert.deepEqual(logout.lastRun, {
-    at: "2026-06-15 00:00:00",
+    at: "2026-06-15T00:00:00Z",
     status: "pass",
     resultId: "r2",
   });
@@ -297,7 +297,7 @@ test("pullManifest on an empty instance yields an empty-but-well-formed manifest
   assert.deepEqual(m.suites, []);
 });
 
-test("pullManifest stamps syncedAt from the injected `now`, and omits it otherwise", async () => {
+test("pullManifest stamps syncedAt from the injected `now`, and the current time otherwise (RR-65 ST-29)", async () => {
   const withNow = await pullManifest(seededClient(), "dev", undefined, {
     scope: "x_acme_app",
     now: "2026-07-04T00:00:00.000Z",
@@ -307,7 +307,11 @@ test("pullManifest stamps syncedAt from the injected `now`, and omits it otherwi
   const withoutNow = await pullManifest(seededClient(), "dev", undefined, {
     scope: "x_acme_app",
   });
-  assert.equal(withoutNow.syncedAt, undefined);
+  assert.match(
+    withoutNow.syncedAt,
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+  );
+  assert.ok(Math.abs(Date.parse(withoutNow.syncedAt) - Date.now()) < 60_000);
 });
 
 test("pullManifest sends no explicit sysparm_limit on the ATF table reads (DM-7)", async () => {
@@ -577,10 +581,11 @@ test("pullManifest pins the scope name by requesting sys_scope.scope on the test
 // be rejected at sync time (they would corrupt idRemap / suite membership).
 // ---------------------------------------------------------------------------
 
-test("pullManifest rejects two same-scope tests that slug to the same logical id (CC-4)", async () => {
+test("pullManifest gives two same-scope tests that slug alike sys_id-suffixed ids (CC-4, RR-65 ST-13)", async () => {
   // "Login!" and "Login?" both slugify to "login" → id "x_acme_app/login". The
-  // second would silently shadow the first in the manifest (one row where the
-  // instance has two). Sync must fail loudly, naming both tests and the id.
+  // second must not silently shadow the first (one row where the instance has
+  // two), and refusing the whole sync is no fix either: each member of the
+  // colliding group gets its sys_id prefix appended.
   const client = createFakeSnClient({
     tables: {
       sys_atf_test: [
@@ -601,15 +606,15 @@ test("pullManifest rejects two same-scope tests that slug to the same logical id
       sys_atf_test_suite_test: [],
     },
   });
-  await assert.rejects(
-    () => pullManifest(client, "dev", undefined, { scope: "x_acme_app" }),
-    (err) => {
-      assert.match(err.message, /Logical id collision/);
-      assert.match(err.message, /Login!/);
-      assert.match(err.message, /Login\?/);
-      assert.match(err.message, /x_acme_app\/login/);
-      return true;
-    },
+  const m = await pullManifest(client, "dev", undefined, {
+    scope: "x_acme_app",
+  });
+  assert.deepEqual(
+    m.tests.map((t) => [t.id, t.name]),
+    [
+      ["x_acme_app/login-t1", "Login!"],
+      ["x_acme_app/login-t2", "Login?"],
+    ],
   );
 });
 
@@ -650,8 +655,8 @@ test("syncManifest rejects a rename plus a new test of the old name after merge 
   );
 });
 
-test("syncManifest rejects two same-scope suites that slug to the same logical id (CC-4)", async () => {
-  // The same collision on the suite side must also fail loudly.
+test("syncManifest gives two same-scope suites that slug alike sys_id-suffixed ids (CC-4, RR-65 ST-13)", async () => {
+  // The same collision on the suite side is disambiguated the same way.
   const client = createFakeSnClient({
     tables: {
       sys_atf_test: [],
@@ -662,17 +667,12 @@ test("syncManifest rejects two same-scope suites that slug to the same logical i
       sys_atf_test_suite_test: [],
     },
   });
-  await assert.rejects(
-    () =>
-      syncManifest(client, "dev", undefined, undefined, {
-        scope: "x_acme_app",
-      }),
-    (err) => {
-      assert.match(err.message, /Logical id collision/);
-      assert.match(err.message, /suites/);
-      assert.match(err.message, /x_acme_app\/smoke-suite/);
-      return true;
-    },
+  const m = await syncManifest(client, "dev", undefined, undefined, {
+    scope: "x_acme_app",
+  });
+  assert.deepEqual(
+    m.suites.map((s) => s.id),
+    ["x_acme_app/smoke-suite-s1", "x_acme_app/smoke-suite-s2"],
   );
 });
 

@@ -226,7 +226,9 @@
 ./state type InstanceDef
 ./state type InstanceIdentity
 ./state type InstanceRegistry
+./state type LastRunOptions
 ./state value MANIFEST_VERSION
+./state type ManifestLockOptions
 ./state value PREFLIGHT_DIR
 ./state value PROMOTION_ORDER_CHECK
 ./state type PromotionOrderOptions
@@ -234,6 +236,7 @@
 ./state value RegistryNotFoundError
 ./state type ResolvedInstance
 ./state type RunDriftOptions
+./state value SOURCE_RUNS_CHECK
 ./state value STATE_DIR
 ./state type StalenessOptions
 ./state type StateManifest
@@ -242,6 +245,7 @@
 ./state value emptyManifest
 ./state value identityResults
 ./state value instanceNames
+./state value lastRunResults
 ./state value loadManifest
 ./state value loadRegistry
 ./state value logicalId
@@ -257,6 +261,7 @@
 ./state value stalenessResults
 ./state value syncManifest
 ./state value versionParityResults
+./state value withManifestLock
 ./state value writeManifest
 ./testing type FakeFixtures
 ./testing type ForcedFailure

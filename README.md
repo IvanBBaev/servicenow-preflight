@@ -246,6 +246,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                         |
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
+| `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
 | `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github` (`list`/`explain`: `pretty` or `json`).                                                                       |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
 | `--baseline [path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](#baseline-accepted-findings)).                                                                    |
@@ -855,7 +856,10 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   **read-only** Table API reads — into a committed **state manifest** at
   `.preflight/state/<env>.state.json`. Each entry gets a **logical `id`**
   (`scope/slug`) stable across instances, so a re-sync yields a minimal, reviewable
-  diff. `--with-last-run` also records each test's most recent result. The
+  diff. Slugs keep letters of any script; tests or suites in one scope whose
+  names slug alike get their `sys_id` prefix appended (`login-1a2b3c4d`), and a
+  renamed test keeps its committed `id` and records the new one in `aliases`.
+  `--with-last-run` also records each test's most recent result. The
   manifest also captures the instance's **platform identity**
   (`glide.buildname` / `glide.war`) and its **installed apps and plugins** with
   versions, feeding the parity gates below. Manifests carry `"version": 1`;
@@ -864,9 +868,11 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   `sync` fails closed (exit `3`, nothing written) when the instance proves a
   test, suite or suite-membership read is security-trimmed (`X-Total-Count`
   above the visible rows) or a test comes back without a readable `active`
-  value; `--allow-empty` does not override either.
+  value; `--allow-empty` does not override either. One `sync` per manifest runs
+  at a time: it holds `<manifest>.lock` from read to write, and a second one is
+  exit `2` (delete a lock left by a killed run by hand).
 - **`drift <src> <dst>`** compares two committed manifests **offline** by logical
-  `id`. A test **active upstream but missing downstream** fails the gate (exit 1)
+  `id` (or one of a test's recorded `aliases`). A test **active upstream but missing downstream** fails the gate (exit 1)
   — it would ship a promote without coverage upstream has validated. Extra tests
   downstream `warn`; a fully-covered target `pass`es. Only _active_ source tests
   can block, and a source with **no active test at all fails** — nothing was
@@ -874,8 +880,10 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   `tests`/`suites` field, a malformed `apps` entry, or two tests or suites sharing one logical
   `id`, is refused (exit `2`) instead of being read as empty or collapsed.
   Two **version-parity** results ride along: `instance-version-parity`
-  fails on a release-family mismatch (`glide.buildname`) and warns on patch-level
-  skew (`glide.war`); `app-version-parity` fails when an app or plugin installed
+  fails on a release-family mismatch (`glide.buildname`, case-insensitive) or a
+  target `glide.war` on an older patch or hotfix, and warns on other patch-level
+  skew; `app-version-parity` (app ids case-insensitive, one recorded twice
+  fails) fails when an app or plugin installed
   on the source is missing or older on the target (versions may carry a `v`
   prefix and a pre-release or build suffix; `2.0.0-rc.1` is older than
   `2.0.0`), and warns when the source recorded no version for an app. Manifests
@@ -889,8 +897,12 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   unverified). URLs compare normalised (host case, default port, trailing
   slash). A manifest with no string `instance` field is refused (exit `2`).
   **`manifest-freshness`** warns past 30 days and fails past `--max-age`; a
-  manifest with no readable `syncedAt` warns (fails under `--max-age`), and one
-  dated more than five minutes in the future fails.
+  manifest with no readable `syncedAt` (missing, or without a time zone) warns
+  (fails under `--max-age`), and one dated more than five minutes in the future
+  fails. When the source recorded runs (`sync --with-last-run`), a
+  **`source-test-runs`** result warns on an active test whose last run did not
+  pass or was not recorded; `--require-passing-runs` makes that, and a source
+  with no recorded runs, fail.
   A **`promotion-order`** result checks the pair against the
   registry's `promotesTo` chain: the declared next stage `pass`es; a target
   further down that **skips a stage** fails (a `warn` under

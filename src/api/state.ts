@@ -20,6 +20,7 @@ export {
 export {
   loadManifest,
   writeManifest,
+  withManifestLock,
   mergeManifest,
   emptyManifest,
   manifestPath,
@@ -33,6 +34,7 @@ export {
   type AtfRunRef,
   type InstanceIdentity,
   type InstalledAppState,
+  type ManifestLockOptions,
 } from "../state/manifest.js";
 export {
   pullManifest,
@@ -49,11 +51,13 @@ export {
   versionParityResults,
   promotionOrderResult,
   identityResults,
+  lastRunResults,
   FRESHNESS_CHECK,
   INSTANCE_VERSION_CHECK,
   APP_VERSION_CHECK,
   PROMOTION_ORDER_CHECK,
   IDENTITY_CHECK,
+  SOURCE_RUNS_CHECK,
   DEFAULT_STALE_WARN_MS,
   FUTURE_SYNC_SKEW_MS,
   type DriftReport,
@@ -62,6 +66,7 @@ export {
   type StalenessOptions,
   type PromotionOrderOptions,
   type IdentitySide,
+  type LastRunOptions,
 } from "../state/drift.js";
 export {
   runDrift,

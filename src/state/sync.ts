@@ -62,7 +62,10 @@ export interface SyncOptions {
   scope?: string;
   /** Also pull each test's most recent `sys_atf_test_result` (extra queries). */
   withLastRun?: boolean;
-  /** ISO timestamp stamped as `syncedAt` (injectable for deterministic tests). */
+  /**
+   * ISO timestamp stamped as `syncedAt` (injectable for deterministic tests);
+   * the current time when omitted (RR-65, ST-29).
+   */
   now?: string;
   /**
    * Permit committing an ALL-EMPTY snapshot over a non-empty committed manifest
@@ -148,6 +151,37 @@ function assertNotTrimmed(
 }
 
 /**
+ * Give every member of a same-scope slug collision a distinct, deterministic
+ * logical id by appending the first 8 characters of its `sys_id` (the full
+ * `sys_id` when that still collides): two tests both named "Тест", or "A/B"
+ * and "A-B", stay two entries instead of failing the sync (RR-65, ST-13).
+ * Items without a `sys_id` keep their id, and the final
+ * {@link assertNoLogicalIdCollisions} still refuses them. Mutates in place —
+ * suite membership must be read afterwards so it records the final ids.
+ */
+function disambiguateLogicalIds(items: { id: string; sysId?: string }[]): void {
+  const groups = new Map<string, { id: string; sysId?: string }[]>();
+  for (const item of items) {
+    const group = groups.get(item.id);
+    if (group) group.push(item);
+    else groups.set(item.id, [item]);
+  }
+  const taken = new Set(items.map((i) => i.id));
+  for (const [id, group] of groups) {
+    if (group.length < 2) continue;
+    for (const item of group) {
+      const sysId = (item.sysId ?? "").toLowerCase();
+      if (sysId === "") continue;
+      let next = `${id}-${sysId.slice(0, 8)}`;
+      if (taken.has(next)) next = `${id}-${sysId}`;
+      if (taken.has(next)) continue;
+      item.id = next;
+      taken.add(next);
+    }
+  }
+}
+
+/**
  * Two same-scope artifacts whose names slug to the same logical `id` would
  * corrupt merge reconciliation (`idRemap`) and suite membership — the second
  * would silently shadow the first, so the manifest would carry one where the
@@ -169,6 +203,17 @@ function assertNoLogicalIdCollisions(
     }
     seen.set(item.id, item.name);
   }
+}
+
+/**
+ * A Table API datetime as ISO 8601 UTC (RR-65, ST-25). The raw value of a
+ * `glide_date_time` column is `YYYY-MM-DD HH:MM:SS` in UTC with no zone, which
+ * `Date.parse` reads as LOCAL time; it becomes `YYYY-MM-DDTHH:MM:SSZ`. Any
+ * other value is returned unchanged.
+ */
+function isoDateTime(value: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(value);
+  return m ? `${m[1]}T${m[2]}Z` : value;
 }
 
 /** Coerce an unknown field to a trimmed string ("" when absent). */
@@ -371,7 +416,7 @@ async function attachLastRuns(
     });
     const row = rows[0];
     if (!row) continue;
-    const at = str(row.sys_created_on) || opts.now || "";
+    const at = isoDateTime(str(row.sys_created_on)) || opts.now || "";
     const lastRun: AtfRunRef = {
       at,
       status: normaliseRunStatus(str(row.status)),
@@ -567,11 +612,13 @@ async function pullApps(
   }
 
   // Dedupe by id with precedence store app > scoped app > plugin: a store app
-  // is the authoritative installed record for its scope.
+  // is the authoritative installed record for its scope. Keys are case-folded
+  // (RR-65, ST-26): ServiceNow scopes are case-insensitive, and drift compares
+  // them folded.
   const apps = new Map<string, InstalledAppState>();
   const addScoped = (row: Record<string, unknown>): void => {
     const id = str(row.scope);
-    if (!id || apps.has(id)) return;
+    if (!id || apps.has(id.toLowerCase())) return;
     const entry: InstalledAppState = { id };
     const name = str(row.name);
     if (name) entry.name = name;
@@ -580,13 +627,13 @@ async function pullApps(
     if (version) entry.version = version;
     // Recorded even without a version: presence alone drives the
     // missing-on-target failure mode at drift time (OPP-5).
-    apps.set(id, entry);
+    apps.set(id.toLowerCase(), entry);
   };
   storeRows.forEach(addScoped);
   appRows.forEach(addScoped);
   for (const row of pluginRows) {
     const id = str(row.id) || str(row.source);
-    if (!id || apps.has(id)) continue;
+    if (!id || apps.has(id.toLowerCase())) continue;
     // Plugins without a version carry no comparable signal (unlike apps, whose
     // presence is meaningful per scope), so only versioned ones are recorded.
     const version = str(row.version);
@@ -594,7 +641,7 @@ async function pullApps(
     const entry: InstalledAppState = { id, version };
     const name = str(row.name);
     if (name) entry.name = name;
-    apps.set(id, entry);
+    apps.set(id.toLowerCase(), entry);
   }
   return [...apps.values()];
 }
@@ -634,12 +681,15 @@ async function pullSnapshot(
   const tests = await pullTests(client, opts);
   if (opts.withLastRun) await attachLastRuns(client, tests, opts);
 
+  // Disambiguate slug collisions before suite membership copies the ids.
+  disambiguateLogicalIds(tests);
   const testBySysId = new Map<string, AtfTestState>();
   for (const t of tests) if (t.sysId) testBySysId.set(t.sysId, t);
 
   const suites = await pullSuites(client, opts, testBySysId);
+  disambiguateLogicalIds(suites);
 
-  // Fail loudly on same-scope slug collisions before they corrupt the merge.
+  // Fail loudly on any collision disambiguation could not resolve.
   assertNoLogicalIdCollisions(tests, "test");
   assertNoLogicalIdCollisions(suites, "suite");
 
@@ -654,7 +704,9 @@ async function pullSnapshot(
   const manifest = emptyManifest(instance, url, opts.scope);
   manifest.tests = tests;
   manifest.suites = suites;
-  if (opts.now) manifest.syncedAt = opts.now;
+  // RR-65 (ST-29): every snapshot is stamped, so a merge never inherits the
+  // committed (older) sync time.
+  manifest.syncedAt = opts.now || new Date().toISOString();
   if (identity) manifest.identity = identity;
   if (apps) manifest.apps = apps;
   return manifest;

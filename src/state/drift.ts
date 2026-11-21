@@ -1,6 +1,7 @@
 import type { CheckResult, CheckStatus, Finding } from "../types.js";
 import { capFindings, makeFinding } from "../findings.js";
 import {
+  byCodeUnit,
   rejectDuplicateIds,
   type IdentityMissingReason,
   type InstalledAppState,
@@ -9,6 +10,7 @@ import {
   type AtfTestState,
 } from "./manifest.js";
 import { compareVersions } from "../versions.js";
+import { compareWars, parseWar, releaseFamily } from "../releases.js";
 import { promotionChain, type InstanceRegistry } from "../registry.js";
 
 /**
@@ -65,13 +67,20 @@ function byId(tests: AtfTestState[]): Map<string, AtfTestState> {
   return map;
 }
 
+/** Every logical id a test answers to: its `id`, then its `aliases` (RR-65, ST-14). */
+function testKeys(test: AtfTestState): string[] {
+  return [test.id, ...(test.aliases ?? [])];
+}
+
 /** A test counts as "present" for drift when it exists and is not inactive. */
 function isActive(test: AtfTestState): boolean {
   return test.active !== false;
 }
 
 /**
- * Compare two manifests by logical `id` and report the drift. Only **active**
+ * Compare two manifests by logical `id` — then by recorded `aliases`, so a
+ * renamed test is still the same test (RR-65, ST-14) — and report the drift.
+ * Only **active**
  * source tests can block a promote — an intentionally deactivated test missing
  * downstream is not a regression.
  *
@@ -102,24 +111,52 @@ export function computeDrift(
   // as extra (it is present on the source, just not blocking).
   const targetTests = target.tests.filter(isActive);
   const targetIndex = byId(targetTests);
-  const sourceIndex = byId(source.tests);
 
-  const missingOnTarget: DriftEntry[] = [];
+  // Pass 1: exact logical ids. Pass 2 (RR-65, ST-14): a test renamed on the
+  // instance keeps its committed id on one side but takes the fresh one on
+  // the other; sync records the fresh id as an alias, so a source test whose
+  // id or aliases meet an unmatched target test's id or aliases is the same
+  // test, not a missing one.
+  const matched = new Set<AtfTestState>();
+  const unmatched: AtfTestState[] = [];
   for (const t of sourceTests) {
-    if (!targetIndex.has(t.id)) {
-      missingOnTarget.push({ id: t.id, name: t.name });
+    const hit = targetIndex.get(t.id);
+    if (hit) matched.add(hit);
+    else unmatched.push(t);
+  }
+  const byKey = new Map<string, AtfTestState[]>();
+  for (const t of targetTests) {
+    if (matched.has(t)) continue;
+    for (const key of testKeys(t)) {
+      const list = byKey.get(key);
+      if (list) list.push(t);
+      else byKey.set(key, [t]);
     }
   }
 
+  const missingOnTarget: DriftEntry[] = [];
+  for (const t of unmatched) {
+    let hit: AtfTestState | undefined;
+    for (const key of testKeys(t)) {
+      hit = byKey.get(key)?.find((c) => !matched.has(c));
+      if (hit) break;
+    }
+    if (hit) matched.add(hit);
+    else missingOnTarget.push({ id: t.id, name: t.name });
+  }
+
+  // Extras are judged against EVERY source test (CC-3): an inactive source
+  // test that still exists on the target is present, just not blocking.
+  const sourceKeys = new Set(source.tests.flatMap(testKeys));
   const extraOnTarget: DriftEntry[] = [];
   for (const t of targetTests) {
-    if (!sourceIndex.has(t.id)) {
+    if (matched.has(t)) continue;
+    if (!testKeys(t).some((k) => sourceKeys.has(k))) {
       extraOnTarget.push({ id: t.id, name: t.name });
     }
   }
 
-  const sort = (a: DriftEntry, b: DriftEntry): number =>
-    a.id.localeCompare(b.id);
+  const sort = (a: DriftEntry, b: DriftEntry): number => byCodeUnit(a.id, b.id);
   missingOnTarget.sort(sort);
   extraOnTarget.sort(sort);
 
@@ -203,13 +240,29 @@ function formatAge(ms: number): string {
  */
 export const FUTURE_SYNC_SKEW_MS = 5 * 60 * 1000;
 
+/** An ISO 8601 date-time that carries its zone (`Z` or `±hh:mm`). */
+const ZONED_ISO =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * Epoch milliseconds of a `syncedAt`, or `NaN` when it is absent or not an
+ * ISO 8601 date-time WITH a zone. A zone-less value such as ServiceNow's
+ * `2026-01-01 10:00:00` would be read as the local time of whichever machine
+ * runs the gate, so its age is unknown (RR-65, ST-25).
+ */
+function zonedTime(value: unknown): number {
+  if (typeof value !== "string" || !ZONED_ISO.test(value.trim())) return NaN;
+  return Date.parse(value.trim());
+}
+
 /**
  * Evaluate the freshness of the manifests a drift compares. A manifest older
  * than `warnAfterMs` yields a `warn`; with `maxAgeMs` set (the CLI's
  * `--max-age`), one older than that yields a `fail` (a hard promote block).
  *
  * Freshness that cannot be proven never passes (RR-54, ST-9): a manifest with
- * no usable `syncedAt` warns, and fails under `--max-age`; a `syncedAt` more
+ * no usable `syncedAt` (absent, unparseable, or without a zone — RR-65,
+ * ST-25) warns, and fails under `--max-age`; a `syncedAt` more
  * than {@link FUTURE_SYNC_SKEW_MS} in the future fails — its age is unknown,
  * and clamping it to zero would let any manifest look fresh. Returns one
  * {@link CheckResult} per flagged manifest (empty when all are fresh), for the
@@ -225,10 +278,7 @@ export function stalenessResults(
   const out: CheckResult[] = [];
   for (const { role, manifest } of refs) {
     const label = `${role} "${manifest.instance}"`;
-    const synced =
-      typeof manifest.syncedAt === "string" && manifest.syncedAt !== ""
-        ? Date.parse(manifest.syncedAt)
-        : NaN;
+    const synced = zonedTime(manifest.syncedAt);
     if (Number.isNaN(synced)) {
       out.push(
         maxAgeMs !== undefined
@@ -403,8 +453,12 @@ function missingClause(
  *   `warn` — never a crash, never a `fail` purely for absence.
  * - `glide.buildname` differing → `fail`: promoting between release families
  *   is the exact regression this gate exists to block.
+ *   Build names compare as release families, so case and spacing never
+ *   cause a false mismatch (RR-65, ST-12).
  * - Build names matching but `glide.war` differing → `warn`: patch-level skew
- *   is worth an eyeball, not a hard block.
+ *   is worth an eyeball, not a hard block — unless both wars parse and the
+ *   target's family/patch/hotfix tuple is OLDER than the source's, which is a
+ *   `fail` (`patch-behind`; RR-65, ST-12).
  * - `glide.buildname` absent on BOTH sides (some instances genuinely do not set
  *   the property) → fall back to `glide.war` alone: identical → `pass` (verified
  *   at patch level), differing → `warn`. See {@link warOnlyParityResult}.
@@ -475,7 +529,7 @@ function instanceParityResult(
     );
   }
 
-  if (src.buildName !== tgt.buildName) {
+  if (!sameBuildName(src.buildName as string, tgt.buildName as string)) {
     return instanceRow(
       "fail",
       `Platform version mismatch: source "${source.instance}" is on ${src.buildName} but target "${target.instance}" is on ${tgt.buildName}. Align instance versions before promoting.`,
@@ -505,7 +559,14 @@ function instanceParityResult(
     );
   }
 
-  if (src.war !== tgt.war) {
+  if (!sameWar(src.war as string, tgt.war as string)) {
+    const behind = warBehind(
+      source,
+      target,
+      src.war as string,
+      tgt.war as string,
+    );
+    if (behind) return behind;
     return instanceRow(
       "warn",
       `Build names match (${src.buildName}), but patch levels differ: source glide.war is "${src.war}" while target is "${tgt.war}".`,
@@ -520,15 +581,74 @@ function instanceParityResult(
   };
 }
 
+/** Trim, lowercase and collapse inner whitespace, for tolerant comparison. */
+function foldText(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Whether two `glide.buildname` values name the same release (RR-65, ST-12):
+ * both known families compare as families, so case, spacing and a patch
+ * suffix do not cause a false mismatch ("Yokohama" vs "yokohama "); anything
+ * else compares as folded text.
+ */
+function sameBuildName(a: string, b: string): boolean {
+  const fa = releaseFamily(a);
+  const fb = releaseFamily(b);
+  if (fa !== undefined && fb !== undefined) return fa === fb;
+  return foldText(a) === foldText(b);
+}
+
+/** Whether two `glide.war` values are the same build, ignoring case and edge spaces. */
+function sameWar(a: string, b: string): boolean {
+  return foldText(a) === foldText(b);
+}
+
+/**
+ * The `fail` row when the target's `glide.war` proves it runs an OLDER
+ * release than the source — another family, or the same family on a lower
+ * patch or hotfix (RR-65, ST-12) — else `undefined`. A promote onto an older
+ * build is the regression the gate blocks; a newer target, or a war that
+ * does not parse as a family/patch/hotfix tuple, stays an advisory warn.
+ */
+function warBehind(
+  source: StateManifest,
+  target: StateManifest,
+  srcWar: string,
+  tgtWar: string,
+): CheckResult | undefined {
+  const a = parseWar(srcWar);
+  const b = parseWar(tgtWar);
+  if (!a || !b) return undefined;
+  const describe = (t: { family: string; patch: number; hotfix: number }) =>
+    `${t.family} patch ${t.patch}${t.hotfix > 0 ? ` hotfix ${t.hotfix}` : ""}`;
+  if (a.family !== b.family) {
+    return instanceRow(
+      "fail",
+      `Platform version mismatch: source "${source.instance}" runs ${describe(a)} (glide.war "${srcWar}") but target "${target.instance}" runs ${describe(b)} (glide.war "${tgtWar}"). Align instance versions before promoting.`,
+      "build-mismatch",
+    );
+  }
+  if (compareWars(b, a) < 0) {
+    return instanceRow(
+      "fail",
+      `Target "${target.instance}" runs an older build than source "${source.instance}": ${describe(b)} (glide.war "${tgtWar}") vs ${describe(a)} (glide.war "${srcWar}"). Upgrade the target before promoting.`,
+      "patch-behind",
+    );
+  }
+  return undefined;
+}
+
 /**
  * Parity fallback when NEITHER manifest recorded `glide.buildname`. Some
  * instances genuinely do not set the property, so `glide.war` — which still
  * pins the exact build/patch — is the only version signal available: identical
  * → `pass` (verified at patch level), differing → `warn`, missing on either
  * side → `warn` (fail-closed), worded per the sync-time classification of the
- * miss (OPP-1 part (b), see {@link missingClause}). Never a `fail`: with no
- * build family to compare, a differing patch is an eyeball, not a proven
- * cross-release promote.
+ * miss (OPP-1 part (b), see {@link missingClause}). A `fail` only when both
+ * wars parse and prove the target is on another family or an older
+ * patch/hotfix (RR-65, ST-12); any other difference is an eyeball, not a
+ * proven regression.
  *
  * Part (b) lead clause: the shipped "not set on either instance" claim is
  * provably false when a side recorded `buildNameMissing: "trimmed"`, so a
@@ -574,7 +694,14 @@ function warOnlyParityResult(
     );
   }
 
-  if (src.war !== tgt.war) {
+  if (!sameWar(src.war as string, tgt.war as string)) {
+    const behind = warBehind(
+      source,
+      target,
+      src.war as string,
+      tgt.war as string,
+    );
+    if (behind) return behind;
     return instanceRow(
       "warn",
       `${lead}; patch levels differ: source glide.war is "${src.war}" while target is "${tgt.war}". Confirm both instances are on the same release before promoting${buildTrimmed ? RERUN_HINT : "."}`,
@@ -589,49 +716,32 @@ function warOnlyParityResult(
   };
 }
 
-/**
- * An app version as recorded: an optional leading `v`, a dotted numeric core,
- * an optional semver pre-release and an optional build suffix (RR-54, ST-10).
- */
-const APP_VERSION =
-  /^[vV]?(\d+(?:\s*\.\s*\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+/** The case-folded key an app id matches on (RR-65, ST-26). */
+function foldAppId(id: string): string {
+  return id.trim().toLowerCase();
+}
 
-/**
- * Compare two semver pre-release tags; `undefined` (a release) sorts above any
- * pre-release, numeric identifiers below alphanumeric ones.
- */
-function comparePrerelease(a?: string, b?: string): number {
-  if (a === undefined) return b === undefined ? 0 : 1;
-  if (b === undefined) return -1;
-  const xa = a.split(".");
-  const xb = b.split(".");
-  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
-    const pa = xa[i];
-    const pb = xb[i];
-    if (pa === undefined) return -1;
-    if (pb === undefined) return 1;
-    if (pa === pb) continue;
-    const na = /^\d+$/.test(pa);
-    const nb = /^\d+$/.test(pb);
-    if (na && nb) return Number(pa) - Number(pb);
-    if (na !== nb) return na ? -1 : 1;
-    return pa < pb ? -1 : 1;
+/** The ids recorded more than once in one inventory, after case-folding. */
+function duplicateAppIds(apps: readonly InstalledAppState[]): string[] {
+  const seen = new Set<string>();
+  const dupes = new Set<string>();
+  for (const app of apps) {
+    const key = foldAppId(app.id);
+    if (seen.has(key)) dupes.add(key);
+    seen.add(key);
   }
-  return 0;
+  return [...dupes].sort(byCodeUnit);
 }
 
 /**
- * Compare two app versions for parity: {@link compareVersions} on the numeric
- * core (shared semantics with `scoped-app-deps`, CC-43), then the pre-release
- * tag. `null` when either side is not a version this can read.
+ * Compare two app versions for parity: {@link compareVersions}, shared with
+ * `scoped-app-deps` (CC-43) — a leading `v`, a semver pre-release (sorting
+ * below the release) and a build suffix (ignored) are understood, and numeric
+ * segments compare exactly at any size (RR-65, ST-26). `null` when either side
+ * is not a version this can read.
  */
 function compareAppVersions(a: string, b: string): number | null {
-  const ma = APP_VERSION.exec(a.trim());
-  const mb = APP_VERSION.exec(b.trim());
-  if (!ma || !mb) return null;
-  const core = compareVersions(ma[1] as string, mb[1] as string);
-  if (core === null) return null;
-  return core !== 0 ? core : comparePrerelease(ma[2], mb[2]);
+  return compareVersions(a, b);
 }
 
 /**
@@ -688,7 +798,28 @@ function appParityResults(
     ];
   }
 
-  const targetById = new Map(targetApps.map((a) => [a.id, a]));
+  // RR-65 (ST-26): app ids match case-insensitively (a scope is lowercase on
+  // the platform; a hand-edited or plugin-sourced `X_ACME` is the same app),
+  // and two entries that fold to one id are refused — indexing them used to
+  // keep the last one, so a lower version could hide behind a higher one.
+  const duplicates = [
+    ...duplicateAppIds(sourceApps).map(
+      (id) => `source "${source.instance}": ${id}`,
+    ),
+    ...duplicateAppIds(targetApps).map(
+      (id) => `target "${target.instance}": ${id}`,
+    ),
+  ];
+  if (duplicates.length > 0) {
+    return [
+      {
+        name: APP_VERSION_CHECK,
+        status: "fail",
+        message: `App version parity cannot compare: the manifest records one app id more than once (${nameList(duplicates)}). Re-run sync to rewrite the manifest, or remove the duplicate entry.`,
+      },
+    ];
+  }
+  const targetById = new Map(targetApps.map((a) => [foldAppId(a.id), a]));
   const missingOnTarget: string[] = [];
   const downgraded: string[] = [];
   const advisories: string[] = [];
@@ -711,7 +842,7 @@ function appParityResults(
     );
   for (const app of sourceApps) {
     const label = describeApp(app);
-    const counterpart = targetById.get(app.id);
+    const counterpart = targetById.get(foldAppId(app.id));
     if (!counterpart) {
       missingOnTarget.push(label);
       failFindings.push(
@@ -784,8 +915,9 @@ function appParityResults(
     });
   }
   if (out.length === 0) {
+    const sourceIds = new Set(sourceApps.map((a) => foldAppId(a.id)));
     const extraCount = targetApps.filter(
-      (a) => !sourceApps.some((s) => s.id === a.id),
+      (a) => !sourceIds.has(foldAppId(a.id)),
     ).length;
     out.push({
       name: APP_VERSION_CHECK,
@@ -1081,4 +1213,103 @@ export function identityResults(
     });
   }
   return rows;
+}
+
+/** Check name for the source tests' last-run results a drift run emits (RR-65, ST-18). */
+export const SOURCE_RUNS_CHECK = "source-test-runs";
+
+/** Options for {@link lastRunResults}. */
+export interface LastRunOptions {
+  /**
+   * A source test whose last run did not pass — or that has no recorded run
+   * — fails the compare instead of warning (the CLI's
+   * `--require-passing-runs`). Also fails when the source manifest records no
+   * runs at all.
+   */
+  requirePassingRuns?: boolean;
+}
+
+/**
+ * Judge the source's recorded test runs (`lastRun`, captured by
+ * `sync --with-last-run`): promoting coverage whose last run on the source
+ * FAILED is promoting a known-red test (RR-65, ST-18).
+ *
+ * - No active source test has a recorded run → nothing to judge: no row, or a
+ *   `fail` under `requirePassingRuns` (the requirement cannot be proven).
+ * - Any active source test whose last run is not `pass` (failed, or another
+ *   status such as `cancelled`), or that has no run while others do → one
+ *   `warn` row naming them, a `fail` under `requirePassingRuns`.
+ * - Every active source test last passed → `pass`.
+ */
+export function lastRunResults(
+  source: StateManifest,
+  opts: LastRunOptions = {},
+): CheckResult[] {
+  const strict = opts.requirePassingRuns === true;
+  const active = source.tests.filter(isActive);
+  const label = `source "${source.instance}"`;
+  if (!active.some((t) => t.lastRun !== undefined)) {
+    if (!strict) return [];
+    const message = `Manifest for ${label} records no test runs, so --require-passing-runs cannot be proven; re-run sync with --with-last-run.`;
+    return [
+      {
+        name: SOURCE_RUNS_CHECK,
+        status: "fail",
+        message,
+        findings: [
+          makeFinding(SOURCE_RUNS_CHECK, "no-runs", message, {
+            logicalId: INSTANCE_ID,
+          }),
+        ],
+      },
+    ];
+  }
+  const red = active.filter((t) => t.lastRun && t.lastRun.status !== "pass");
+  const unrun = active.filter((t) => t.lastRun === undefined);
+  if (red.length === 0 && unrun.length === 0) {
+    return [
+      {
+        name: SOURCE_RUNS_CHECK,
+        status: "pass",
+        message: `All ${active.length} active test(s) on ${label} last passed.`,
+      },
+    ];
+  }
+  const status: CheckStatus = strict ? "fail" : "warn";
+  const parts: string[] = [];
+  if (red.length > 0) {
+    parts.push(
+      `${red.length} test(s) whose last run did not pass: ${nameList(
+        [...red]
+          .sort((a, b) => byCodeUnit(a.id, b.id))
+          .map((t) => `${t.id} (${t.lastRun?.status ?? "unknown"})`),
+      )}`,
+    );
+  }
+  if (unrun.length > 0) {
+    parts.push(
+      `${unrun.length} test(s) with no recorded run: ${nameList(
+        unrun.map((t) => t.id).sort(byCodeUnit),
+      )}`,
+    );
+  }
+  const message = `${label} carries ${parts.join("; ")}. Fix or re-run them on the source before promoting.`;
+  const findings: Finding[] = [
+    ...red.map((t) =>
+      makeFinding(
+        SOURCE_RUNS_CHECK,
+        "last-run-not-passed",
+        `${t.id} last ran with status "${t.lastRun?.status ?? "unknown"}".`,
+        { logicalId: t.id },
+      ),
+    ),
+    ...unrun.map((t) =>
+      makeFinding(SOURCE_RUNS_CHECK, "no-run", `${t.id} has no recorded run.`, {
+        logicalId: t.id,
+      }),
+    ),
+  ];
+  return [
+    { name: SOURCE_RUNS_CHECK, status, message, ...cappedFindings(findings) },
+  ];
 }

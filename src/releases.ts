@@ -57,9 +57,12 @@ BY_KEY.set("washington", "Washington DC");
  * "Washington DC Patch 1" → "Washington DC").
  */
 export function releaseFamily(name: string): string | undefined {
-  const whole = BY_KEY.get(normalise(name));
+  // A `glide.war` value names the family after a `glide-` prefix
+  // ("glide-yokohama-12-18-2024__patch1-…"); drop it so the war reads too.
+  const value = name.trim().replace(/^glide-/i, "");
+  const whole = BY_KEY.get(normalise(value));
   if (whole) return whole;
-  const words = name.split(/[^A-Za-z]+/).filter((w) => w !== "");
+  const words = value.split(/[^A-Za-z]+/).filter((w) => w !== "");
   for (let count = words.length - 1; count > 0; count--) {
     const family = BY_KEY.get(normalise(words.slice(0, count).join("")));
     if (family) return family;
@@ -68,10 +71,68 @@ export function releaseFamily(name: string): string | undefined {
 }
 
 /**
- * Compare two canonical families by release order: negative when `a` is older
- * than `b`, zero when equal, positive when newer. Both must come from
- * {@link releaseFamily}.
+ * Compare two families by release order: negative when `a` is older than
+ * `b`, zero when equal, positive when newer. Each side is read through
+ * {@link releaseFamily} first, so case, spacing and a patch suffix do not
+ * matter ("xanadu" equals "Xanadu Patch 3"). A side that names no known
+ * family returns `null` — never an "oldest" ordering (RR-65, CFG-19).
  */
-export function compareFamilies(a: string, b: string): number {
-  return FAMILY_ORDER.indexOf(a) - FAMILY_ORDER.indexOf(b);
+export function compareFamilies(a: string, b: string): number | null {
+  const fa = releaseFamily(a);
+  const fb = releaseFamily(b);
+  if (fa === undefined || fb === undefined) return null;
+  return FAMILY_ORDER.indexOf(fa) - FAMILY_ORDER.indexOf(fb);
+}
+
+/** The release position a `glide.war` value pins: family, patch and hotfix. */
+export interface WarTuple {
+  /** Canonical {@link FAMILY_ORDER} entry. */
+  family: string;
+  /** Patch number; `0` for the family's base build. */
+  patch: number;
+  /** Hotfix number within the patch; `0` when none. */
+  hotfix: number;
+}
+
+const WAR = /^glide-([a-z]+(?:-[a-z]+)*)-\d{2}-\d{2}-\d{4}(.*)$/i;
+
+/**
+ * Read a `glide.war` value such as
+ * `glide-yokohama-12-18-2024__patch1-hotfix2-02-03-2025_….zip` into its
+ * {@link WarTuple}, or `undefined` when it does not have that shape or names
+ * no known family (RR-65, ST-12). A war with no `__patch` marker is the
+ * family's base build (patch 0).
+ */
+export function parseWar(war: string): WarTuple | undefined {
+  const m = WAR.exec(war.trim());
+  if (!m) return undefined;
+  const family = releaseFamily(m[1] as string);
+  if (family === undefined) return undefined;
+  const rest = m[2] as string;
+  const patch = /__patch(\d+)/i.exec(rest);
+  if (!patch) {
+    // Anything other than the build stamp after the date is a shape we do
+    // not know; do not guess a position for it.
+    if (/patch|hotfix/i.test(rest)) return undefined;
+    return { family, patch: 0, hotfix: 0 };
+  }
+  const hotfix = /__patch\d+-hotfix(\d+)/i.exec(rest);
+  if (!hotfix && /hotfix/i.test(rest)) return undefined;
+  return {
+    family,
+    patch: Number(patch[1]),
+    hotfix: hotfix ? Number(hotfix[1]) : 0,
+  };
+}
+
+/**
+ * Order two war tuples: negative when `a` is older, zero when equal,
+ * positive when newer.
+ */
+export function compareWars(a: WarTuple, b: WarTuple): number {
+  return (
+    FAMILY_ORDER.indexOf(a.family) - FAMILY_ORDER.indexOf(b.family) ||
+    a.patch - b.patch ||
+    a.hotfix - b.hotfix
+  );
 }

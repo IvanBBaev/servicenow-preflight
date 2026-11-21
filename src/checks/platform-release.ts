@@ -150,10 +150,12 @@ export const platformRelease: Check = {
           `glide.buildname is not set or not a known release family.${suffix}`,
         );
       }
-      if (
-        options.minRelease &&
-        compareFamilies(family, options.minRelease) < 0
-      ) {
+      // Both sides are canonical families here, so the order is never
+      // `null`; were it, fail closed rather than pass an unproven release.
+      const order = options.minRelease
+        ? compareFamilies(family, options.minRelease)
+        : 0;
+      if (options.minRelease && (order === null || order < 0)) {
         return result(
           "fail",
           `Instance runs ${family}; the app requires ${options.minRelease} or later.${suffix}`,

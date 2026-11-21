@@ -93,7 +93,11 @@ import {
   validateInstanceName,
   type InstanceRegistry,
 } from "./registry.js";
-import { loadManifest, writeManifest } from "./state/manifest.js";
+import {
+  loadManifest,
+  withManifestLock,
+  writeManifest,
+} from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
 import { errorTail, summarizeResults } from "./summary.js";
 import { runDrift } from "./state/gate.js";
@@ -224,6 +228,8 @@ interface ParsedArgs {
   noSummary: boolean;
   /** `drift`: downgrade a skipped pipeline stage from fail to warn. */
   allowStageSkip: boolean;
+  /** `drift`: a source test whose last run did not pass fails instead of warning (RR-65). */
+  requirePassingRuns: boolean;
   /**
    * `run`: apply a baseline of accepted findings — a path, or `true` for the
    * default `.preflight/baseline[.<env>].json`.
@@ -442,6 +448,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     outputs: [],
     noSummary: false,
     allowStageSkip: false,
+    requirePassingRuns: false,
     format: "pretty",
     force: false,
     write: false,
@@ -535,6 +542,9 @@ function parseArgs(argv: string[]): ParsedArgs {
         break;
       case "--allow-stage-skip":
         args.allowStageSkip = true;
+        break;
+      case "--require-passing-runs":
+        args.requirePassingRuns = true;
         break;
       case "--force":
         args.force = true;
@@ -1075,6 +1085,9 @@ Options:
                          recorded fails its check
       --allow-stage-skip drift: warn instead of fail when <dst> is further down
                          the registry's promotesTo pipeline than the next stage
+      --require-passing-runs
+                         drift: fail instead of warn when a source test's last
+                         recorded run (sync --with-last-run) did not pass
       --baseline [path]  run: demote findings recorded in a baseline file to
                          warn (default .preflight/baseline.json; a registry
                          instance tries .preflight/baseline.<env>.json first).
@@ -2317,15 +2330,23 @@ async function commandSync(args: ParsedArgs, cwd: string): Promise<void> {
     loaded,
   );
 
-  const existing = await loadManifest(env, cwd);
-  const now = new Date().toISOString();
-  const merged = await syncManifest(http, env, inst.url, existing, {
-    scope: inst.scope,
-    withLastRun: args.withLastRun,
-    allowEmpty: args.allowEmpty,
-    now,
-  });
-  const path = await writeManifest(merged, cwd);
+  // RR-65 (ST-28): one sync per manifest at a time, or a concurrent sync's
+  // merge is lost to the last writer.
+  const { merged, path } = await withManifestLock(
+    env,
+    async () => {
+      const existing = await loadManifest(env, cwd);
+      const now = new Date().toISOString();
+      const merged = await syncManifest(http, env, inst.url, existing, {
+        scope: inst.scope,
+        withLastRun: args.withLastRun,
+        allowEmpty: args.allowEmpty,
+        now,
+      });
+      return { merged, path: await writeManifest(merged, cwd) };
+    },
+    { cwd },
+  );
   process.stdout.write(
     `Synced ${merged.tests.length} test(s), ${merged.suites.length} suite(s) from "${env}" → ${path}\n`,
   );
@@ -2394,6 +2415,7 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
     ...(registry ? { registry } : {}),
     ...(args.maxAgeMs !== undefined ? { maxAgeMs: args.maxAgeMs } : {}),
     allowStageSkip: args.allowStageSkip,
+    requirePassingRuns: args.requirePassingRuns,
     signal: interrupt.signal,
   });
   // Only the flag: SNPF_FAIL_ON and config failOn are `run` settings.
