@@ -49,11 +49,15 @@ const TRANSLATION_TABLES: readonly TranslationTable[] = [
   { table: "sys_documentation", keyColumns: ["name", "element"] },
   // Choice-list labels.
   { table: "sys_choice", keyColumns: ["name", "element", "value"] },
-  // Generic translated strings.
-  {
-    table: "sys_translated",
-    keyColumns: ["tablename", "documentkey", "fieldname"],
-  },
+  // Translated field values. A row is
+  // identified by `name` (the table), `element` (the field) and `value` (the
+  // source string); `label` holds the translation. The earlier
+  // `tablename`/`documentkey`/`fieldname` columns do not exist on this table,
+  // so the projection came back empty and every key collapsed into one (SN-12).
+  // live-verified 2026-11-24 on ven03019 via sys_dictionary: columns are
+  // name, element, value, label, language, id; the table extends
+  // sys_metadata, so the sys_scope filter applies.
+  { table: "sys_translated", keyColumns: ["name", "element", "value"] },
 ];
 
 /** ASCII unit separator — will not appear inside a ServiceNow field value. */

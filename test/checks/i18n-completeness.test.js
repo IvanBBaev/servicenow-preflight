@@ -400,3 +400,78 @@ test("F-R-4: full coverage carries no findings", async () => {
   assert.equal(result.status, "pass");
   assert.equal(result.findings, undefined);
 });
+
+/**
+ * A fake whose keys live ONLY in `sys_translated`, identified by the table's
+ * real columns `name` + `element` + `value` (`label` is the translation).
+ *
+ *   translatedClient({ en: [["incident", "category", "network"]], fr: [...] })
+ */
+function translatedClient(perLanguage) {
+  return createFakeSnClient({
+    tables: {
+      sys_translated: inScope(
+        Object.entries(perLanguage).flatMap(([language, units]) =>
+          units.map(([name, element, value], i) => ({
+            sys_id: `${language}-${i}`,
+            name,
+            element,
+            value,
+            label: `${value} (${language})`,
+            language,
+          })),
+        ),
+        SCOPE,
+      ),
+    },
+  });
+}
+
+test("keys sys_translated on name, element and value (SN-12)", async () => {
+  // Two distinct units; fr translates only one. On the old, non-existent key
+  // columns both rows collapsed into one empty key, so the gap was invisible.
+  const http = translatedClient({
+    en: [
+      ["incident", "category", "network"],
+      ["incident", "category", "hardware"],
+    ],
+    fr: [["incident", "category", "network"]],
+  });
+  const result = await i18nCompleteness.run({
+    instanceUrl: INSTANCE,
+    http,
+    scope: SCOPE,
+    options: { languages: ["fr"], baseLanguage: "en" },
+  });
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /1\/2/);
+  assert.equal(result.findings.length, 1);
+  const [finding] = result.findings;
+  assert.equal(finding.location.table, "sys_translated");
+  assert.equal(
+    finding.location.logicalId,
+    "lang:fr/sys_translated/incident/category/hardware",
+  );
+  assert.match(finding.message, /incident\/category\/hardware/);
+});
+
+test("passes when sys_translated units are fully covered (SN-12)", async () => {
+  const http = translatedClient({
+    en: [
+      ["incident", "category", "network"],
+      ["incident", "category", "hardware"],
+    ],
+    fr: [
+      ["incident", "category", "network"],
+      ["incident", "category", "hardware"],
+    ],
+  });
+  const result = await i18nCompleteness.run({
+    instanceUrl: INSTANCE,
+    http,
+    scope: SCOPE,
+    options: { languages: ["fr"], baseLanguage: "en" },
+  });
+  assert.equal(result.status, "pass");
+  assert.match(result.message, /2 key/);
+});

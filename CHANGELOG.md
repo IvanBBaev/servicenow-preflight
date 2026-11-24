@@ -711,6 +711,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `merged` is replaced by `foreign-base`, so baselines that suppressed the
   old finding no longer match.
 
+- **`i18n-completeness` reads `sys_translated` by its real columns** (RR-19;
+  SN-12). The check keyed `sys_translated` rows on `tablename`, `documentkey`
+  and `fieldname`, which that table does not have, so every row collapsed into
+  one empty key and a missing translation there was never reported. Rows are
+  now keyed on `name`, `element` and `value` (checked against
+  `sys_dictionary` on a live instance). A gap is reported as
+  `lang:<code>/sys_translated/<name>/<element>/<value>`. Scopes with
+  `sys_translated` rows can now fail where they passed before.
+
 - **Drift/sync accuracy** (RR-65; ST-12…ST-14, ST-18, ST-25…ST-29, CFG-19).
   Manifest changes — the format stays `version: 1`, and older builds read the
   new files (they ignore, and drop on rewrite, the additive `aliases` field):
