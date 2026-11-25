@@ -108,25 +108,138 @@ test("update-set-state: fails when the set does not exist", async () => {
   assert.match(result.message, /not found/i);
 });
 
-test("update-set-state: warns when the set carries a base_update_set (merged)", async () => {
-  // The merge signal is the `base_update_set` reference, delivered by the Table
-  // API as a { link, value } object — never the invented `state: "merged"`.
-  const http = createFakeSnClient({
-    tables: {
-      sys_update_set: [
-        {
-          sys_id: SET_ID,
-          name: "Merged set",
-          state: "complete",
-          base_update_set: "us_base",
-        },
-      ],
-      sys_update_xml: [{ sys_id: "x1", update_set: SET_ID }],
-    },
+test("update-set-state: RR-21 SN-14 — a three-level batch stamped with base=root passes", async () => {
+  // The platform fills `base_update_set` on every batch member with the
+  // top-level set, and the base references itself. That is batch parentage,
+  // not a merge — the batch must pass, not warn.
+  const ref = (v) => ({
+    link: `${INSTANCE}/api/now/table/sys_update_set/${v}`,
+    value: v,
   });
+  const http = counted(
+    createFakeSnClient({
+      tables: {
+        sys_update_set: [
+          {
+            sys_id: "us_root",
+            name: "Root",
+            state: "complete",
+            base_update_set: ref("us_root"),
+          },
+          {
+            sys_id: "us_child",
+            name: "Child",
+            state: "complete",
+            parent: ref("us_root"),
+            base_update_set: ref("us_root"),
+          },
+          {
+            sys_id: "us_grandchild",
+            name: "Grandchild",
+            state: "complete",
+            parent: ref("us_child"),
+            base_update_set: ref("us_root"),
+          },
+        ],
+        sys_update_xml: [
+          { sys_id: "x1", update_set: "us_child" },
+          { sys_id: "x2", update_set: "us_grandchild" },
+        ],
+      },
+    }),
+  );
+  const result = await updateSetState.run(ctx(http, "us_root"));
+  assert.equal(result.status, "pass");
+  assert.match(result.message, /across 3 sets/);
+  assert.equal(result.findings, undefined);
+});
+
+test("update-set-state: RR-21 SN-14 — a single set whose base is itself passes", async () => {
+  const http = counted(
+    createFakeSnClient({
+      tables: {
+        sys_update_set: [
+          {
+            sys_id: SET_ID,
+            name: "Solo",
+            state: "complete",
+            base_update_set: { link: "x", value: SET_ID },
+          },
+        ],
+        sys_update_xml: [{ sys_id: "x1", update_set: SET_ID }],
+      },
+    }),
+  );
+  const result = await updateSetState.run(ctx(http));
+  assert.equal(result.status, "pass");
+});
+
+test("update-set-state: RR-21 SN-14 — a member whose base points at a foreign set warns", async () => {
+  const http = counted(
+    createFakeSnClient({
+      tables: {
+        sys_update_set: [
+          {
+            sys_id: "us_root",
+            name: "Root",
+            state: "complete",
+            base_update_set: "us_root",
+          },
+          {
+            sys_id: "us_child",
+            name: "Stray",
+            state: "complete",
+            parent: "us_root",
+            base_update_set: { link: "x", value: "us_elsewhere" },
+          },
+        ],
+        sys_update_xml: [{ sys_id: "x1", update_set: "us_child" }],
+      },
+    }),
+  );
+  const result = await updateSetState.run(ctx(http, "us_root"));
+  assert.equal(result.status, "warn");
+  assert.match(result.message, /outside this batch/);
+  assert.match(result.message, /"Stray" \(base us_elsewhere\)/);
+  assert.doesNotMatch(result.message, /merge/i);
+  assert.deepEqual(
+    result.findings.map((f) => [f.kind, f.location.sysId]),
+    [["foreign-base", "us_child"]],
+  );
+});
+
+test("update-set-state: RR-21 SN-14 — a target that is a member of a larger batch warns", async () => {
+  // The configured set is a child; its base points at the real top-level set,
+  // which is outside the walked tree — deploying it alone ships part of a batch.
+  const http = counted(
+    createFakeSnClient({
+      tables: {
+        sys_update_set: [
+          {
+            sys_id: "us_top",
+            name: "Top",
+            state: "complete",
+            base_update_set: "us_top",
+          },
+          {
+            sys_id: SET_ID,
+            name: "Member",
+            state: "complete",
+            parent: "us_top",
+            base_update_set: "us_top",
+          },
+        ],
+        sys_update_xml: [{ sys_id: "x1", update_set: SET_ID }],
+      },
+    }),
+  );
   const result = await updateSetState.run(ctx(http));
   assert.equal(result.status, "warn");
-  assert.match(result.message, /merge/i);
+  assert.match(result.message, /larger batch/);
+  assert.deepEqual(
+    result.findings.map((f) => f.kind),
+    ["foreign-base"],
+  );
 });
 
 test("update-set-state: warns on an unrecognised state", async () => {

@@ -25,7 +25,7 @@ window.PREFLIGHT_CHECKS = [
     "tag": "updateSetId",
     "desc": "The target update set, and any batched child sets, are complete and carry changes.",
     "fail": "Missing, still in progress, marked ignore, a security-trimmed read, or complete but with zero changes.",
-    "warn": "No update set id configured, an unrecognised state, an unconfirmed child-set read, or a merged/base set.",
+    "warn": "No update set id configured, an unrecognised state, an unconfirmed child-set read, or a base_update_set pointing outside the batch.",
     "pass": "Complete and carries at least one change."
   },
   {

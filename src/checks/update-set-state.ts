@@ -64,13 +64,15 @@ function readLabel(row: Record<string, unknown>, fallbackId: string): string {
 }
 
 /**
- * A merged child set carries a non-empty `base_update_set` reference (the batch
- * base it was merged into). Because the Table API returns that column as a
- * `{ link, value }` object — never a bare string — the merge signal only shows
- * up once the reference is unwrapped.
+ * The set's `base_update_set` sys_id (`""` when empty). This is batch
+ * parentage, not a merge marker: the platform stamps every member of an
+ * update-set batch with the batch's top-level set, and the base references
+ * itself. "Merge Update Sets" creates a new set and leaves the sources at
+ * `ignore` — it never fills this column (SN-14, RR-21). The Table API returns
+ * the reference as a `{ link, value }` object, so it is unwrapped here.
  */
-function isMergedChild(row: Record<string, unknown>): boolean {
-  return str(row.base_update_set) !== "";
+function readBase(row: Record<string, unknown>): string {
+  return str(row.base_update_set);
 }
 
 /** One update set in the batch, distilled to what the verdict needs. */
@@ -78,7 +80,8 @@ interface BatchSet {
   id: string;
   label: string;
   state: string;
-  merged: boolean;
+  /** `base_update_set` sys_id, `""` when empty. */
+  base: string;
   changeCount: number;
 }
 
@@ -203,8 +206,10 @@ function describeStates(sets: BatchSet[]): string {
  *   "empty").
  * - **warn** — no update set was specified, some set is in an unrecognised
  *   state, a zero-row child-set read carried no pre-trim count (a hidden child
- *   cannot be ruled out), or a set is a merged/base
- *   set (deployable, but merges can carry collisions — review it).
+ *   cannot be ruled out), or a set's `base_update_set` points outside the
+ *   walked batch (the target is a member of a larger batch, or references a
+ *   foreign set — review it). An in-batch base (members pointing at the root,
+ *   the root pointing at itself) is ordinary batch parentage and passes.
  * - **fail** — the set does not exist; any set is still `in progress`; any set
  *   is `ignore` (explicitly do-not-migrate); a child-set or change read was
  *   security-trimmed; or the batch is `complete` but empty.
@@ -227,7 +232,7 @@ export const updateSetState: Check = {
       "Mark the target update set (and every batched child set) Complete once it carries the intended changes; do not ship a set that is In progress, set to Ignore, or empty. Set updateSetId to the sys_id of the set you deploy.",
     verdicts: {
       pass: "Complete and carries at least one change.",
-      warn: "No update set id configured, an unrecognised state, an unconfirmed child-set read, or a merged/base set.",
+      warn: "No update set id configured, an unrecognised state, an unconfirmed child-set read, or a base_update_set pointing outside the batch.",
       fail: "Missing, still in progress, marked ignore, a security-trimmed read, or complete but with zero changes.",
     },
   },
@@ -269,7 +274,7 @@ export const updateSetState: Check = {
           id,
           label: readLabel(raw, id),
           state: readState(raw),
-          merged: isMergedChild(raw),
+          base: readBase(raw),
           changeCount: changes.count,
         });
       }
@@ -397,16 +402,21 @@ export const updateSetState: Check = {
       );
     }
 
-    const merged = sets.filter((s) => s.merged);
-    if (merged.length > 0) {
+    // `base_update_set` is batch parentage: within the walked tree it is
+    // expected. A base outside the tree means the target is a member of a larger
+    // batch (deploying it alone ships part of that batch) or references a
+    // foreign set (SN-14, RR-21).
+    const batchIds = new Set(sets.map((s) => s.id));
+    const foreign = sets.filter((s) => s.base !== "" && !batchIds.has(s.base));
+    if (foreign.length > 0) {
       return result(
         "warn",
-        `Update set ${isBatch ? "batch " : ""}"${rootLabel}" includes a merged/base update set (${merged
-          .map((s) => `"${s.label}"`)
+        `Update set ${isBatch ? `batch "${rootLabel}"` : `"${rootLabel}"`} has ${foreign.length} set(s) whose base_update_set points outside this batch: ${foreign
+          .map((s) => `"${s.label}" (base ${s.base})`)
           .join(
             ", ",
-          )}); merges can carry collisions — review before deploying.`,
-        setFindings(merged, "merged"),
+          )} — the target may be part of a larger batch, or reference a foreign set; review before deploying.`,
+        setFindings(foreign, "foreign-base"),
       );
     }
 

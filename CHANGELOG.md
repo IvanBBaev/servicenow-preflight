@@ -699,6 +699,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed as missing. That no longer happens. All three dependency reads
   (`sys_plugins`, `sys_store_app`, `sys_app`) now request only the columns
   the lookup uses (`sysparm_fields`).
+
+- **`update-set-state` no longer reads `base_update_set` as "merged"** (RR-21,
+  SN-14). The platform fills `base_update_set` on every member of an
+  update-set batch with the batch's top-level set (the top set references
+  itself); "Merge Update Sets" never sets it. Every healthy batch therefore
+  warned "includes a merged/base update set". The check now treats an in-batch
+  base as ordinary parentage and passes it. It warns only when a set's base
+  points outside the walked batch: the target is a member of a larger batch,
+  or it references a foreign set. **Behaviour change:** the finding kind
+  `merged` is replaced by `foreign-base`, so baselines that suppressed the
+  old finding no longer match.
+
 - **Drift/sync accuracy** (RR-65; ST-12…ST-14, ST-18, ST-25…ST-29, CFG-19).
   Manifest changes — the format stays `version: 1`, and older builds read the
   new files (they ignore, and drop on rewrite, the additive `aliases` field):
