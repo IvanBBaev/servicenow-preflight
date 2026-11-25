@@ -45,6 +45,11 @@ interface Resolution {
 const STORE_ID_FIELDS = ["scope", "source", "name", "sys_id"] as const;
 const PLUGIN_ID_FIELDS = ["id", "source", "name", "sys_id"] as const;
 
+/** Columns read from `sys_store_app` / `sys_app` (identity, flag, version). */
+const APP_READ_FIELDS = [...STORE_ID_FIELDS, "active", "version"].join(",");
+/** Columns read from `sys_plugins` (identity, flag, version). */
+const PLUGIN_READ_FIELDS = [...PLUGIN_ID_FIELDS, "active", "version"].join(",");
+
 /** Read a row field as a trimmed string, or `undefined` when absent/blank. */
 function str(row: Record<string, unknown>, field: string): string | undefined {
   const value = row[field];
@@ -68,18 +73,21 @@ function rowMatchesId(
 }
 
 /**
- * ServiceNow's `active` flag is a boolean field surfaced as the string
- * `"true"` / `"false"`. An UNSPECIFIED flag — an empty string, an explicit
- * `null`, or a table with no `active` column at all (e.g. `sys_store_app`) — is
- * treated as active, so all three "not disabled" shapes read consistently
- * (CC-44). Only an explicit non-empty non-`"true"` value (`"false"`) is inactive.
+ * Classify a row's `active` flag client-side. On `sys_store_app` / `sys_app` it
+ * is a boolean surfaced as `"true"` / `"false"`; on `sys_plugins` it may instead
+ * be a string choice (`"active"` / `"inactive"`, SN-13), so both spellings of
+ * "on" are accepted. An UNSPECIFIED flag — an empty string, an explicit `null`,
+ * or a table with no `active` column at all — is treated as active, so every
+ * "not disabled" shape reads consistently (CC-44). Any other explicit non-empty
+ * value (`"false"`, `"inactive"`) is inactive. The live column type on
+ * `sys_plugins` is not yet verified (role-review §8 Q4, tracked under RR-L1).
  */
 function isActive(row: Record<string, unknown>): boolean {
   const value = row.active;
   if (typeof value === "boolean") return value;
   if (typeof value === "string") {
     const v = value.trim().toLowerCase();
-    return v === "" || v === "true";
+    return v === "" || v === "true" || v === "active";
   }
   // Absent (undefined) or explicitly null: unspecified → active.
   return true;
@@ -319,15 +327,22 @@ export const scopedAppDeps: Check = {
     let appRows: Record<string, unknown>[];
     let pluginRows: Record<string, unknown>[];
     try {
-      // Fetch active plugins plus installed store apps and scoped apps in
-      // parallel. `sys_app` (custom/scoped apps on this instance) is part of the
-      // lookup union so a dependency shipped as a scoped app — not a store app —
-      // still resolves (SN-5). Store/scoped apps are read unfiltered so an
-      // inactive one is reported as inactive rather than silently missing.
+      // Fetch plugins, installed store apps and scoped apps in parallel.
+      // `sys_app` (custom/scoped apps on this instance) is part of the lookup
+      // union so a dependency shipped as a scoped app — not a store app — still
+      // resolves (SN-5). All three are read UNFILTERED on `active`: a server-side
+      // `active=true` would hide a disabled dependency (reported as "missing",
+      // not "inactive") and, if `sys_plugins.active` is a string choice, would
+      // match nothing at all (SN-13). `isActive` classifies the flag instead.
+      // Each read is projected to the columns the lookup uses.
       [pluginRows, storeRows, appRows] = await Promise.all([
-        ctx.http.table("sys_plugins").query({ sysparm_query: "active=true" }),
-        ctx.http.table("sys_store_app").query(),
-        ctx.http.table("sys_app").query(),
+        ctx.http
+          .table("sys_plugins")
+          .query({ sysparm_fields: PLUGIN_READ_FIELDS }),
+        ctx.http
+          .table("sys_store_app")
+          .query({ sysparm_fields: APP_READ_FIELDS }),
+        ctx.http.table("sys_app").query({ sysparm_fields: APP_READ_FIELDS }),
       ]);
     } catch (err) {
       if (err instanceof SnAuthError) {

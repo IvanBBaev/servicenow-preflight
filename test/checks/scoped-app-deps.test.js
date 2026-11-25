@@ -150,28 +150,105 @@ test("fails when a required app is missing", async () => {
   assert.match(result.message, /not installed/);
 });
 
-// RR-20: the check reads sys_plugins with active=true, so this branch is dead
-// on a real instance; the fake now shows it.
-const RR_20 = { todo: "RR-20: stop filtering sys_plugins on active=true" };
+// RR-20 / SN-13: sys_plugins is read unfiltered on `active`, so a disabled
+// plugin is reported as inactive (not missing) and the flag is classified
+// client-side, accepting both the boolean and the string-choice spelling.
+test("fails when a required plugin is present but inactive", async () => {
+  const result = await scopedAppDeps.run(
+    ctx([{ id: "com.snc.discovery" }], {
+      tables: {
+        sys_store_app: [],
+        sys_plugins: [
+          { sys_id: "p1", id: "com.snc.discovery", active: "false" },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /inactive/);
+});
 
-test(
-  "fails when a required plugin is present but inactive",
-  RR_20,
-  async () => {
-    const result = await scopedAppDeps.run(
-      ctx([{ id: "com.snc.discovery" }], {
-        tables: {
-          sys_store_app: [],
-          sys_plugins: [
-            { sys_id: "p1", id: "com.snc.discovery", active: "false" },
-          ],
+test("fails when a required plugin has the string-choice flag 'inactive' (SN-13)", async () => {
+  const result = await scopedAppDeps.run(
+    ctx([{ id: "com.snc.discovery" }], {
+      tables: {
+        sys_store_app: [],
+        sys_plugins: [
+          { sys_id: "p1", id: "com.snc.discovery", active: "inactive" },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /inactive/);
+  assert.doesNotMatch(result.message, /not installed/);
+});
+
+test("passes when a required plugin has the string-choice flag 'active' (SN-13)", async () => {
+  const result = await scopedAppDeps.run(
+    ctx([{ id: "com.snc.discovery", minVersion: "1.0.0" }], {
+      tables: {
+        sys_store_app: [],
+        sys_plugins: [
+          {
+            sys_id: "p1",
+            id: "com.snc.discovery",
+            active: "active",
+            version: "1.2.0",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "pass");
+});
+
+test("reads every dependency table unfiltered on active and projected to the lookup columns (SN-13)", async () => {
+  const calls = [];
+  const http = createFakeSnClient({
+    tables: { sys_store_app: [], sys_app: [], sys_plugins: [] },
+  });
+  const tracked = {
+    ...http,
+    table(name) {
+      const t = http.table(name);
+      return {
+        ...t,
+        query: (params) => {
+          calls.push({ table: name, params });
+          return t.query(params);
         },
-      }),
+      };
+    },
+  };
+  await scopedAppDeps.run({
+    instanceUrl: INSTANCE,
+    http: tracked,
+    options: { requiredApps: [{ id: "com.snc.discovery" }] },
+  });
+  const byTable = new Map(calls.map((c) => [c.table, c.params ?? {}]));
+  assert.deepEqual([...byTable.keys()].sort(), [
+    "sys_app",
+    "sys_plugins",
+    "sys_store_app",
+  ]);
+  for (const [table, params] of byTable) {
+    assert.ok(
+      !/active/.test(params.sysparm_query ?? ""),
+      `${table} must not be filtered on active server-side`,
     );
-    assert.equal(result.status, "fail");
-    assert.match(result.message, /inactive/);
-  },
-);
+    const fields = (params.sysparm_fields ?? "").split(",");
+    for (const f of ["sys_id", "name", "source", "active", "version"]) {
+      assert.ok(fields.includes(f), `${table} must read ${f}`);
+    }
+  }
+  assert.ok(
+    byTable.get("sys_plugins").sysparm_fields.split(",").includes("id"),
+  );
+  assert.ok(
+    byTable.get("sys_store_app").sysparm_fields.split(",").includes("scope"),
+  );
+});
 
 test("fails when a required app is below its minVersion", async () => {
   const result = await scopedAppDeps.run(
@@ -281,7 +358,7 @@ test("fails when the installed version has a non-numeric segment (CC-43)", async
   assert.match(result.message, /non-numeric|cannot be compared|cannot parse/i);
 });
 
-test("treats an empty active flag as active (CC-44)", RR_20, async () => {
+test("treats an empty active flag as active (CC-44)", async () => {
   // An empty-string `active` is an unspecified flag, not "disabled". It must read
   // consistently with a missing column and a null — all active.
   const result = await scopedAppDeps.run(
@@ -353,23 +430,6 @@ test("matches a required id against the plugin source field, case-insensitively"
     }),
   );
   assert.equal(result.status, "pass");
-});
-
-test("an inactive plugin is excluded by the active=true query", async () => {
-  // The required app resolves as missing -> fail.
-  const http = createFakeSnClient({
-    tables: {
-      sys_store_app: [],
-      sys_plugins: [{ sys_id: "p1", id: "com.snc.discovery", active: "false" }],
-    },
-  });
-  const result = await scopedAppDeps.run({
-    instanceUrl: INSTANCE,
-    http,
-    options: { requiredApps: [{ id: "com.snc.discovery" }] },
-  });
-  assert.equal(result.status, "fail");
-  assert.match(result.message, /not installed/);
 });
 
 test("maps SnAuthError to error (never throws)", async () => {

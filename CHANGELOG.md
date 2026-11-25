@@ -689,6 +689,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `script` and `client_script_v2`. Findings name the field as `script` or
   `client_script_v2`. A UI action read that does not return `client` is
   reported as not fully scanned (`warn`) instead of being routed blindly.
+- **`scoped-app-deps` sees disabled and string-flagged plugins** (RR-20;
+  SN-13). `sys_plugins` is no longer read with `active=true`. A required
+  plugin that is installed but disabled now fails as **inactive** instead of
+  "not installed". The `active` flag is classified client-side and accepts
+  both `true` and the string choice `active` (`false` / `inactive` are
+  inactive; empty or absent still means active, CC-44). If the column is a
+  string choice, the old filter matched no rows and every required plugin
+  failed as missing. That no longer happens. All three dependency reads
+  (`sys_plugins`, `sys_store_app`, `sys_app`) now request only the columns
+  the lookup uses (`sysparm_fields`).
 - **Drift/sync accuracy** (RR-65; ST-12…ST-14, ST-18, ST-25…ST-29, CFG-19).
   Manifest changes — the format stays `version: 1`, and older builds read the
   new files (they ignore, and drop on rewrite, the additive `aliases` field):
