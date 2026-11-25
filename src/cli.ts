@@ -40,6 +40,8 @@ import { fileURLToPath } from "node:url";
 import { runPreflight, selectChecks } from "./index.js";
 import { doctorChecks, type InstanceSource } from "./doctor.js";
 import {
+  assertCredentialTarget,
+  ciVariable,
   loadConfig,
   type LoadedConfig,
   normaliseInstanceUrl,
@@ -954,6 +956,10 @@ async function doctorRun(
     // loadConfig reports whether the file or SNPF_INSTANCE supplied it (F-X-8).
     instanceSource = loaded.sources.instanceUrl === "env" ? "env" : "config";
   }
+  assertCredentialTarget(loaded, instanceUrl, {
+    registry: instanceSource === "registry",
+    envPrefix: target.envPrefix,
+  });
   const selection = {
     only: args.only ?? loaded.config.select?.only,
     skip: args.skip ?? loaded.config.select?.skip,
@@ -1197,7 +1203,13 @@ Authentication (via environment / .env — never the config file, never logged):
   SNPF_INSTANCE                  Instance URL (or use --instance)
   SNPF_ALLOW_INSECURE_HTTP=1     Accept an http:// instance URL with
                                  credentials (or --allow-insecure-http)
-  SNPF_AUTH                      Force a method; otherwise it is auto-detected:
+  SNPF_ALLOWED_HOSTS             Hosts credentials may be sent to, e.g.
+                                 *.service-now.com,dev.example.com:8443
+                                 (instance and SNPF_OAUTH_TOKEN_URL; else exit 2)
+  With credentials set, an SNPF_INSTANCE that differs from the config file's
+  instanceUrl (or a registry url) is exit 2; under CI, .env cannot set the
+  instance, token URL, proxy, CA or precedence.
+  SNPF_AUTH                    Force a method; otherwise it is auto-detected:
                                  basic | token | apikey | oauth-password
                                  | oauth-client | oauth-refresh | oauth-jwt
                                  (bearer and oauth are aliases of token;
@@ -1819,31 +1831,7 @@ function assertKnownSelection(
 }
 
 /**
- * RR-37: the variables that mark a CI run. `CI` covers GitHub Actions, GitLab
- * and most others; Azure Pipelines (`TF_BUILD`), Jenkins (`JENKINS_URL`),
- * TeamCity (`TEAMCITY_VERSION`) and Buildkite (`BUILDKITE`) do not set it.
- */
-const CI_VARIABLES = [
-  "CI",
-  "TF_BUILD",
-  "JENKINS_URL",
-  "TEAMCITY_VERSION",
-  "BUILDKITE",
-] as const;
-
-/**
- * The first CI variable set to anything but an empty, `0` or `false` value,
- * or `undefined` outside CI.
- */
-function ciVariable(env: NodeJS.ProcessEnv): string | undefined {
-  return CI_VARIABLES.find((name) => {
-    const v = env[name]?.trim().toLowerCase();
-    return !!v && v !== "0" && v !== "false";
-  });
-}
-
-/**
- * RR-4 (DX-1): under CI (RR-37: any of `CI_VARIABLES`), a target instance
+ * RR-4 (DX-1): under CI (RR-37: any of `CI_VARIABLES` in config.ts), a target instance
  * with no credentials at all is a config error (exit 2), not an all-warn green
  * run — a renamed or expired CI secret must fail the gate. Locally the run proceeds and the checks warn.
  * `--allow-no-auth` opts out for an anonymous instance. Partial credential sets
@@ -1947,6 +1935,10 @@ async function runOneInstance(
   if (!replay) {
     assertInstanceUnderCi(loaded, instanceUrl, target.envPrefix);
     assertCredentialsUnderCi(loaded, instanceUrl, args, target.envPrefix);
+    assertCredentialTarget(loaded, instanceUrl, {
+      registry: args.instanceUrl === undefined && !!target.instanceUrl,
+      envPrefix: target.envPrefix,
+    });
   }
   const scope = target.scope ?? loaded.config.scope;
   const manifest = target.name
@@ -2523,6 +2515,10 @@ async function commandSync(args: ParsedArgs, cwd: string): Promise<void> {
     onWarning: warnConfigOnce,
   });
   assertCredentialsUnderCi(loaded, inst.url, args, inst.envPrefix);
+  assertCredentialTarget(loaded, inst.url, {
+    registry: true,
+    envPrefix: inst.envPrefix,
+  });
 
   const http = buildClient(
     {

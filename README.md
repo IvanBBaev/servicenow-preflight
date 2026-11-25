@@ -503,6 +503,32 @@ wins in 1.x, env will win in 2.0. …`). The warning names keys only, never valu
 Set `SNPF_PRECEDENCE=env` to adopt the 2.0 order now, or `SNPF_PRECEDENCE=file`
 to keep the file and silence the warning.
 
+**Where credentials may go.** The config file, `.env` and
+`.preflight/instances.json` live in the repository, so a pull request can edit
+them; the environment's credentials must not follow such an edit to another
+host. With any auth method or mTLS configured:
+
+- an instance URL in `SNPF_INSTANCE` (or `SNPF_<PREFIX>_INSTANCE`) whose origin
+  differs from the config file's `instanceUrl` is refused before the first
+  request (exit `2`) instead of warned about, unless `SNPF_PRECEDENCE=env` lets
+  the environment's URL win. The error names both origins, never a credential;
+- a registry instance whose `url` differs from a set `SNPF_<PREFIX>_INSTANCE`
+  is refused the same way (`run`, `--all`, `doctor`, `sync`);
+- under CI (`CI`, `TF_BUILD`, `JENKINS_URL`, `TEAMCITY_VERSION` or `BUILDKITE`
+  set, other than `0` or `false`) `.env` cannot set `SNPF_[<PREFIX>_]INSTANCE`,
+  `_OAUTH_TOKEN_URL`, `_PROXY`, `_NO_PROXY`, `_MTLS_CA`, `_PRECEDENCE`,
+  `_ALLOWED_HOSTS`, `_ALLOW_INSECURE_HTTP`, `HTTPS_PROXY` or `NO_PROXY`: those
+  keys are ignored with one stderr warning that names them (never their
+  values). Set them in the CI environment instead. Credentials themselves may
+  still come from `.env`;
+- `SNPF_ALLOWED_HOSTS` (or `SNPF_<PREFIX>_ALLOWED_HOSTS`), a comma-separated
+  list of hosts such as `*.service-now.com,dev.example.com:8443`, pins where
+  credentials may be sent: an instance host or `SNPF_OAUTH_TOKEN_URL` host not
+  on the list exits `2` before any request. `*.suffix` matches subdomains only
+  (not the bare `suffix`); an entry without a port matches any port. Unset, no
+  allowlist applies. Set it in the CI environment for a pipeline that runs on
+  pull requests.
+
 ### Troubleshooting 401 / 403
 
 A refused request is explained, not just reported. The `connectivity-auth` row
@@ -1485,6 +1511,11 @@ file; `npm run check` runs `gen:site -- --check` and fails when it is stale.
 
 - Credentials are read from the **environment only** — never from the config
   file, never logged, never included in error messages.
+- Repository files (config file, `.env`, instance registry) cannot redirect
+  the environment's credentials to another host: a mismatch with
+  `SNPF_INSTANCE` is refused, `.env` cannot pick the instance, token endpoint
+  or proxy under CI, and `SNPF_ALLOWED_HOSTS` pins the allowed hosts (see
+  [Where credentials may go](#credentials--auth)).
 - Checks are **read-mostly**: the only write is _running_ the ATF suites you
   explicitly configure via `options.atfSuites`.
 - No npm runtime dependencies — the preflight CLI and library are this package

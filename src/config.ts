@@ -133,6 +133,12 @@ export interface LoadedConfig {
    */
   allowInsecureHttp?: boolean;
   /**
+   * `SNPF_ALLOWED_HOSTS` (namespaced like the credentials), lowercased, when
+   * set (RR-27): the hosts credentials may be sent to — `host`, `*.suffix`,
+   * each with an optional `:port`. Enforced by {@link assertCredentialTarget}.
+   */
+  allowedHosts?: readonly string[];
+  /**
    * Where each of `instanceUrl`, `updateSetId`, `proxy` and `noProxy` came
    * from (F-X-8): `"file"` or `"env"`. A field with no value is absent. The CLI
    * flag tier (`--instance`) sits above both and is applied by the CLI.
@@ -188,6 +194,12 @@ function suppliedEnvName(
  * precedence the 1.x order holds (file wins) and a field set in both places
  * with different values is reported through `warn` — key names only, never
  * values, since a proxy URL may carry credentials.
+ *
+ * RR-27 (SEC-3): when `credentials` are set and the file's `instanceUrl`
+ * would win over an env value naming a different origin, the load is refused
+ * instead — a repository file must not redirect the environment's
+ * credentials to another host. The message names both origins (never a
+ * userinfo part) and no credential.
  */
 function applyEnvFields(
   config: PreflightConfig,
@@ -196,6 +208,7 @@ function applyEnvFields(
   prefix: string | undefined,
   precedence: "env" | "file" | undefined,
   configFile: string | undefined,
+  credentials: boolean,
   warn: (message: string) => void,
 ): Partial<Record<PrecedenceField, "env" | "file">> {
   const sources: Partial<Record<PrecedenceField, "env" | "file">> = {};
@@ -214,6 +227,21 @@ function applyEnvFields(
       sources[field] = "env";
       continue;
     }
+    if (
+      field === "instanceUrl" &&
+      credentials &&
+      envValue &&
+      typeof fileValue === "string"
+    ) {
+      const fileOrigin = originOf(fileValue);
+      const envOrigin = originOf(envValue);
+      if (fileOrigin !== envOrigin) {
+        const name = suppliedEnvName(rawEnv, ENV[envKey], prefix);
+        throw new UsageError(
+          `${name} (env) points at ${envOrigin ?? "an invalid URL"} but instanceUrl in ${configFile ?? "the config file"} points at ${fileOrigin ?? "an invalid URL"}, and credentials are set: refusing to let the config file choose where they are sent. Make the two agree, remove one, or set ${ENV.precedence}=env to let the environment win.`,
+        );
+      }
+    }
     sources[field] = "file";
     const differs =
       typeof fileValue === "string" ? fileValue.trim() !== envValue : true;
@@ -225,6 +253,21 @@ function applyEnvFields(
     }
   }
   return sources;
+}
+
+/**
+ * The origin (`scheme://host[:port]`, lowercased, no userinfo or path) of an
+ * instance URL or bare host, or `undefined` when it does not parse.
+ */
+function originOf(value: string): string | undefined {
+  const raw = value.trim();
+  try {
+    const origin = new URL(HAS_SCHEME.test(raw) ? raw : `https://${raw}`)
+      .origin;
+    return origin === "null" ? undefined : origin;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The statuses a run can be told to fail on (`--fail-on`, F-X-17). */
@@ -385,7 +428,43 @@ const ENV = {
   precedence: "SNPF_PRECEDENCE",
   /** Accept a cleartext `http:` instance URL with credentials (SEC-7). */
   allowInsecureHttp: "SNPF_ALLOW_INSECURE_HTTP",
+  /** Hosts credentials may be sent to (RR-27). */
+  allowedHosts: "SNPF_ALLOWED_HOSTS",
 } as const;
+
+/**
+ * RR-37: the variables that mark a CI run. `CI` covers GitHub Actions, GitLab
+ * and most others; Azure Pipelines (`TF_BUILD`), Jenkins (`JENKINS_URL`),
+ * TeamCity (`TEAMCITY_VERSION`) and Buildkite (`BUILDKITE`) do not set it.
+ */
+const CI_VARIABLES = [
+  "CI",
+  "TF_BUILD",
+  "JENKINS_URL",
+  "TEAMCITY_VERSION",
+  "BUILDKITE",
+] as const;
+
+/**
+ * The first CI variable set to anything but an empty, `0` or `false` value,
+ * or `undefined` outside CI.
+ */
+export function ciVariable(env: NodeJS.ProcessEnv): string | undefined {
+  return CI_VARIABLES.find((name) => {
+    const v = env[name]?.trim().toLowerCase();
+    return !!v && v !== "0" && v !== "false";
+  });
+}
+
+/**
+ * RR-27 (SEC-3): the `.env` keys that decide where credentials go or how the
+ * target is trusted — the instance, the token endpoint, the proxy and its
+ * bypass, the CA bundle, the precedence switch, the host allowlist and the
+ * cleartext opt-in — in any instance namespace, plus the standard proxy
+ * variables the client reads. Under CI a repository `.env` may not set them.
+ */
+const DOTENV_TRUST_KEY =
+  /^SNPF_(?:[A-Z0-9_]+_)?(?:INSTANCE|OAUTH_TOKEN_URL|PROXY|NO_PROXY|MTLS_CA|PRECEDENCE|ALLOWED_HOSTS|ALLOW_INSECURE_HTTP)$|^(?:HTTPS_PROXY|https_proxy|NO_PROXY|no_proxy)$/;
 
 /**
  * Every `SNPF_*` variable the tool reads: {@link ENV} plus the CLI-only ones.
@@ -654,15 +733,24 @@ export async function readDotEnv(cwd: string): Promise<Record<string, string>> {
  * credentials to the URL a repository file chose. A `.env` key in the
  * instance namespace is therefore dropped when the real environment sets the
  * same logical key unprefixed (to a non-empty value).
+ *
+ * RR-27 (SEC-3): under CI (`ci` names the variable that says so), the keys
+ * matching {@link DOTENV_TRUST_KEY} are dropped as well, so a repository
+ * `.env` cannot pick the instance, token endpoint, proxy or CA the CI
+ * secrets are sent to. Each dropped key is named through `warn` — the name,
+ * never the value.
  */
 function mergeDotEnv(
   env: NodeJS.ProcessEnv,
   dotenv: Record<string, string>,
-  prefix?: string,
+  prefix: string | undefined,
+  ci: string | undefined,
+  warn: (message: string) => void,
 ): NodeJS.ProcessEnv {
   const p = prefix?.trim().toUpperCase();
   const ns = p ? `SNPF_${p}_` : undefined;
   const merged: NodeJS.ProcessEnv = { ...env };
+  const ignored: string[] = [];
   for (const [key, value] of Object.entries(dotenv)) {
     // RR-62: an empty (or blank) real variable counts as unset, the same as
     // everywhere else credentials are read, so it does not hide the `.env`
@@ -673,7 +761,17 @@ function mergeDotEnv(
       const real = env[`SNPF_${key.slice(ns.length)}`];
       if (typeof real === "string" && real.length > 0) continue;
     }
+    if (ci !== undefined && DOTENV_TRUST_KEY.test(key)) {
+      if (value.trim() !== "") ignored.push(key);
+      continue;
+    }
     merged[key] = value;
+  }
+  if (ignored.length > 0) {
+    const them = ignored.length === 1 ? "it" : "them";
+    warn(
+      `${ignored.join(", ")} in .env ${ignored.length === 1 ? "is" : "are"} ignored because ${ci} is set: under CI a repository file cannot choose where credentials are sent. Set ${them} in the CI environment instead.`,
+    );
   }
   return merged;
 }
@@ -1417,8 +1515,17 @@ export async function loadConfig(
   // embedders, MCP hosts) cannot leak credentials into each other.
   const useDotEnv = opts.dotenv ?? !opts.skipDotEnv;
   const baseEnv = opts.env ?? process.env;
+  const warn = opts.onWarning ?? (() => {});
+  // RR-27: CI is read from the real environment only — a `.env` cannot
+  // switch the CI rules off (or on).
   const fullEnv = useDotEnv
-    ? mergeDotEnv(baseEnv, await readDotEnv(cwd), opts.envPrefix)
+    ? mergeDotEnv(
+        baseEnv,
+        await readDotEnv(cwd),
+        opts.envPrefix,
+        ciVariable(baseEnv),
+        warn,
+      )
     : { ...baseEnv };
 
   const configPath = findConfigFile(cwd, opts.configPath);
@@ -1435,6 +1542,17 @@ export async function loadConfig(
   // the two differ) unless SNPF_PRECEDENCE / `precedence` opts into env-first.
   // Within the client's proxy precedence these count as "explicit
   // configuration" and outrank HTTPS_PROXY/https_proxy (OPP-2).
+  // Credentials resolve before the env-suppliable fields, so a file/env
+  // instance disagreement can be refused while they are set (RR-27). They
+  // read the environment only, never the config file.
+  const withCredentials = opts.credentials ?? true;
+  const auth = withCredentials
+    ? resolveAuthFromEnv(fullEnv, opts.envPrefix, cwd)
+    : undefined;
+  const tls = withCredentials
+    ? resolveTlsFromEnv(fullEnv, opts.envPrefix, cwd)
+    : undefined;
+
   const precedence =
     opts.precedence ?? parsePrecedence(env[ENV.precedence], ENV.precedence);
   const sources = applyEnvFields(
@@ -1444,7 +1562,8 @@ export async function loadConfig(
     opts.envPrefix,
     precedence,
     configPath ? basename(configPath) : undefined,
-    opts.onWarning ?? (() => {}),
+    auth !== undefined || tls !== undefined,
+    warn,
   );
 
   // DX-4: a bare host from the file or SNPF_INSTANCE gets https://; any other
@@ -1456,7 +1575,7 @@ export async function loadConfig(
         : `instanceUrl in ${configPath ? basename(configPath) : "the config file"}`;
     const { url, note } = normaliseInstanceUrl(config.instanceUrl, source);
     config.instanceUrl = url;
-    if (note) (opts.onWarning ?? (() => {}))(note);
+    if (note) warn(note);
   }
 
   // Fail closed at load time on a malformed proxy URL (RR-62) before it can
@@ -1477,14 +1596,6 @@ export async function loadConfig(
   // query (SR-1), after env fallbacks so env-supplied values are covered too.
   assertSafeQueryInputs(config);
 
-  const withCredentials = opts.credentials ?? true;
-  const auth = withCredentials
-    ? resolveAuthFromEnv(fullEnv, opts.envPrefix, cwd)
-    : undefined;
-  const tls = withCredentials
-    ? resolveTlsFromEnv(fullEnv, opts.envPrefix, cwd)
-    : undefined;
-
   const limits: RequestLimits = {};
   const maxInFlight = parseRequestLimit(
     "maxInFlight",
@@ -1502,6 +1613,10 @@ export async function loadConfig(
     env[ENV.allowInsecureHttp],
     ENV.allowInsecureHttp,
   );
+  const allowedHosts = parseAllowedHosts(
+    env[ENV.allowedHosts],
+    suppliedEnvName(fullEnv, ENV.allowedHosts, opts.envPrefix),
+  );
 
   return {
     config,
@@ -1515,5 +1630,123 @@ export async function loadConfig(
     ...(concurrency !== undefined ? { concurrency } : {}),
     ...(failOn !== undefined ? { failOn } : {}),
     ...(allowInsecureHttp !== undefined ? { allowInsecureHttp } : {}),
+    ...(allowedHosts !== undefined ? { allowedHosts } : {}),
   };
+}
+
+/** One `SNPF_ALLOWED_HOSTS` entry: `host` or `*.suffix`, optional `:port`. */
+const ALLOWED_HOST_ENTRY =
+  /^(?:\*\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*(?::\d{1,5})?$|^\[[0-9a-f:.]+\](?::\d{1,5})?$/;
+
+/**
+ * Parse `SNPF_ALLOWED_HOSTS` (RR-27): comma-separated `host` or `*.suffix`
+ * entries, each with an optional `:port`, lowercased. Blank yields
+ * `undefined`; a malformed entry is a {@link UsageError} naming `label`.
+ */
+function parseAllowedHosts(
+  value: string | undefined,
+  label: string,
+): readonly string[] | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const entries = value
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e !== "");
+  const bad = entries.find((e) => !ALLOWED_HOST_ENTRY.test(e));
+  if (bad !== undefined || entries.length === 0) {
+    throw new UsageError(
+      `${label} must be a comma-separated list of hosts (example.service-now.com, *.service-now.com), each with an optional :port${bad !== undefined ? `; "${bad}" is not one` : ""}.`,
+    );
+  }
+  return entries;
+}
+
+/** Whether `url`'s host (and port) matches one `SNPF_ALLOWED_HOSTS` entry. */
+function hostAllowed(url: URL, entries: readonly string[]): boolean {
+  const host = url.hostname.toLowerCase();
+  const port = url.port || (url.protocol === "http:" ? "80" : "443");
+  return entries.some((entry) => {
+    const m = /^(.*?)(?::(\d+))?$/.exec(entry);
+    const pattern = m?.[1] ?? entry;
+    if (m?.[2] !== undefined && m[2] !== port) return false;
+    if (pattern.startsWith("*.")) return host.endsWith(pattern.slice(1));
+    return host === pattern;
+  });
+}
+
+/** Options for {@link assertCredentialTarget}. */
+export interface CredentialTargetOptions {
+  /**
+   * The instance URL came from the instance registry
+   * (`.preflight/instances.json`), a repository file.
+   */
+  registry?: boolean;
+  /** The registry instance's credential env namespace (e.g. `PROD`). */
+  envPrefix?: string;
+}
+
+/**
+ * RR-27 (SEC-3): refuse, before the first request, to send resolved
+ * credentials (`auth` or `tls`) anywhere the environment did not approve.
+ *
+ * - With `SNPF_ALLOWED_HOSTS` set, the instance host — and a custom OAuth
+ *   `tokenUrl` host — must match one of its entries.
+ * - For a registry instance, a set `SNPF_<PREFIX>_INSTANCE` binds it: the
+ *   registry URL must have the same origin.
+ *
+ * Without credentials, or without an instance URL, nothing is checked.
+ * Messages name hosts and variables, never a credential. Throws
+ * {@link UsageError}.
+ */
+export function assertCredentialTarget(
+  loaded: Pick<LoadedConfig, "auth" | "tls" | "env" | "allowedHosts">,
+  instanceUrl: string | undefined,
+  opts: CredentialTargetOptions = {},
+): void {
+  if (!instanceUrl?.trim()) return;
+  if (loaded.auth === undefined && loaded.tls === undefined) return;
+  const p = opts.envPrefix?.trim().toUpperCase();
+  const instanceOrigin = originOf(instanceUrl);
+
+  if (opts.registry && p) {
+    const name = `SNPF_${p}_INSTANCE`;
+    const bound = loaded.env[name]?.trim();
+    if (bound && originOf(bound) !== instanceOrigin) {
+      throw new UsageError(
+        `The registry URL (${instanceOrigin ?? "an invalid URL"}) differs from ${name} (${originOf(bound) ?? "an invalid URL"}), and credentials are set: refusing to let the registry file choose where they are sent. Make the two agree or unset ${name}.`,
+      );
+    }
+  }
+
+  const entries = loaded.allowedHosts;
+  if (entries === undefined) return;
+  const label = p
+    ? `SNPF_ALLOWED_HOSTS (or SNPF_${p}_ALLOWED_HOSTS)`
+    : "SNPF_ALLOWED_HOSTS";
+  let target: URL | undefined;
+  try {
+    target = instanceOrigin ? new URL(instanceOrigin) : undefined;
+  } catch {
+    target = undefined;
+  }
+  if (target === undefined || !hostAllowed(target, entries)) {
+    throw new UsageError(
+      `The instance host ${target?.host ?? "(invalid URL)"} is not in ${label}, and credentials are set: refusing to send them there.`,
+    );
+  }
+  const tokenUrl =
+    loaded.auth && "tokenUrl" in loaded.auth ? loaded.auth.tokenUrl : undefined;
+  if (tokenUrl) {
+    let token: URL | undefined;
+    try {
+      token = new URL(tokenUrl);
+    } catch {
+      token = undefined;
+    }
+    if (token === undefined || !hostAllowed(token, entries)) {
+      throw new UsageError(
+        `The OAuth token endpoint host ${token?.host ?? "(invalid URL)"} (SNPF_OAUTH_TOKEN_URL) is not in ${label}, and credentials are set: refusing to send them there.`,
+      );
+    }
+  }
 }

@@ -516,6 +516,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Repository files cannot redirect env credentials** (RR-27, SEC-3;
+  **breaking** for a config file or registry whose instance URL disagrees with
+  `SNPF_INSTANCE`, and for CI runs that took the instance or proxy from
+  `.env`) — with any auth method or mTLS configured:
+  - an env `SNPF_INSTANCE` / `SNPF_<PREFIX>_INSTANCE` whose origin differs
+    from the config file's `instanceUrl` now exits `2` before any request
+    (it used to warn and send the credentials to the file's URL), unless
+    `SNPF_PRECEDENCE=env` lets the environment win. The error names both
+    origins, never a credential. Without credentials the 1.x warning stays;
+  - a registry instance whose `url` differs from a set
+    `SNPF_<PREFIX>_INSTANCE` exits `2` (`run`, `--all`, `doctor`, `sync`);
+  - under CI, `.env` can no longer set `SNPF_[<PREFIX>_]INSTANCE`,
+    `_OAUTH_TOKEN_URL`, `_PROXY`, `_NO_PROXY`, `_MTLS_CA`, `_PRECEDENCE`,
+    `_ALLOWED_HOSTS`, `_ALLOW_INSECURE_HTTP`, `HTTPS_PROXY` or `NO_PROXY`;
+    they are ignored with one warning naming the keys. Credentials may still
+    come from `.env`;
+  - the new `SNPF_ALLOWED_HOSTS` (or `SNPF_<PREFIX>_ALLOWED_HOSTS`) host
+    allowlist (`*.service-now.com,dev.example.com:8443`) refuses an instance
+    or `SNPF_OAUTH_TOKEN_URL` host outside it before any request; a malformed
+    list exits `2`. `LoadedConfig.allowedHosts` carries the parsed list.
+
 - **`sync` refuses `--fail-on` and `--output`** (RR-13, ARC-5; **breaking**
   for a command line that passed them) — `sync` writes a manifest, not a
   report, and used to drop both flags silently. It now exits `2` with a usage

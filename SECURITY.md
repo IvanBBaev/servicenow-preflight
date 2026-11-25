@@ -45,6 +45,11 @@ pointing `--runner` at a production instance).
 
 - Credentials are read from the environment or the credential store only —
   never from a config file — and are never logged.
+- Repository-controlled files (config file, `.env`, `.preflight/instances.json`)
+  cannot choose where the environment's credentials are sent: a differing
+  instance URL is refused while credentials are set, `.env` cannot set the
+  instance, token endpoint, proxy or CA under CI, and `SNPF_ALLOWED_HOSTS`
+  restricts the hosts credentials may reach.
 - The preflight checks are read-mostly; the only write is running the ATF
   suites you configure. Tessera writes only to the `--runner` instance and
   records every write in a local journal.
