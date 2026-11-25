@@ -14,7 +14,7 @@ const SCOPE_SYS_ID = "0123456789abcdef0123456789abcdef";
 /** Every view of `src` has one line per source line, each as long as the source line. */
 function assertShape(src, lexed) {
   const lines = src.split(/\r?\n/);
-  for (const view of ["code", "strings", "raw"]) {
+  for (const view of ["code", "strings", "raw", "comments"]) {
     assert.equal(lexed[view].length, lines.length, `${view} line count`);
     lexed[view].forEach((l, i) =>
       assert.equal(l.length, lines[i].length, `${view} line ${i + 1} length`),
@@ -249,4 +249,89 @@ test("scanScripts sets truncated when hits are dropped", async () => {
   );
   assert.equal(res.dropped, 2);
   assert.equal(res.truncated, true);
+});
+
+test("lexLines: the comment view keeps only comment text (RR-24)", () => {
+  const src = "var u = '//x'; /* c1\n c2 */ y(); // d\nz = `/* t */`;";
+  const lexed = lexLines(src);
+  assertShape(src, lexed);
+  assert.deepEqual(lexed.comments, [
+    "               /* c1",
+    " c2 */      // d",
+    " ".repeat(14),
+  ]);
+});
+
+test("scanScripts reads inactive rows only when asked, and marks inactive and comment hits (RR-24)", async () => {
+  const rows = [
+    {
+      sys_id: "s1",
+      name: "On",
+      sys_scope: SCOPE_SYS_ID,
+      active: "true",
+      script: "eval(1); // eval(2)",
+    },
+    {
+      sys_id: "s2",
+      name: "Off",
+      sys_scope: SCOPE_SYS_ID,
+      active: "false",
+      script: "// eval(3)\neval(4);",
+    },
+  ];
+  const calls = [];
+  const fake = createFakeSnClient({ tables: { sys_script: rows } });
+  const http = {
+    ...fake,
+    table(name) {
+      const t = fake.table(name);
+      return {
+        ...t,
+        queryWithMeta: (params) => {
+          calls.push(params);
+          return t.queryWithMeta(params);
+        },
+      };
+    },
+  };
+  const source = {
+    table: "sys_script",
+    nameField: "name",
+    scriptFields: ["script"],
+  };
+  const patterns = [
+    { id: "eval", regex: /\beval\(/ },
+    { id: "eval", regex: /\beval\(/, view: "comment" },
+  ];
+  const shown = (res) =>
+    res.hits.map(
+      (h) =>
+        `${h.name}:${h.line}${h.inactive ? ":inactive" : ""}${h.inComment ? ":comment" : ""}`,
+    );
+
+  const active = await scanScripts(
+    { http },
+    `sys_scope=${SCOPE_SYS_ID}`,
+    [source],
+    patterns,
+  );
+  assert.deepEqual(shown(active), ["On:1"]);
+  assert.match(calls[0].sysparm_query, /active=true/);
+  assert.equal(calls[0].sysparm_fields, "sys_id,name,script");
+
+  const all = await scanScripts(
+    { http },
+    `sys_scope=${SCOPE_SYS_ID}`,
+    [source],
+    patterns,
+    { includeInactive: true },
+  );
+  assert.deepEqual(shown(all), [
+    "On:1",
+    "Off:1:inactive:comment",
+    "Off:2:inactive",
+  ]);
+  assert.doesNotMatch(calls[1].sysparm_query, /active/);
+  assert.equal(calls[1].sysparm_fields, "sys_id,name,script,active");
+  assert.equal(all.scanned, 2);
 });

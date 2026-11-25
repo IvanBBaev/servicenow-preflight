@@ -330,8 +330,8 @@ window.PREFLIGHT_CHECKS = [
     "name": "secret-in-scripts",
     "tag": "scope",
     "desc": "No hard-coded passwords, API keys, tokens or private keys in in-scope scripts.",
-    "fail": "A possible hard-coded secret in an in-scope script, or a script table read was security-trimmed.",
+    "fail": "A possible hard-coded secret in an in-scope script — inactive records and comments included, since they ship too — or a script table read was security-trimmed.",
     "warn": "No scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
-    "pass": "No hard-coded secret pattern in any in-scope script, or the scope ships no scripts."
+    "pass": "No hard-coded secret pattern in any in-scope script (active or inactive, code or comments), or the scope ships no scripts."
   }
 ];

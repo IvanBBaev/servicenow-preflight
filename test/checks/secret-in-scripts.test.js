@@ -89,6 +89,36 @@ const GITHUB_TOKEN = "ghp_" + "a".repeat(36);
 const SLACK_TOKEN = "xoxb-" + "1234567890-abc";
 const PEM = "-----BEGIN RSA " + "PRIVATE KEY-----";
 const JWT = "eyJ" + "hbGciOiJIUzI1" + "." + "eyJzdWIiOiIx" + ".sig";
+const GITHUB_PAT = "github_" + "pat_" + "A1".repeat(15);
+const GITLAB_TOKEN = "glpat" + "-" + "x".repeat(20);
+const SLACK_APP_TOKEN = "xapp" + "-1-" + "A0123456789";
+const GOOGLE_KEY = "AI" + "za" + "b".repeat(35);
+const STRIPE_KEY = "sk_" + "live_" + "c".repeat(24);
+const AZURE_KEY = "Account" + "Key=" + "d".repeat(30) + "==";
+const ALL_SECRETS = [
+  SENTINEL,
+  AWS_KEY,
+  GITHUB_TOKEN,
+  SLACK_TOKEN,
+  PEM,
+  JWT,
+  GITHUB_PAT,
+  GITLAB_TOKEN,
+  SLACK_APP_TOKEN,
+  GOOGLE_KEY,
+  STRIPE_KEY,
+  AZURE_KEY,
+];
+
+/** No matched text in the message or any finding message. */
+function assertNoEcho(result) {
+  for (const text of [
+    result.message,
+    ...(result.findings ?? []).map((f) => f.message),
+  ]) {
+    for (const secret of ALL_SECRETS) assert.ok(!text.includes(secret), text);
+  }
+}
 
 test("secret-in-scripts is registered with blocker metadata and rule 1.7", () => {
   assert.ok(defaultChecks.some((c) => c.name === "secret-in-scripts"));
@@ -105,7 +135,11 @@ test("secret-in-scripts is registered with blocker metadata and rule 1.7", () =>
     SECRET_PATTERNS.map((p) => p.id),
     [
       "key-assign",
+      "key-assign",
       "quoted-key-assign",
+      "quoted-key-assign",
+      "secret-setter",
+      "known-token-shape",
       "known-token-shape",
       "basic-auth-header",
       "auth-header-value",
@@ -130,18 +164,21 @@ test("passes when the scope ships no scripts", async () => {
   assert.equal(result.findings, undefined);
 });
 
-test("reads every source with the scope + active filter and no limit", async () => {
+test("reads every source with the scope filter, active and inactive rows, and no limit (RR-24)", async () => {
   const { http, calls } = tracked(makeHttp());
   await run(http);
   const tables = calls.map((r) => r.table);
   for (const t of TABLES) assert.ok(tables.includes(t), t);
   for (const r of calls.filter((x) => TABLES.includes(x.table))) {
-    assert.match(r.params.sysparm_query, /active=true/);
+    assert.doesNotMatch(r.params.sysparm_query, /active/);
     assert.equal(r.params.sysparm_limit, undefined);
-    assert.match(r.params.sysparm_fields, /^sys_id,/);
+    assert.match(r.params.sysparm_fields, /^sys_id,.*,active$/);
   }
   const ui = calls.find((r) => r.table === "sys_ui_action");
-  assert.equal(ui.params.sysparm_fields, "sys_id,name,script,client_script_v2");
+  assert.equal(
+    ui.params.sysparm_fields,
+    "sys_id,name,script,client_script_v2,active",
+  );
 });
 
 for (const [label, script] of [
@@ -151,9 +188,31 @@ for (const [label, script] of [
   ['"token=" + x in a URL builder', 'var url = base + "?token=" + x;'],
   ["a template built only from expressions", "var token = `${a}${b}`;"],
   ["a comparison", 'if (password == "abc") {}'],
-  ["a commented-out assignment", `// var password = "${SENTINEL}";`],
   ["setBasicAuth with variables", "r.setBasicAuth(user, pass);"],
-  ["a token shape outside a literal", "var AKIAX = 1; // " + AWS_KEY],
+  [
+    "setBasicAuth with a literal user and a property password (RR-24)",
+    'r.setBasicAuth("svc", gs.getProperty("x"));',
+  ],
+  [
+    "setBasicAuth with property arguments (RR-24)",
+    'r.setBasicAuth(gs.getProperty("u"), gs.getProperty("p"));',
+  ],
+  ["setBasicAuth with an empty password (RR-24)", 'r.setBasicAuth("svc", "");'],
+  ["a token shape outside a literal", `var ${AWS_KEY} = 1;`],
+  [
+    "a comment that names a secret without a literal (RR-24)",
+    "// the password comes from the credential alias",
+  ],
+  ["a comment with an empty secret literal (RR-24)", '// var token = "";'],
+  [
+    "a setValue of a secret field from a variable (RR-24)",
+    "gr.setValue('password', pw);",
+  ],
+  ["a setValue of a plain field (RR-24)", 'gr.setValue("name", "x");'],
+  [
+    "a setValue call quoted inside a string (RR-24)",
+    `var s = "gr.setValue('password', 'x')";`,
+  ],
   [
     "prose about Basic authentication",
     'var m = "Basic authentication required";',
@@ -201,8 +260,20 @@ for (const [id, script] of [
   ["known-token-shape", `var k = "${SLACK_TOKEN}";`],
   ["known-token-shape", `var k = "${PEM}\\nMIIE${SENTINEL}";`],
   ["known-token-shape", `var k = \`${JWT}\`;`],
-  ["basic-auth-header", `r.setBasicAuth("admin", pw);`],
-  ["basic-auth-header", `r.setBasicAuth( '${SENTINEL}', pw);`],
+  ["known-token-shape", `var k = "${GITHUB_PAT}";`],
+  ["known-token-shape", `var k = "${GITLAB_TOKEN}";`],
+  ["known-token-shape", `var k = "${SLACK_APP_TOKEN}";`],
+  ["known-token-shape", `var k = "${GOOGLE_KEY}";`],
+  ["known-token-shape", `var k = "${STRIPE_KEY}";`],
+  ["known-token-shape", `var c = "Endpoint=x;${AZURE_KEY};";`],
+  ["basic-auth-header", `r.setBasicAuth("admin", "${SENTINEL}");`],
+  ["basic-auth-header", `r.setBasicAuth(user, '${SENTINEL}');`],
+  [
+    "basic-auth-header",
+    `r.setBasicAuth(gs.getProperty("u"), \`${SENTINEL}\`);`,
+  ],
+  ["secret-setter", `gr.setValue('password', '${SENTINEL}');`],
+  ["secret-setter", `gs.setProperty("x_acme.api_key", "${SENTINEL}");`],
   [
     "auth-header-value",
     `r.setRequestHeader("Authorization", "Basic ${SENTINEL}");`,
@@ -219,17 +290,101 @@ for (const [id, script] of [
       ),
     );
     assert.ok(result.findings.some((f) => f.kind === `pattern:${id}`));
-    for (const text of [
-      result.message,
-      ...result.findings.map((f) => f.message),
-    ]) {
-      assert.ok(!text.includes(SENTINEL), text);
-      for (const secret of [AWS_KEY, GITHUB_TOKEN, SLACK_TOKEN, PEM, JWT]) {
-        assert.ok(!text.includes(secret), text);
-      }
-    }
+    assertNoEcho(result);
   });
 }
+
+// RR-24 (SN-17, SA-1): commented-out secrets still ship with the application.
+for (const [id, script, line] of [
+  ["key-assign", `// var password = "${SENTINEL}";`, 1],
+  ["key-assign", `var a = 1;\n/* old:\n   apiToken: '${SENTINEL}' */`, 3],
+  ["quoted-key-assign", `// cfg = {"db.password": "${SENTINEL}"}`, 1],
+  ["known-token-shape", `/* ${AWS_KEY} */`, 1],
+  ["known-token-shape", `x(); // ${GITHUB_PAT}`, 1],
+]) {
+  test(`fails on ${id} in a comment: ${script.slice(0, 20)}… (RR-24)`, async () => {
+    const result = await runScript(script);
+    assert.equal(result.status, "fail", result.message);
+    assert.match(
+      result.message,
+      new RegExp(`Util \\(script:${line}, ${id}, in a comment\\)`),
+    );
+    const finding = result.findings.find((f) => f.kind === `pattern:${id}`);
+    assert.match(
+      finding.message,
+      new RegExp(`\\(line ${line}, in a comment\\)$`),
+    );
+    assertNoEcho(result);
+  });
+}
+
+test("a line with a live and a commented-out secret reports the live one (RR-24)", async () => {
+  const result = await runScript(
+    `var password = "${SENTINEL}"; // password = "${SENTINEL}"`,
+  );
+  assert.equal(result.status, "fail", result.message);
+  assert.match(result.message, /Util \(script:1, key-assign\)\./);
+  assert.equal(result.findings.length, 1);
+  assertNoEcho(result);
+});
+
+test("fails on a secret in an inactive record and labels it (RR-24)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_script: [
+          {
+            sys_id: "b1",
+            name: "Disabled",
+            active: "false",
+            script: `var pwd = "${SENTINEL}";\n// token = '${SENTINEL}'`,
+          },
+          { sys_id: "b2", name: "Live", script: `var k = "${AWS_KEY}";` },
+        ],
+        sysauto_script: [
+          {
+            sys_id: "j1",
+            name: "Old job",
+            active: "false",
+            script: "gs.info('x');",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "fail", result.message);
+  assert.match(
+    result.message,
+    /^3 possible hard-coded secret\(s\) in in-scope scripts: Disabled \(script:1, key-assign, inactive record\), Disabled \(script:2, key-assign, inactive record, in a comment\), Live \(script:1, known-token-shape\)\. /,
+  );
+  assert.deepEqual(
+    result.findings.map((f) => f.message),
+    [
+      "key-assign in sys_script.script of Disabled (line 1, inactive record)",
+      "key-assign in sys_script.script of Disabled (line 2, inactive record, in a comment)",
+      "known-token-shape in sys_script.script of Live (line 1)",
+    ],
+  );
+  assertNoEcho(result);
+});
+
+test("a clean scan counts inactive records (RR-24)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_script: [
+          { sys_id: "b1", name: "Off", active: "false", script: "x();" },
+          { sys_id: "b2", name: "On", script: "y();" },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "pass", result.message);
+  assert.match(
+    result.message,
+    /\(2 script artifact\(s\) in scope "x_acme_app", inactive records and comments included\)/,
+  );
+});
 
 test("a private-key literal fails with the line, across client and server sources", async () => {
   const result = await run(
@@ -342,7 +497,7 @@ for (const [label, script, line] of [
       result.message,
       new RegExp(`Util \\(script:${line}, key-assign\\)`),
     );
-    assert.ok(!result.message.includes(SENTINEL));
+    assertNoEcho(result);
   });
 }
 

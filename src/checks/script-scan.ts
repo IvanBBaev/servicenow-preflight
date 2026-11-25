@@ -27,7 +27,10 @@ export interface ScriptSource {
   /** Column used to label an artifact in messages (falls back to the sys_id). */
   nameField: string;
   scriptFields: readonly string[];
-  /** Extra pre-built encoded-query clause ANDed onto the scope + active filter. */
+  /**
+   * Extra pre-built encoded-query clause ANDed onto the scope + active filter
+   * (onto the scope filter alone with {@link ScanOptions.includeInactive}).
+   */
   extraQuery?: string;
   /**
    * Per-field gate: a script field listed here is scanned only on rows whose
@@ -57,7 +60,8 @@ export interface ScanPattern {
    * The line view the regex is tested against (see {@link lexLines}):
    * `"code"` (default) blanks comments and string, template and regex bodies;
    * `"string"` keeps only string and template bodies; `"raw"` blanks only
-   * comments.
+   * comments; `"comment"` keeps only comment text (a hit in it is marked
+   * {@link ScanHit.inComment}).
    */
   view?: ScanView;
   /**
@@ -86,6 +90,24 @@ export interface ScanHit {
   /** 1-based line number inside the field. */
   line: number;
   patternId: string;
+  /**
+   * Set when the row is inactive (`active` is not `true`). Only a scan with
+   * {@link ScanOptions.includeInactive} reads such rows.
+   */
+  inactive?: true;
+  /** Set when the pattern matched in the `"comment"` view. */
+  inComment?: true;
+}
+
+/** Options of {@link scanScripts}. */
+export interface ScanOptions {
+  /**
+   * Read inactive rows too: the `active=true` filter is dropped, `active` is
+   * added to `sysparm_fields` and hits on inactive rows carry
+   * {@link ScanHit.inactive}. For checks about what ships in the application
+   * (an inactive record is still in the package), not about what runs.
+   */
+  includeInactive?: boolean;
 }
 
 /** What one {@link scanScripts} call saw. */
@@ -158,7 +180,7 @@ export function patternMatches(
 export const MAX_SCAN_HITS = 500;
 
 /** What a {@link ScanPattern} is tested against (see {@link lexLines}). */
-export type ScanView = "code" | "string" | "raw";
+export type ScanView = "code" | "string" | "raw" | "comment";
 
 /** One script, split into lines, in each {@link ScanView}. */
 export interface LexedLines {
@@ -168,6 +190,8 @@ export interface LexedLines {
   strings: string[];
   /** Comments blanked; everything else as written (the pre-lexer behaviour). */
   raw: string[];
+  /** Only comment text (delimiters included); everything else blanked. */
+  comments: string[];
   /**
    * 1-based line where the first unterminated literal starts — a quote string
    * or regex literal cut off by a line end, or a template literal, `${…}` part
@@ -233,11 +257,13 @@ export function lexLines(script: string): LexedLines {
     code: [],
     strings: [],
     raw: [],
+    comments: [],
     unterminatedLine: 0,
   };
   let code = "";
   let strings = "";
   let raw = "";
+  let comments = "";
   let state: "code" | "line" | "block" | "'" | '"' | "`" | "regex" = "code";
   // Open `${…}` expressions, innermost last: the `{` depth inside each.
   const templates: number[] = [];
@@ -264,12 +290,14 @@ export function lexLines(script: string): LexedLines {
     raw += role === "comment" ? " " : ch;
     code += role === "code" || role === "delim" ? ch : " ";
     strings += role === "body" ? ch : " ";
+    comments += role === "comment" ? ch : " ";
   };
   const endLine = (): void => {
     out.code.push(code);
     out.strings.push(strings);
     out.raw.push(raw);
-    code = strings = raw = "";
+    out.comments.push(comments);
+    code = strings = raw = comments = "";
   };
 
   for (let i = 0; i < script.length; i++) {
@@ -495,7 +523,8 @@ export function blindNote(
 }
 
 /**
- * Scan the script fields of every active, in-scope row of each source.
+ * Scan the script fields of every active, in-scope row of each source (every
+ * in-scope row, active or not, with `options.includeInactive`).
  * `scopeClause` is the resolved scope filter (`resolveScope(...).clause`).
  * No `sysparm_limit`: the client auto-paginates, so every row is seen.
  */
@@ -504,7 +533,9 @@ export async function scanScripts(
   scopeClause: string,
   sources: readonly ScriptSource[],
   patterns: readonly ScanPattern[],
+  options: ScanOptions = {},
 ): Promise<ScanResult> {
+  const includeInactive = options.includeInactive === true;
   const out: ScanResult = {
     hits: [],
     scanned: 0,
@@ -520,7 +551,7 @@ export async function scanScripts(
     const meta = await ctx.http.table(source.table).queryWithMeta({
       sysparm_query: and(
         scopeClause,
-        eq("active", "true"),
+        includeInactive ? "" : eq("active", "true"),
         source.extraQuery ?? "",
       ),
       sysparm_fields: [
@@ -529,6 +560,7 @@ export async function scanScripts(
           source.nameField,
           ...source.scriptFields,
           ...Object.values(source.fieldGates ?? {}).map((g) => g.field),
+          ...(includeInactive ? ["active"] : []),
         ]),
       ].join(","),
     });
@@ -541,6 +573,12 @@ export async function scanScripts(
       out.scanned++;
       const sysId = str(row, "sys_id");
       const name = str(row, source.nameField) || sysId || "(unnamed)";
+      // An `active` value the row does not carry is not labelled inactive.
+      const activeValue = includeInactive
+        ? rawScript(row, "active")
+        : undefined;
+      const inactive =
+        activeValue !== undefined && activeValue.trim() !== "true";
       for (const field of source.scriptFields) {
         const gate = source.fieldGates?.[field];
         if (gate) {
@@ -571,6 +609,7 @@ export async function scanScripts(
           code: lexed.code,
           string: lexed.strings,
           raw: lexed.raw,
+          comment: lexed.comments,
         };
         // Patterns whose body-level precondition this field does not meet.
         let body: string | undefined;
@@ -592,14 +631,17 @@ export async function scanScripts(
               out.dropped++;
               continue;
             }
-            out.hits.push({
+            const hit: ScanHit = {
               table: source.table,
               sysId,
               name,
               field,
               line: index + 1,
               patternId: pattern.id,
-            });
+            };
+            if (inactive) hit.inactive = true;
+            if (pattern.view === "comment") hit.inComment = true;
+            out.hits.push(hit);
           }
         });
       }
@@ -610,13 +652,25 @@ export async function scanScripts(
   return out;
 }
 
+/** `, inactive record` / `, in a comment` for a hit's {@link ScanHit} markers. */
+function hitNotes(hit: ScanHit): string {
+  return (
+    (hit.inactive ? ", inactive record" : "") +
+    (hit.inComment ? ", in a comment" : "")
+  );
+}
+
 /**
  * `name (field:line, pattern), …` for the hits, with an `… and N more` suffix
- * when `dropped` is positive. Never includes matched text.
+ * when `dropped` is positive; a hit on an inactive row or in a comment adds
+ * `, inactive record` / `, in a comment` inside its parentheses. Never
+ * includes matched text.
  */
 export function describeHits(hits: readonly ScanHit[], dropped = 0): string {
   const list = hits
-    .map((h) => `${h.name} (${h.field}:${h.line}, ${h.patternId})`)
+    .map(
+      (h) => `${h.name} (${h.field}:${h.line}, ${h.patternId}${hitNotes(h)})`,
+    )
     .join(", ");
   return dropped > 0 ? `${list}, … and ${dropped} more` : list;
 }
@@ -627,8 +681,9 @@ export type ScanFindings = Pick<CheckResult, "findings" | "findingsTruncated">;
 /**
  * One finding per hit: kind `pattern:<patternId>`, location
  * `{table, sysId, recordName, field, line}` and the message
- * `"<patternId> in <table>.<field> of <name> (line N)"` — never the matched
- * text. The id leaves the line out (so an edit above a hit keeps it); when the
+ * `"<patternId> in <table>.<field> of <name> (line N)"` — `(line N, inactive
+ * record, in a comment)` when the hit carries those markers — never the
+ * matched text. The id leaves the line out (so an edit above a hit keeps it); when the
  * same pattern hits the same field again, the second and later occurrences get
  * an ordinal-salted id so every finding of a result stays distinct.
  * `dropped` (hits beyond the cap) becomes `findingsTruncated`. Returns `{}`
@@ -647,7 +702,7 @@ export function hitsToFindings(
     const finding = makeFinding(
       check,
       kind,
-      `${h.patternId} in ${h.table}.${h.field} of ${h.name} (line ${h.line})`,
+      `${h.patternId} in ${h.table}.${h.field} of ${h.name} (line ${h.line}${hitNotes(h)})`,
       { ...identity, recordName: h.name, line: h.line },
     );
     const occurrence = (seen.get(finding.id) ?? 0) + 1;

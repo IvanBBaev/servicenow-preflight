@@ -697,6 +697,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`secret-in-scripts` scans inactive records and comments** (RR-24, SN-17,
+  SA-1). The scan read only `active=true` rows and blanked comments, so a
+  disabled Business Rule holding a token or a `// var pwd = "…"` left after
+  debugging passed rule 1.7 — yet both ship in the application, the update
+  set and the Store package. The check now reads every in-scope row (the
+  `active` filter is dropped and `active` is read to label the hit) and runs
+  `key-assign`, `quoted-key-assign` and `known-token-shape` over comment
+  text too. Messages and finding messages say `inactive record` and/or
+  `in a comment` where it applies; the matched text is still never shown.
+  Other script checks keep the active-only, comment-blind scan
+  (`scanScripts` gains an opt-in `includeInactive` option and a `comment`
+  view). Recall additions: `setBasicAuth` now flags a literal **second**
+  (password) argument instead of a literal first one, so
+  `setBasicAuth("svc", gs.getProperty("x"))` passes; a new `secret-setter`
+  pattern flags `setValue` / `setDisplayValue` / `setProperty` with a quoted
+  secret-named key and a literal value; `known-token-shape` adds GitHub
+  fine-grained (`github_pat_`), GitLab (`glpat-`), Slack app (`xapp-`),
+  Google API (`AIza…`), Stripe live (`sk_live_`) keys and Azure
+  `AccountKey=`. Behaviour changes: scopes with secrets in inactive records,
+  comments, `setBasicAuth(user, "…")` or `setValue("password", "…")` now
+  fail; `setBasicAuth("literal-user", variable)` no longer does; the read
+  returns inactive rows too (more rows on scopes with many disabled
+  scripts). Owner decision (conservative default): hits in inactive records
+  and comments **fail** like any other hit, as SN-17 accepts — the RR-24
+  "lower severity" wording (warn for inactive/comment-only hits) is left
+  for the owner to choose. Not done: a secret value on the line after its
+  key (`password =\n "…"`) is still missed.
 - **`client-script-safety` catches the two-line scoped evaluator and string
   timers** (RR-23, SA-4). The `scoped-evaluator` rule needed
   `GlideScopedEvaluator` and `evaluateScript` on the same line, so the
