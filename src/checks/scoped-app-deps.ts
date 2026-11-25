@@ -73,14 +73,16 @@ function rowMatchesId(
 }
 
 /**
- * Classify a row's `active` flag client-side. On `sys_store_app` / `sys_app` it
- * is a boolean surfaced as `"true"` / `"false"`; on `sys_plugins` it may instead
- * be a string choice (`"active"` / `"inactive"`, SN-13), so both spellings of
- * "on" are accepted. An UNSPECIFIED flag — an empty string, an explicit `null`,
- * or a table with no `active` column at all — is treated as active, so every
- * "not disabled" shape reads consistently (CC-44). Any other explicit non-empty
- * value (`"false"`, `"inactive"`) is inactive. The live column type on
- * `sys_plugins` is not yet verified (role-review §8 Q4, tracked under RR-L1).
+ * Classify a row's `active` flag client-side. `active` is a boolean surfaced as
+ * `"true"` / `"false"`. Live check (2026-11-25, role-review §8 Q4): all three
+ * tables inherit it from `sys_package`, where it is `boolean`, and neither
+ * `sys_plugins` nor `sys_scope` redefines it (`sys_plugins` → `sys_package`;
+ * `sys_store_app` / `sys_app` → `sys_scope` → `sys_package`). The string-choice
+ * spelling `"active"` / `"inactive"` that SN-13 suspected is still accepted
+ * defensively. An UNSPECIFIED flag — an empty string, an explicit `null`, or a
+ * row with no `active` column — is treated as active, so every "not disabled"
+ * shape reads consistently (CC-44). Any other explicit non-empty value
+ * (`"false"`, `"inactive"`) is inactive.
  */
 function isActive(row: Record<string, unknown>): boolean {
   const value = row.active;
@@ -332,8 +334,8 @@ export const scopedAppDeps: Check = {
       // union so a dependency shipped as a scoped app — not a store app — still
       // resolves (SN-5). All three are read UNFILTERED on `active`: a server-side
       // `active=true` would hide a disabled dependency (reported as "missing",
-      // not "inactive") and, if `sys_plugins.active` is a string choice, would
-      // match nothing at all (SN-13). `isActive` classifies the flag instead.
+      // not "inactive"), and on a string-choice column it would match nothing
+      // (SN-13). `isActive` classifies the flag instead.
       // Each read is projected to the columns the lookup uses.
       [pluginRows, storeRows, appRows] = await Promise.all([
         ctx.http
