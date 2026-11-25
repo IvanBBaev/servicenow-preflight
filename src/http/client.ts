@@ -36,6 +36,7 @@ import {
   totpWindow,
 } from "./totp.js";
 import { openProxyTunnel, parseProxyUrl, resolveProxy } from "./proxy.js";
+import { MAX_DETAIL_LENGTH, sanitizeText } from "../text.js";
 import {
   cacheScope,
   httpTraced,
@@ -1394,6 +1395,12 @@ function buildAuthProvider(
  * failed grant reports the actual reason instead of a bare status.
  */
 function extractErrorDetail(body: unknown): string | undefined {
+  const raw = rawErrorDetail(body);
+  // SEC-5: the body is server-authored; keep it to one printable line.
+  return raw === undefined ? undefined : sanitizeText(raw, MAX_DETAIL_LENGTH);
+}
+
+function rawErrorDetail(body: unknown): string | undefined {
   if (body && typeof body === "object" && "error" in body) {
     const err = (body as { error?: unknown }).error;
     // RFC 6749: `error` is a short string code, optionally paired with a longer
@@ -1413,7 +1420,9 @@ function extractErrorDetail(body: unknown): string | undefined {
 
 /** A short, whitespace-collapsed preview of an unexpected response body. */
 function bodyPreview(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim();
+  const collapsed = sanitizeText(text, Number.POSITIVE_INFINITY)
+    .replace(/\s+/g, " ")
+    .trim();
   return collapsed.length > 80 ? `${collapsed.slice(0, 80)}…` : collapsed;
 }
 

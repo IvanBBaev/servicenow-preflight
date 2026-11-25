@@ -1509,6 +1509,22 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
 
 ### Security
 
+- **Instance-sourced text is neutralised before output** (RR-29, SEC-5,
+  SEC-15) — record names, update-set names, ATF output and server error
+  details reached the terminal and the CI log raw, so a record named
+  `x\n::error::pwned` forged a GitHub Actions workflow command (`::error::`,
+  `::add-mask::`, `::stop-commands::`) and ESC / OSC sequences could rewrite
+  earlier lines or set the window title. Every result message and finding
+  message, kind and location string (on the way through `summarizeResults`),
+  every error detail taken from a response body, the non-JSON body preview and
+  the top-level CLI error now lose ANSI / CSI / OSC sequences, C0 and C1
+  controls (TAB kept), DEL and bidi controls; line breaks inside a single-line
+  message become spaces; a line that starts with `::` and any legacy `##[` get
+  a zero-width space so the runner no longer reads them as commands. Result
+  messages are capped at 4000 characters, finding fields at 1000 and error
+  details at 500. Finding ids are computed before, so they do not change;
+  clean text is returned untouched. JSON, SARIF and JUnit carry the
+  neutralised text as well.
 - **No raw interpolation in any `sysparm_query`** (RR-40) — `doctor` built its
   `sys_user` lookup as a template literal (`user_name=${name}`), guarded only by
   a local charset check. It now goes through the encoded-query builder

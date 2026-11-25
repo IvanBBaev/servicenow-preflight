@@ -104,6 +104,7 @@ import {
 } from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
 import { errorTail, summarizeResults } from "./summary.js";
+import { sanitizeLines } from "./text.js";
 import { runDrift } from "./state/gate.js";
 import { defaultChecks, testDrift } from "./checks/index.js";
 import {
@@ -2875,7 +2876,11 @@ void main().catch((err: unknown) => {
   // Print the message, not the stack: the stack is noise for a CLI user and can
   // echo internal paths. A typed SnError's message is already user-facing and
   // secret-free (credentials never appear in it).
-  console.error(err instanceof Error ? err.message : String(err));
+  // SEC-5: an error message can carry server text; strip escapes and defang
+  // workflow commands line by line.
+  console.error(
+    sanitizeLines(err instanceof Error ? err.message : String(err)),
+  );
   // F-X-10: a refused request carries its likely causes; print them as hints.
   if (err instanceof SnAuthError && err.diagnosis.length > 0) {
     console.error(
