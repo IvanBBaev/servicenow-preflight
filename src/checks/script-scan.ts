@@ -29,6 +29,13 @@ export interface ScriptSource {
   scriptFields: readonly string[];
   /** Extra pre-built encoded-query clause ANDed onto the scope + active filter. */
   extraQuery?: string;
+  /**
+   * Per-field gate: a script field listed here is scanned only on rows whose
+   * `field` column equals `equals` (the gate column is added to
+   * `sysparm_fields`). A gate column the instance does not return makes the
+   * gated field unverified rather than silently skipped.
+   */
+  fieldGates?: Readonly<Record<string, { field: string; equals: string }>>;
 }
 
 /**
@@ -507,9 +514,14 @@ export async function scanScripts(
         eq("active", "true"),
         source.extraQuery ?? "",
       ),
-      sysparm_fields: ["sys_id", source.nameField, ...source.scriptFields].join(
-        ",",
-      ),
+      sysparm_fields: [
+        ...new Set([
+          "sys_id",
+          source.nameField,
+          ...source.scriptFields,
+          ...Object.values(source.fieldGates ?? {}).map((g) => g.field),
+        ]),
+      ].join(","),
     });
     const label = `${source.table}.${source.scriptFields.join("/")}`;
     if (meta.securityTrimmed) out.trimmed.push(label);
@@ -521,6 +533,17 @@ export async function scanScripts(
       const sysId = str(row, "sys_id");
       const name = str(row, source.nameField) || sysId || "(unnamed)";
       for (const field of source.scriptFields) {
+        const gate = source.fieldGates?.[field];
+        if (gate) {
+          const gateValue = rawScript(row, gate.field);
+          if (gateValue === undefined) {
+            out.unverified.push(
+              `${name} (${source.table}.${gate.field}: not returned)`,
+            );
+            continue;
+          }
+          if (gateValue.trim() !== gate.equals) continue;
+        }
         const script = rawScript(row, field);
         if (script === undefined) {
           out.unverified.push(
@@ -628,8 +651,8 @@ export function hitsToFindings(
 
 /*
  * Standard script sources (ADD-5-0 source table). Field names are the
- * out-of-box dictionary names; `sys_ui_action.client_script` and the
- * `sys_transform_script` label column are unverified against a live instance.
+ * out-of-box dictionary names; the `sys_transform_script` label column is
+ * unverified against a live instance.
  */
 
 const BUSINESS_RULES: ScriptSource = {
@@ -679,11 +702,42 @@ const UI_POLICIES: ScriptSource = {
   scriptFields: ["script_true", "script_false"],
 };
 
+/*
+ * UI actions (RR-22, SN-16). There is no `client_script` column: with
+ * `client=true` the browser code lives in `script` (`onclick` names its entry
+ * function), otherwise `script` runs on the server; workspace client code is
+ * always in `client_script_v2`. Live-checked 2026-11-25: the dictionary has
+ * `script`, `client` (boolean), `client_script_v2` and `onclick` but no
+ * `client_script`, and `client=true` / `client!=true^ORclientISEMPTY` split
+ * the active rows exactly.
+ * live-unverified: a `client=true` script that also carries a server half
+ * (the `typeof window == 'undefined'` idiom) is scanned as client code only
+ * (RR-L1).
+ */
+const UI_ACTIONS_SERVER: ScriptSource = {
+  table: "sys_ui_action",
+  nameField: "name",
+  scriptFields: ["script"],
+  // `!=` skips empty values, so an unset flag is matched explicitly.
+  extraQuery: "client!=true^ORclientISEMPTY",
+};
+const UI_ACTIONS_CLIENT: ScriptSource = {
+  table: "sys_ui_action",
+  nameField: "name",
+  scriptFields: ["script", "client_script_v2"],
+  fieldGates: { script: { field: "client", equals: "true" } },
+};
+const UI_ACTIONS_ALL: ScriptSource = {
+  table: "sys_ui_action",
+  nameField: "name",
+  scriptFields: ["script", "client_script_v2"],
+};
+
 /** Sources whose script fields run on the server. */
 export const SERVER_SCRIPT_SOURCES: readonly ScriptSource[] = [
   BUSINESS_RULES,
   SCRIPT_INCLUDES,
-  { table: "sys_ui_action", nameField: "name", scriptFields: ["script"] },
+  UI_ACTIONS_SERVER,
   SCHEDULED_SCRIPTS,
   REST_OPERATIONS,
   TRANSFORM_MAPS,
@@ -695,22 +749,14 @@ export const CLIENT_SCRIPT_SOURCES: readonly ScriptSource[] = [
   CLIENT_SCRIPTS,
   UI_SCRIPTS,
   UI_POLICIES,
-  {
-    table: "sys_ui_action",
-    nameField: "name",
-    scriptFields: ["client_script"],
-  },
+  UI_ACTIONS_CLIENT,
 ];
 
 /** Every source, server and client, reading each table once. */
 export const ALL_SCRIPT_SOURCES: readonly ScriptSource[] = [
   BUSINESS_RULES,
   SCRIPT_INCLUDES,
-  {
-    table: "sys_ui_action",
-    nameField: "name",
-    scriptFields: ["script", "client_script"],
-  },
+  UI_ACTIONS_ALL,
   SCHEDULED_SCRIPTS,
   REST_OPERATIONS,
   TRANSFORM_MAPS,

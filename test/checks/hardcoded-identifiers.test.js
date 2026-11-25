@@ -128,7 +128,7 @@ test("warns on hard-coded sys_ids and URLs, naming field and line but not the te
             sys_id: "a1",
             name: "Open Vendor",
             script: "",
-            client_script: "window.open('http://vendor.example.org');",
+            client_script_v2: "window.open('http://vendor.example.org');",
           },
         ],
         sys_script_client: [
@@ -148,7 +148,7 @@ test("warns on hard-coded sys_ids and URLs, naming field and line but not the te
   );
   assert.match(result.message, /AcmeUtil \(script:2, sys-id\)/);
   assert.match(result.message, /AcmeUtil \(script:3, url\)/);
-  assert.match(result.message, /Open Vendor \(client_script:1, url\)/);
+  assert.match(result.message, /Open Vendor \(client_script_v2:1, url\)/);
   assert.match(result.message, /Fake Instance \(script:1, url\)/);
   assert.doesNotMatch(result.message, new RegExp(SYS_ID));
   assert.doesNotMatch(result.message, /example\.(com|org|net)/);

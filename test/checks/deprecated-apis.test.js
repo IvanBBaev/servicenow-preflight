@@ -102,7 +102,8 @@ test("passes on modern code; async forms, comments and server gs.hasRole are fin
             // Packages. on the client is not a server pattern; getXMLWait on
             // the server is not a client pattern.
             script: "ga.getXMLWait();",
-            client_script: "Packages.foo;",
+            client: "false",
+            client_script_v2: "Packages.foo;",
           },
         ],
       },

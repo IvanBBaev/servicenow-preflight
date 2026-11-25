@@ -105,7 +105,8 @@ test("passes on clean scripts; commented logs, gs.info and console on the server
             // gs.log in the client script is not a server pattern, console.log
             // in the server script is not a client pattern.
             script: "console.log(current);",
-            client_script: "gs.logError(x);",
+            client: "false",
+            client_script_v2: "gs.logError(x);",
           },
         ],
       },
@@ -144,7 +145,8 @@ test("warns on client console/alert and server gs.print/gs.log, never echoing th
             sys_id: "a1",
             name: "Btn",
             script: "x();\ngs.log('payload here');",
-            client_script: "window.alert('x');",
+            client: "false",
+            client_script_v2: "window.alert('x');",
           },
         ],
         sysauto_script: [
@@ -159,7 +161,7 @@ test("warns on client console/alert and server gs.print/gs.log, never echoing th
   assert.match(result.message, /Debug \(script:3, console\)/);
   assert.match(result.message, /Debug \(script:4, console\)/);
   assert.match(result.message, /Policy Alert \(script_true:1, alert\)/);
-  assert.match(result.message, /Btn \(client_script:1, alert\)/);
+  assert.match(result.message, /Btn \(client_script_v2:1, alert\)/);
   assert.match(result.message, /Btn \(script:2, gs-log\)/);
   assert.match(result.message, /Nightly \(script:1, gs-log\)/);
   assert.match(result.message, /Use jslog\(\) on the client/);
@@ -349,4 +351,36 @@ test("catches more console methods and bracket or spaced access (DEL-15)", async
       ["Job", 2, "pattern:gs-log"],
     ],
   );
+});
+
+test("gs.log in a client=true UI action script is not a server leftover (RR-22)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_ui_action: [
+          {
+            sys_id: "a1",
+            name: "Client Btn",
+            client: "true",
+            script: "gs.log('x');\nconsole.log(y);",
+            client_script_v2: "",
+          },
+          {
+            sys_id: "a2",
+            name: "Server Btn",
+            client: "false",
+            script: "current.update();",
+            client_script_v2: "",
+          },
+        ],
+      },
+      // The server read skips the client=true row; a per-table count would
+      // read as trimming.
+      totalCounts: { sys_ui_action: null },
+    }),
+  );
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /^1 log leftover\(s\) in 1 artifact\(s\): /);
+  assert.match(result.message, /Client Btn \(script:2, console\)/);
+  assert.doesNotMatch(result.message, /gs-log/);
 });

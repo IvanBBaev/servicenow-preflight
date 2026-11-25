@@ -99,7 +99,8 @@ test("passes on safe scripts; server GlideRecord and commented eval are fine", a
             sys_id: "a1",
             name: "Act",
             script: "current.update();",
-            client_script: "",
+            client: "false",
+            client_script_v2: "",
           },
         ],
       },
@@ -136,7 +137,8 @@ test("fails on client eval, Function constructor and GlideRecord, and on server 
             name: "Btn",
             script:
               "new GlideScopedEvaluator().evaluateScript(current, 'script');",
-            client_script: "eval ( s );",
+            client: "false",
+            client_script_v2: "eval ( s );",
           },
         ],
       },
@@ -153,7 +155,7 @@ test("fails on client eval, Function constructor and GlideRecord, and on server 
     result.message,
     /Policy GR \(script_false:2, client-gliderecord\)/,
   );
-  assert.match(result.message, /Btn \(client_script:1, eval\)/);
+  assert.match(result.message, /Btn \(client_script_v2:1, eval\)/);
   assert.match(result.message, /Btn \(script:1, scoped-evaluator\)/);
   assert.doesNotMatch(result.message, /expr|sys_user|return 1/);
 });
@@ -382,4 +384,92 @@ test("a method named Function or a string mentioning eval is not a finding (DEL-
     }),
   );
   assert.equal(result.status, "pass", result.message);
+});
+
+test("a client=true UI action's script is client code, never server code (RR-22)", async () => {
+  const base = makeHttp({
+    tables: {
+      sys_ui_action: [
+        {
+          sys_id: "a1",
+          name: "Client Btn",
+          client: "true",
+          onclick: "go()",
+          script:
+            "function go() {\n  eval(expr);\n}\nnew GlideScopedEvaluator().evaluateScript(current, 'script');",
+          client_script_v2: "",
+        },
+        {
+          sys_id: "a2",
+          name: "Workspace Btn",
+          client: "false",
+          script: "current.update();",
+          client_script_v2: "function onClick(g_form) {\n  eval(x);\n}",
+        },
+      ],
+    },
+    // The server read skips the client=true row; a per-table count would
+    // read as trimming.
+    totalCounts: { sys_ui_action: null },
+  });
+  const calls = [];
+  const http = {
+    ...base,
+    table(name) {
+      const t = base.table(name);
+      return {
+        ...t,
+        queryWithMeta: (params) => {
+          calls.push({ table: name, params });
+          return t.queryWithMeta(params);
+        },
+      };
+    },
+  };
+  const result = await run(http);
+  assert.equal(result.status, "fail", result.message);
+  assert.doesNotMatch(result.message, /Cannot fully scan/);
+  assert.match(result.message, /Client Btn \(script:2, eval\)/);
+  assert.match(result.message, /Workspace Btn \(client_script_v2:2, eval\)/);
+  // The client=true row is not read by the server-side scan.
+  assert.doesNotMatch(result.message, /scoped-evaluator/);
+  assert.equal(
+    result.findings.filter((f) => f.location.table === "sys_ui_action").length,
+    2,
+  );
+  const ui = calls.filter((c) => c.table === "sys_ui_action");
+  assert.equal(ui.length, 2);
+  for (const c of ui)
+    assert.doesNotMatch(c.params.sysparm_fields, /client_script(,|$)/);
+  assert.ok(
+    ui.some(
+      (c) =>
+        c.params.sysparm_fields ===
+        "sys_id,name,script,client_script_v2,client",
+    ),
+  );
+  assert.ok(
+    ui.some((c) =>
+      /\^client!=true\^ORclientISEMPTY$/.test(c.params.sysparm_query),
+    ),
+  );
+});
+
+test("a UI action read without the client column is unverified, not passed (RR-22)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_ui_action: [
+          {
+            sys_id: "a1",
+            name: "Btn",
+            script: "eval(x);",
+            client_script_v2: "",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /Btn \(sys_ui_action\.client: not returned\)/);
 });

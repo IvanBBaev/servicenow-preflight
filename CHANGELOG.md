@@ -676,6 +676,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **UI action client code is read from the real columns** (RR-22, SN-16).
+  The script scans requested `sys_ui_action.client_script`, which is not a
+  column: the Table API dropped it, so browser code in UI actions was never
+  scanned and every active UI action could surface as "not returned".
+  Now a UI action's `script` is client code when `client=true` and server
+  code otherwise (`client!=true^ORclientISEMPTY`), and the workspace
+  `client_script_v2` is always client code. Behaviour changes:
+  `client-script-safety`, `log-leftovers` and `deprecated-apis` apply the
+  client patterns to `client=true` scripts and no longer apply the server
+  patterns to them; `secret-in-scripts` and `hardcoded-identifiers` scan
+  `script` and `client_script_v2`. Findings name the field as `script` or
+  `client_script_v2`. A UI action read that does not return `client` is
+  reported as not fully scanned (`warn`) instead of being routed blindly.
 - **Drift/sync accuracy** (RR-65; ST-12…ST-14, ST-18, ST-25…ST-29, CFG-19).
   Manifest changes — the format stays `version: 1`, and older builds read the
   new files (they ignore, and drop on rewrite, the additive `aliases` field):

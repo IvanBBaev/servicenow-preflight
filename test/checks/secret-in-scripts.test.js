@@ -141,7 +141,7 @@ test("reads every source with the scope + active filter and no limit", async () 
     assert.match(r.params.sysparm_fields, /^sys_id,/);
   }
   const ui = calls.find((r) => r.table === "sys_ui_action");
-  assert.equal(ui.params.sysparm_fields, "sys_id,name,script,client_script");
+  assert.equal(ui.params.sysparm_fields, "sys_id,name,script,client_script_v2");
 });
 
 for (const [label, script] of [
@@ -247,7 +247,7 @@ test("a private-key literal fails with the line, across client and server source
             sys_id: "a1",
             name: "Act",
             script: "",
-            client_script: `ga.addParam('k');\nvar secret = "${SENTINEL}";`,
+            client_script_v2: `ga.addParam('k');\nvar secret = "${SENTINEL}";`,
           },
         ],
       },
@@ -256,7 +256,7 @@ test("a private-key literal fails with the line, across client and server source
   assert.equal(result.status, "fail");
   assert.match(
     result.message,
-    /^2 possible hard-coded secret\(s\) in in-scope scripts: Signer \(script:2, known-token-shape\), Act \(client_script:2, key-assign\)\. Move secrets/,
+    /^2 possible hard-coded secret\(s\) in in-scope scripts: Signer \(script:2, known-token-shape\), Act \(client_script_v2:2, key-assign\)\. Move secrets/,
   );
   assert.equal(result.findings.length, 2);
   assert.deepEqual(
