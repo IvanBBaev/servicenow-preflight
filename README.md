@@ -589,6 +589,11 @@ as enforced. `doctor` exits `0` when every row passes or warns and `1` when
 one fails; `--format` works as for `run`. The basic-auth property names and the `sys_user_has_role` read are
 not yet confirmed on a live instance.
 
+**Least-privilege account.** [docs/required-access.md](docs/required-access.md)
+lists every table each check reads (generated from the code, so it cannot
+drift) with a role recipe for a read-only CI user; `doctor-table-access`
+probes exactly those tables.
+
 ### HTTP(S) proxy
 
 Outbound requests can be routed through a forward proxy via standard `CONNECT`

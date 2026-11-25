@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Least-privilege read recipe** (RR-36, SN-23 / CUS-1) —
+  `docs/required-access.md` lists every table each default check reads, per
+  check and per table, with the out-of-box roles observed to hold a read ACL
+  and a recipe for a read-only CI account (custom read role, `snc_read_only`
+  safety net, the extra `sn_cicd.sys_ci_automation` for `atf-run`). It is
+  generated from the registry by `npm run gen:access`; `npm run check` fails
+  when it is stale, and a test runs every default check against a recording
+  client and fails when a check reads a table it does not declare.
+  `doctor-table-access` now also probes `sys_scope` when a scope-filtered check
+  is selected (scope resolution reads it), names the checks a refused or
+  trimmed table would make error or judge a partial view, and links the
+  recipe.
+
 - **Release rehearsal path** (RR-14, OPS-14) — `release.yml` has a
   `workflow_dispatch` trigger whose `dry_run` input defaults to on. A dry run
   runs every release guard except the ancestry and tag checks, ends in

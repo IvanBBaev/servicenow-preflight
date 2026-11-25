@@ -331,3 +331,45 @@ test("the fake serves a raw Table API GET from its tables with x-total-count", a
   const other = await http.request("GET", "/api/now/table/u_t/a");
   assert.deepEqual(other, { status: 404, body: null });
 });
+
+// --- RR-36: the access row names the checks it blocks and links the recipe --
+
+test("a refused required table names the checks it blocks and links the recipe (RR-36)", async () => {
+  const http = createFakeSnClient({
+    fail: { table: { u_core: { forbidden: true } } },
+  });
+  const { row } = await doctor(http, {
+    selected: [
+      reader("u-check", ["u_core"]),
+      reader("u-other", ["u_core", "u_side"]),
+    ],
+  });
+  const access = row("doctor-table-access");
+  assert.equal(access.status, "fail", access.message);
+  assert.match(
+    access.message,
+    /Checks that would error or judge a partial view: u-check, u-other\./,
+  );
+  assert.match(access.message, /least-privilege recipe/);
+  assert.match(access.message, /docs\/required-access\.md/);
+});
+
+test("a scope-filtered check makes the access row probe sys_scope (RR-36)", async () => {
+  const scoped = {
+    ...reader("u-scoped", ["u_core"]),
+    meta: { tables: ["u_core"], requires: "scope" },
+  };
+  const http = createFakeSnClient({
+    fail: { table: { sys_scope: { forbidden: true } } },
+  });
+  const { row } = await doctor(http, { selected: [scoped] });
+  const access = row("doctor-table-access");
+  assert.equal(access.status, "fail", access.message);
+  assert.match(access.message, /sys_scope/);
+  assert.match(access.message, /u-scoped/);
+
+  const { row: plainRow } = await doctor(http, {
+    selected: [reader("u-plain", ["u_core"])],
+  });
+  assert.equal(plainRow("doctor-table-access").status, "pass");
+});
