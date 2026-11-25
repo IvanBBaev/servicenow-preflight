@@ -311,6 +311,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`is_private`), otherwise its value is exported in update sets and copied
   on clone → **fail**; a property whose name looks like a secret but uses a
   non-password type → **warn**. Only names and types are read, never values.
+- **Issue forms and a PR template** — `.github/ISSUE_TEMPLATE/` has forms for
+  a bug, a false positive / false negative (asks for the check name, the CLI
+  version and the redacted finding) and a check request; blank issues are off
+  and the chooser links Discussions and private vulnerability reporting. Every
+  form warns against pasting credentials or customer data. A
+  `pull_request_template.md` carries the gate / test / CHANGELOG / no-secrets
+  checklist.
 - **`CODE_OF_CONDUCT.md`** — the Contributor Covenant 2.1, verbatim; conduct
   reports go to the maintainer via GitHub (no e-mail address). Linked from the
   README next to `SECURITY.md` and `CONTRIBUTING.md`.

@@ -1,0 +1,66 @@
+name: False positive / false negative
+description: A check reported something that is fine, or missed something it should catch.
+labels: ["false-positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste credentials, tokens, private keys, `.env` contents or customer data.**
+        Reduce the script or record to the smallest snippet that still triggers (or misses) the finding,
+        and replace real names, sys_ids and secrets with placeholders.
+  - type: input
+    id: check
+    attributes:
+      label: Check name
+      description: As printed in the report, e.g. `secret-in-scripts`, `acl-role-sanity`, `update-set-state`.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - False positive (reported, but fine)
+        - False negative (should have been reported)
+        - Wrong severity or status
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: servicenow-preflight version
+      description: Output of `servicenow-preflight --version`.
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: ServiceNow release family
+      placeholder: "Xanadu"
+  - type: textarea
+    id: finding
+    attributes:
+      label: The finding (redacted)
+      description: The finding line(s) from the report, or `--format json` output for that check.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal snippet or record
+      description: The smallest script / field values that reproduce it, with placeholders.
+      render: javascript
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is wrong
+    validations:
+      required: true
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Redaction
+      options:
+        - label: I removed credentials, tokens, private keys and customer data from everything above.
+          required: true

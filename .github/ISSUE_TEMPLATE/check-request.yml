@@ -1,0 +1,33 @@
+name: Check request
+description: Propose a new preflight check or a new rule inside an existing one.
+labels: ["check-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New checks are discussed before they are built. Describe the deployment problem first;
+        the check follows from it. Do not include customer data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Deployment problem
+      description: What goes wrong in a promotion today, and how you find out (incident, failed deploy, review).
+    validations:
+      required: true
+  - type: textarea
+    id: detection
+    attributes:
+      label: How it could be detected
+      description: Tables, fields or APIs that show the problem (e.g. `sys_security_acl.active`), and when it should `fail` vs `warn`.
+    validations:
+      required: true
+  - type: input
+    id: existing
+    attributes:
+      label: Related existing check
+      description: If this extends an existing check, its name.
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: Known exceptions
+      description: Legitimate setups that look like the problem but are fine.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/IvanBBaev/servicenow-preflight/discussions
+    about: Usage questions, show-and-tell and open-ended ideas.
+  - name: Security vulnerability
+    url: https://github.com/IvanBBaev/servicenow-preflight/security/advisories/new
+    about: Report privately — never in a public issue.

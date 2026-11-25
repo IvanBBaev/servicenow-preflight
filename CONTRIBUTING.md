@@ -4,6 +4,12 @@ Thanks for your interest. This is a personal project, so please open an issue
 to discuss a larger change before you start on a pull request. Small fixes
 (typos, docs, an obvious bug) are welcome straight away.
 
+[Open an issue](https://github.com/IvanBBaev/servicenow-preflight/issues/new/choose)
+with one of the forms: **Bug report**, **False positive / false negative** (a
+check reported something that is fine, or missed something) or **Check
+request**. Questions and ideas go to
+[Discussions](https://github.com/IvanBBaev/servicenow-preflight/discussions).
+
 Security problems: see [SECURITY.md](SECURITY.md) — do not file them as public
 issues. Everyone taking part is expected to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md).
