@@ -24,7 +24,21 @@ const GLOBAL_OBJECT = String.raw`\b(?:window|self|globalThis|top|parent)\s*\[\s*
 
 /** Dynamic code and client-side GlideRecord in browser-side scripts. */
 export const CLIENT_UNSAFE_PATTERNS: readonly ScanPattern[] = [
-  { id: "eval", regex: /\beval\s*\(/, view: "code" },
+  // Global `eval(`; a member call (`scope.$eval(`, `obj.eval(`) is a method
+  // of that object, not the global function — `window.eval(` is caught below.
+  { id: "eval", regex: /(?<![\w$.])eval\s*\(/, view: "code" },
+  {
+    id: "eval",
+    regex: /\b(?:window|self|globalThis|top|parent)\s*\.\s*eval\s*\(/,
+    view: "code",
+  },
+  // A string first argument to a timer is evaluated like `eval` (the
+  // delimiter survives in the code view; only the body is blanked).
+  {
+    id: "eval",
+    regex: /\b(?:setTimeout|setInterval)\s*\(\s*["'`]/,
+    view: "code",
+  },
   // Indirect eval: `(0, eval)(x)` — the comma operator hides the call.
   { id: "eval", regex: /,\s*eval\s*\)\s*\(/, view: "code" },
   {
@@ -55,16 +69,18 @@ export const CLIENT_UNSAFE_PATTERNS: readonly ScanPattern[] = [
 ];
 
 /**
- * `GlideScopedEvaluator` and `evaluateScript` on the same server-side line.
- * Two anchored lookaheads, not `A.*B|B.*A`: the alternation restarts at every
- * occurrence of either name and scans to the line end each time, which is
- * quadratic on a long minified line (DEL-11).
+ * `evaluateScript` on a server-side line of a script body that also names
+ * `GlideScopedEvaluator` anywhere in its code (SA-4): the canonical usage
+ * builds the evaluator on one line and calls it on the next. The hit points at
+ * the call. Both regexes are single-token and linear on a long minified line
+ * (DEL-11).
  */
 export const SERVER_UNSAFE_PATTERNS: readonly ScanPattern[] = [
   {
     id: "scoped-evaluator",
-    regex: /^(?=.*\bGlideScopedEvaluator\b)(?=.*\bevaluateScript\b)/,
+    regex: /\bevaluateScript\b/,
     view: "code",
+    bodyRequires: /\bGlideScopedEvaluator\b/,
   },
 ];
 
@@ -82,8 +98,10 @@ function result(status: CheckStatus, message: string): CheckResult {
  * `new GlideRecord(` (client GlideRecord is forbidden in scoped apps). Server
  * sources (business rules, Script Includes, UI Action scripts, scheduled
  * jobs, scripted REST operations, transform maps and scripts) are scanned for
- * `GlideScopedEvaluator` used with `evaluateScript` on the same line. Comment
- * lines are ignored. Messages name the artifact, field and line, never the
+ * `evaluateScript` in a script that also uses `GlideScopedEvaluator` (on any
+ * line). Client sources also flag a string passed to `setTimeout` /
+ * `setInterval`; a member call such as `scope.$eval(` is not `eval`. Comments
+ * are ignored. Messages name the artifact, field and line, never the
  * matched text.
  *
  * - **fail** — any hit, or any script table read was security-trimmed.

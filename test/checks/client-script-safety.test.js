@@ -473,3 +473,86 @@ test("a UI action read without the client column is unverified, not passed (RR-2
   assert.equal(result.status, "warn", result.message);
   assert.match(result.message, /Btn \(sys_ui_action\.client: not returned\)/);
 });
+
+test("evaluateScript on a later line than the GlideScopedEvaluator still hits (RR-23, SA-4)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_script: [
+          {
+            sys_id: "b1",
+            name: "TwoLines",
+            script:
+              "var ev = new GlideScopedEvaluator();\nev.evaluateScript(gr, 'script', vars);",
+          },
+        ],
+        sys_script_include: [
+          {
+            sys_id: "s1",
+            name: "CallFirst",
+            script:
+              "function run(gr) {\n  return this.ev.evaluateScript(gr, 'x');\n}\nvar Util = Class.create();\nUtil.prototype = { ev: new GlideScopedEvaluator(), run: run };",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "fail", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => [f.location.table, f.location.line, f.kind]),
+    [
+      ["sys_script", 2, "pattern:scoped-evaluator"],
+      ["sys_script_include", 2, "pattern:scoped-evaluator"],
+    ],
+  );
+});
+
+test("evaluateScript without GlideScopedEvaluator in the code is not a scoped-evaluator hit (RR-23)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_script: [
+          {
+            sys_id: "b1",
+            name: "Other",
+            script:
+              "// new GlideScopedEvaluator()\nvar s = 'GlideScopedEvaluator';\nhelper.evaluateScript(gr);",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "pass", result.message);
+});
+
+test("string timers and window.eval hit; member $eval / obj.eval do not (RR-23, SA-4)", async () => {
+  const result = await run(
+    makeHttp({
+      tables: {
+        sys_script_client: [
+          {
+            sys_id: "c1",
+            name: "Timers",
+            script: [
+              "setTimeout('doIt()', 10);",
+              'window.setInterval("tick()", 500);',
+              "setTimeout(doIt, 10);",
+              "scope.$eval('a');",
+              "obj.eval(x);",
+              "window.eval(code);",
+            ].join("\n"),
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(result.status, "fail", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => [f.location.line, f.kind]),
+    [
+      [1, "pattern:eval"],
+      [2, "pattern:eval"],
+      [6, "pattern:eval"],
+    ],
+  );
+});

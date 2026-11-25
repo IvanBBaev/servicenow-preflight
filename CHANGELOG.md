@@ -676,6 +676,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`client-script-safety` catches the two-line scoped evaluator and string
+  timers** (RR-23, SA-4). The `scoped-evaluator` rule needed
+  `GlideScopedEvaluator` and `evaluateScript` on the same line, so the
+  canonical form (`var ev = new GlideScopedEvaluator();` then
+  `ev.evaluateScript(…)` on the next line) never hit. It now flags the
+  `evaluateScript` line of any script whose code names
+  `GlideScopedEvaluator` anywhere (comments and strings do not count); the
+  finding points at the call line. On the client, a string first argument to
+  `setTimeout` / `setInterval` and `window.eval(…)` are now `eval` findings,
+  while member calls such as AngularJS `scope.$eval(…)` or `obj.eval(…)` no
+  longer are. Behaviour changes: scripts that passed may now fail on these
+  forms, and a `$eval` false positive disappears. Script scan patterns gain
+  an optional body-level precondition (`bodyRequires`).
 - **UI action client code is read from the real columns** (RR-22, SN-16).
   The script scans requested `sys_ui_action.client_script`, which is not a
   column: the Table API dropped it, so browser code in UI actions was never

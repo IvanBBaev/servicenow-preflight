@@ -66,6 +66,15 @@ export interface ScanPattern {
    * `gs["log"](…)` be matched without matching the same text quoted.
    */
   startInCode?: boolean;
+  /**
+   * Body-level precondition: the pattern is tried on a field's lines only
+   * when this regex matches somewhere in the field's whole code view
+   * (comments blanked, literal bodies blanked, lines joined with `\n`). Lets a
+   * rule pair two names that real code puts on different lines — the
+   * evaluator built on one line and called on the next — while the hit still
+   * points at the line of the call. Must not use the `g` or `y` flag.
+   */
+  bodyRequires?: RegExp;
 }
 
 /** One pattern match: where it is, never what it matched. */
@@ -563,9 +572,17 @@ export async function scanScripts(
           string: lexed.strings,
           raw: lexed.raw,
         };
+        // Patterns whose body-level precondition this field does not meet.
+        let body: string | undefined;
+        const active = patterns.filter((pattern) => {
+          if (!pattern.bodyRequires) return true;
+          body ??= lexed.code.join("\n");
+          pattern.bodyRequires.lastIndex = 0; // guard against a stray g/y flag
+          return pattern.bodyRequires.test(body);
+        });
         lexed.raw.forEach((_, index) => {
           const lineIds = new Set<string>();
-          for (const pattern of patterns) {
+          for (const pattern of active) {
             if (lineIds.has(pattern.id)) continue;
             const text = views[pattern.view ?? "code"][index]!;
             if (!patternMatches(pattern, text, lexed.code[index])) continue;
