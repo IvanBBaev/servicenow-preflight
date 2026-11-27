@@ -244,6 +244,8 @@ interface ParsedArgs {
   allowNoAuth: boolean;
   /** Accept a cleartext `http:` instance URL with credentials (SEC-7). */
   allowInsecureHttp: boolean;
+  /** Import a `.js`/`.mjs` config file (RR-28, SEC-4). */
+  allowConfigCode: boolean;
   only?: string[];
   skip?: string[];
   format: OutputFormat;
@@ -472,6 +474,14 @@ function buildClient(
 }
 
 /**
+ * `--allow-config-code` as a {@link loadConfig} option; without the flag the
+ * loader falls back to `SNPF_ALLOW_CONFIG_CODE` (RR-28).
+ */
+function configCodeOpt(args: ParsedArgs): { allowConfigCode?: true } {
+  return args.allowConfigCode ? { allowConfigCode: true } : {};
+}
+
+/**
  * The client's request limits: the flag, then the (namespaced) env, then the
  * CLI default in-flight cap of {@link DEFAULT_MAX_IN_FLIGHT} (F-X-1).
  */
@@ -496,6 +506,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     allowEmpty: false,
     allowNoAuth: false,
     allowInsecureHttp: false,
+    allowConfigCode: false,
     noCache: false,
     timings: false,
     recordRaw: false,
@@ -610,6 +621,9 @@ function parseArgs(argv: string[]): ParsedArgs {
         break;
       case "--allow-insecure-http":
         args.allowInsecureHttp = true;
+        break;
+      case "--allow-config-code":
+        args.allowConfigCode = true;
         break;
       case "--allow-stage-skip":
         args.allowStageSkip = true;
@@ -947,6 +961,7 @@ async function doctorRun(
     configPath: args.configPath,
     envPrefix: target.envPrefix,
     onWarning: warnConfigOnce,
+    ...configCodeOpt(args),
   });
   const instanceUrl =
     args.instanceUrl ?? target.instanceUrl ?? loaded.config.instanceUrl;
@@ -1104,6 +1119,10 @@ Options:
   -i, --instance <url>   Target instance URL (single-instance, no registry);
                          a bare host gets https:// prepended
       --config <path>    Path to a preflight config file
+      --allow-config-code
+                         load a .js/.mjs config file (it runs as code with
+                         the credentials in reach); without it that is exit 2
+                         (env SNPF_ALLOW_CONFIG_CODE=1, not from .env)
       --only <csv>       Run only these checks (comma-separated names)
       --skip <csv>       Skip these checks (comma-separated names)
       --changed-since <dur|date>
@@ -1204,6 +1223,8 @@ Authentication (via environment / .env — never the config file, never logged):
   SNPF_INSTANCE                  Instance URL (or use --instance)
   SNPF_ALLOW_INSECURE_HTTP=1     Accept an http:// instance URL with
                                  credentials (or --allow-insecure-http)
+  SNPF_ALLOW_CONFIG_CODE=1       Load a .js/.mjs config file (or
+                                 --allow-config-code); .env cannot set it
   SNPF_ALLOWED_HOSTS             Hosts credentials may be sent to, e.g.
                                  *.service-now.com,dev.example.com:8443
                                  (instance and SNPF_OAUTH_TOKEN_URL; else exit 2)
@@ -1925,6 +1946,7 @@ async function runOneInstance(
     configPath: args.configPath,
     envPrefix: target.envPrefix,
     onWarning: warnConfigOnce,
+    ...configCodeOpt(args),
     ...(replay ? { credentials: false } : {}),
   });
 
@@ -2514,6 +2536,7 @@ async function commandSync(args: ParsedArgs, cwd: string): Promise<void> {
     configPath: args.configPath,
     envPrefix: inst.envPrefix,
     onWarning: warnConfigOnce,
+    ...configCodeOpt(args),
   });
   assertCredentialsUnderCi(loaded, inst.url, args, inst.envPrefix);
   assertCredentialTarget(loaded, inst.url, {

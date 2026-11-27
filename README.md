@@ -244,6 +244,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--allow-empty`               | `sync`: commit an empty snapshot over a non-empty manifest (never a proven security-trimmed one).                                                                                |
 | `--allow-no-auth`             | `run`/`sync`: under CI, accept a run with no credentials (anonymous instance); without it that is exit `2`.                                                                      |
 | `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                         |
+| `--allow-config-code`         | Load a `.js`/`.mjs` config file, which runs as code (or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment, never `.env`); without it that is exit `2`.                          |
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
@@ -643,6 +644,15 @@ The CLI auto-discovers the first of `preflight.config.json`, `.js`, or `.mjs` in
 the working directory (or point at one with `--config <path>`); JS/MJS forms may
 export as `default` or a named `config`. The file declares the target, which
 checks to run, and per-check options — but **never credentials**.
+
+A `.js`/`.mjs` (any non-JSON) config is imported as code in the process that
+holds your credentials, so it loads only on an explicit opt-in:
+`--allow-config-code`, or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment
+(a `.env` cannot set it). Without the opt-in the file is never imported and the
+run exits `2` naming the file. `config validate` follows the same rule, and
+`config migrate` accepts JSON only. Library callers pass
+`loadConfig(cwd, { allowConfigCode: true })`. Prefer `preflight.config.json`,
+especially in CI on pull requests from forks.
 
 ```json
 {

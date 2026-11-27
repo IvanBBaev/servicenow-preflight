@@ -1547,6 +1547,20 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
 
 ### Security
 
+- **Executable config is opt-in** (RR-28, SEC-4) — **Breaking:** a
+  `preflight.config.js` / `.mjs` (or any non-JSON `--config` path) was
+  imported automatically in the process that holds every `SNPF_*` secret, so
+  a pull request adding one could run code with the credentials in reach —
+  even through the "offline" `config validate`. Such a file is now loaded only
+  with `--allow-config-code` or `SNPF_ALLOW_CONFIG_CODE=1` in the real
+  environment (`.env` cannot set it; under CI a `.env` that tries is ignored
+  with a warning). Without the opt-in the file is never imported and the run
+  exits `2` with a message naming the file and both opt-ins; `config
+validate` follows the same rule. JSON configs are unaffected, and a
+  `preflight.config.json` still wins over a module beside it. Library:
+  `loadConfig(cwd, { allowConfigCode: true })` opts in; the default reads
+  `SNPF_ALLOW_CONFIG_CODE` from the `env` option (else `process.env`).
+
 - **Instance-sourced text is neutralised before output** (RR-29, SEC-5,
   SEC-15) — record names, update-set names, ATF output and server error
   details reached the terminal and the CI log raw, so a record named

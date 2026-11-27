@@ -113,14 +113,17 @@ test("loadConfig rejects an explicit --config path that does not exist", async (
   }
 });
 
-test("loadConfig loads a JS config module's default export", async () => {
+test("loadConfig loads a JS config module's default export when allowed", async () => {
   const dir = tempDir();
   try {
     writeFileSync(
       join(dir, "preflight.config.mjs"),
       'export default { instanceUrl: "https://js.service-now.com", options: { languages: ["de"] } };\n',
     );
-    const loaded = await loadConfig(dir, { skipDotEnv: true });
+    const loaded = await loadConfig(dir, {
+      skipDotEnv: true,
+      allowConfigCode: true,
+    });
     assert.equal(loaded.config.instanceUrl, "https://js.service-now.com");
     assert.deepEqual(loaded.config.options, { languages: ["de"] });
   } finally {

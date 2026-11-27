@@ -1,13 +1,18 @@
 /**
  * `servicenow-preflight config schema | validate | migrate` (F-X-7). Offline:
- * no credentials, no `.env`, no network.
+ * no credentials, no `.env`, no network — and no repository code: a
+ * `.js`/`.mjs` config is imported only with `--allow-config-code` or
+ * `SNPF_ALLOW_CONFIG_CODE=1` (RR-28, SEC-4).
  */
 import { relative, resolve } from "node:path";
 import { writeAtomic } from "./atomic-write.js";
 import { closestNames } from "./catalogue.js";
 import {
+  configCodeRefusal,
   findConfigFile,
+  isConfigCode,
   loadConfig,
+  parseSwitch,
   readConfigFile,
   UsageError,
 } from "./config.js";
@@ -28,6 +33,8 @@ export interface ConfigCommandArgs {
   out?: string;
   /** `migrate`: rewrite the file instead of printing the diff. */
   write: boolean;
+  /** `validate`: import a `.js`/`.mjs` config (RR-28). */
+  allowConfigCode?: boolean;
 }
 
 /** Run one `config` action against `checks` (the full registry). */
@@ -74,8 +81,17 @@ export async function commandConfig(
     );
   }
   const shown = relative(cwd, path) || path;
-  if (action === "validate") await validate(path, shown, cwd, checks);
-  else await migrate(path, shown, args.write, checks);
+  if (action === "validate") {
+    // RR-28: an executable config is not validated offline unless opted in.
+    const allowCode =
+      args.allowConfigCode === true ||
+      parseSwitch(
+        process.env.SNPF_ALLOW_CONFIG_CODE,
+        "SNPF_ALLOW_CONFIG_CODE",
+      ) === true;
+    if (isConfigCode(path) && !allowCode) throw configCodeRefusal(shown);
+    await validate(path, shown, cwd, checks, allowCode);
+  } else await migrate(path, shown, args.write, checks);
 }
 
 async function validate(
@@ -83,8 +99,9 @@ async function validate(
   shown: string,
   cwd: string,
   checks: readonly Check[],
+  allowCode: boolean,
 ): Promise<void> {
-  const raw = await readConfigFile(path);
+  const raw = await readConfigFile(path, { allowCode });
   const issues = validateConfig(raw, checks);
   if (issues.length > 0) {
     for (const issue of issues) {
@@ -101,6 +118,7 @@ async function validate(
     env: {},
     dotenv: false,
     credentials: false,
+    allowConfigCode: allowCode,
   });
   process.stdout.write(`${shown}: valid.\n`);
 }

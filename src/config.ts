@@ -430,6 +430,11 @@ const ENV = {
   allowInsecureHttp: "SNPF_ALLOW_INSECURE_HTTP",
   /** Hosts credentials may be sent to (RR-27). */
   allowedHosts: "SNPF_ALLOWED_HOSTS",
+  /**
+   * Load a `.js`/`.mjs` (any non-JSON) config file as code (RR-28, SEC-4).
+   * Read from the real environment only, never from `.env`.
+   */
+  allowConfigCode: "SNPF_ALLOW_CONFIG_CODE",
 } as const;
 
 /**
@@ -459,12 +464,13 @@ export function ciVariable(env: NodeJS.ProcessEnv): string | undefined {
 /**
  * RR-27 (SEC-3): the `.env` keys that decide where credentials go or how the
  * target is trusted — the instance, the token endpoint, the proxy and its
- * bypass, the CA bundle, the precedence switch, the host allowlist and the
- * cleartext opt-in — in any instance namespace, plus the standard proxy
- * variables the client reads. Under CI a repository `.env` may not set them.
+ * bypass, the CA bundle, the precedence switch, the host allowlist, the
+ * cleartext opt-in and the config-code opt-in (RR-28) — in any instance
+ * namespace, plus the standard proxy variables the client reads. Under CI a
+ * repository `.env` may not set them.
  */
 const DOTENV_TRUST_KEY =
-  /^SNPF_(?:[A-Z0-9_]+_)?(?:INSTANCE|OAUTH_TOKEN_URL|PROXY|NO_PROXY|MTLS_CA|PRECEDENCE|ALLOWED_HOSTS|ALLOW_INSECURE_HTTP)$|^(?:HTTPS_PROXY|https_proxy|NO_PROXY|no_proxy)$/;
+  /^SNPF_(?:[A-Z0-9_]+_)?(?:INSTANCE|OAUTH_TOKEN_URL|PROXY|NO_PROXY|MTLS_CA|PRECEDENCE|ALLOWED_HOSTS|ALLOW_INSECURE_HTTP|ALLOW_CONFIG_CODE)$|^(?:HTTPS_PROXY|https_proxy|NO_PROXY|no_proxy)$/;
 
 /**
  * Every `SNPF_*` variable the tool reads: {@link ENV} plus the CLI-only ones.
@@ -1188,10 +1194,47 @@ function describeJson(value: unknown): string {
   return typeof value;
 }
 
-/** Read and parse a config file (JSON, or a JS/MJS module's default export). */
-export async function readConfigFile(path: string): Promise<PreflightConfig> {
+/**
+ * Whether `path` is a config file that loads as code: anything but `.json`
+ * (`.js`, `.mjs`, `.cjs`, …) goes through `import()` (RR-28, SEC-4).
+ */
+export function isConfigCode(path: string): boolean {
+  return !path.toLowerCase().endsWith(".json");
+}
+
+/**
+ * The refusal for an executable config file loaded without the opt-in
+ * (RR-28, SEC-4). It names the file and both opt-ins; nothing is imported.
+ */
+export function configCodeRefusal(path: string): UsageError {
+  return new UsageError(
+    `Config file ${path} is executable code and is not loaded by default: it would run with every credential in the environment. ` +
+      `Use preflight.config.json, or opt in with --allow-config-code or ${ENV.allowConfigCode}=1 (set in the real environment; .env cannot set it).`,
+  );
+}
+
+/** Options for {@link readConfigFile}. */
+export interface ReadConfigFileOptions {
+  /**
+   * Import a non-JSON config file as a module (RR-28, SEC-4). Default
+   * `false`: such a file is a {@link UsageError} and is never imported.
+   */
+  allowCode?: boolean;
+}
+
+/**
+ * Read and parse a config file: JSON, or — only with `allowCode` — a JS/MJS
+ * module's default export (RR-28).
+ */
+export async function readConfigFile(
+  path: string,
+  opts: ReadConfigFileOptions = {},
+): Promise<PreflightConfig> {
   let value: unknown;
-  if (path.endsWith(".json")) {
+  if (isConfigCode(path) && opts.allowCode !== true) {
+    throw configCodeRefusal(path);
+  }
+  if (!isConfigCode(path)) {
     const text = await readFile(path, "utf8");
     try {
       value = JSON.parse(text);
@@ -1472,6 +1515,14 @@ export interface LoadConfigOptions {
   env?: NodeJS.ProcessEnv;
   /** Read a `.env` file from `cwd` (default `true`). */
   dotenv?: boolean;
+  /**
+   * Load a `.js`/`.mjs` (any non-JSON) config file by importing it (RR-28,
+   * SEC-4). Importing runs repository code in a process that holds the
+   * credentials, so it is opt-in. Default: `SNPF_ALLOW_CONFIG_CODE` read as
+   * a switch from {@link env} (never from `.env`), else `false` — an
+   * executable config file is then a {@link UsageError} and is not imported.
+   */
+  allowConfigCode?: boolean;
   /** @deprecated Use `dotenv: false`. Skip reading a `.env` file. */
   skipDotEnv?: boolean;
   /**
@@ -1529,7 +1580,15 @@ export async function loadConfig(
     : { ...baseEnv };
 
   const configPath = findConfigFile(cwd, opts.configPath);
-  const config = configPath ? await readConfigFile(configPath) : {};
+  // RR-28: the opt-in comes from the caller or the real environment, never
+  // from `.env` — a repository file cannot allow its own code to run.
+  const allowCode =
+    opts.allowConfigCode ??
+    parseSwitch(baseEnv[ENV.allowConfigCode], ENV.allowConfigCode) ??
+    false;
+  const config = configPath
+    ? await readConfigFile(configPath, { allowCode })
+    : {};
   // RR-62: the file's own field types are checked before the environment
   // fills any gap, so a mistyped value is a usage error, not a fallback.
   assertCoreConfigTypes(config);

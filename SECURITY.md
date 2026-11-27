@@ -50,6 +50,11 @@ pointing `--runner` at a production instance).
   instance URL is refused while credentials are set, `.env` cannot set the
   instance, token endpoint, proxy or CA under CI, and `SNPF_ALLOWED_HOSTS`
   restricts the hosts credentials may reach.
+- A `.js`/`.mjs` config file is code that would run with every credential in
+  the environment, so it is never imported unless the run opts in with
+  `--allow-config-code` or `SNPF_ALLOW_CONFIG_CODE=1` set in the real
+  environment (a `.env` cannot set it). This includes the offline
+  `config validate`; `config migrate` reads JSON only.
 - The preflight checks are read-mostly; the only write is running the ATF
   suites you configure. Tessera writes only to the `--runner` instance and
   records every write in a local journal.
