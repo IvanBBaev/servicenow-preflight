@@ -301,19 +301,22 @@ test("eval( inside a string or regex literal is not a finding (F-C-1)", async ()
 test("the evaluateScript pattern stays linear on an adversarial line (DEL-11)", async () => {
   // The old alternation `A.*B|B.*A` backtracked quadratically: one long line
   // repeating a single keyword took seconds per scan (measured ~6 s here).
+  // The budget is CPU time, not wall-clock time, so a loaded host (parallel
+  // gates, VMs) does not fail a scan that is still linear.
   for (const word of ["evaluateScript ", "GlideScopedEvaluator "]) {
     const script = word.repeat(30000);
-    const started = performance.now();
+    const started = process.cpuUsage();
     const result = await run(
       makeHttp({
         tables: { sys_script: [{ sys_id: "b1", name: "Big", script }] },
       }),
     );
-    const elapsed = performance.now() - started;
+    const used = process.cpuUsage(started);
+    const cpuMs = (used.user + used.system) / 1000;
     assert.equal(result.status, "pass", result.message);
     assert.ok(
-      elapsed < 1000,
-      `${word.trim()}: scan took ${Math.round(elapsed)} ms`,
+      cpuMs < 1000,
+      `${word.trim()}: scan used ${Math.round(cpuMs)} ms CPU`,
     );
   }
   for (const script of [
