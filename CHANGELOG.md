@@ -717,6 +717,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`secret-in-scripts` no longer fails on placeholders, labels and test
+  values** (RR-25, SA-2). Any non-empty literal assigned to a secret-named key
+  failed the blocker rule 1.7, so `{ password: 'Enter your password' }`,
+  `{ token: 'Bearer ' + tok }`, `credential = 'basic_auth'` and
+  `password = "changeme"` failed like a real secret. Every pattern except
+  `known-token-shape` now reads the assigned literal (in memory only; it is
+  still never shown) and drops the hit when the value is plainly not a
+  secret: shorter than 4 characters; ending in white space (a prefix);
+  prose (two or more plain words, such as a UI label); an auth-type or field
+  type name (`basic_auth`, `oauth2`, `password2`, `none`, …); the key name
+  itself (`"Password"`, `"API key"`); a mask or one repeated character
+  (`********`, `xxxxxxxx`); template syntax (`<…>`, `{{…}}`, `${…}`, `$(…)`,
+  `%…%`, `[…]`, `$UPPER_CASE`); a placeholder (`changeme`, `your_…`,
+  `placeholder`, `redacted`, `dummy`, `example`, `sample`, `xxxx`, `todo`,
+  …) or test value (`test`, `test123`, `foo`, `demo_password`,
+  `fake-token`); or a dotted property name (`x_acme.api_key`). The gate
+  applies to `key-assign`, `quoted-key-assign`, `secret-setter` and
+  `basic-auth-header` (password argument), in code and in comments, and to
+  the credential part of `auth-header-value`. Well-known token shapes are
+  never suppressed, whatever surrounds them. `ScanPattern.accept` now also
+  receives the match's line (`index`, `text`, `code`, `raw` views).
+  Behaviour change: such scripts now pass rule 1.7; values that look real
+  (`hunter2`, `Summer2024!`, base64, hex keys, passphrases with digits or
+  symbols) still fail. Not done: the SA-2 confidence tiers (`high` / `medium`
+  per pattern, owner decision SA-D2) — every remaining hit still fails.
 - **`secret-in-scripts` scans inactive records and comments** (RR-24, SN-17,
   SA-1). The scan read only `active=true` rows and blanked comments, so a
   disabled Business Rule holding a token or a `// var pwd = "…"` left after

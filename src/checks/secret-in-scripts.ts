@@ -8,6 +8,7 @@ import {
   hitsToFindings,
   scanScripts,
   sourceTables,
+  type AcceptLine,
   type ScanPattern,
 } from "./script-scan.js";
 
@@ -37,6 +38,161 @@ const TOKEN_SHAPE = new RegExp(
     String.raw`eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.`, // JWT
   ].join("|"),
 );
+
+/** Shortest literal value that can count as a hard-coded secret. */
+const MIN_SECRET_LENGTH = 4;
+
+/**
+ * Whole values that name an auth type, a field type or "no value" rather than
+ * carry a secret (`credential = "basic_auth"`, `token: "none"`).
+ */
+const NON_SECRET_WORDS = new Set([
+  "basic",
+  "basic_auth",
+  "basic-auth",
+  "basicauth",
+  "bearer",
+  "oauth",
+  "oauth2",
+  "oauth_2_0",
+  "oauth2.0",
+  "jwt",
+  "ntlm",
+  "digest",
+  "kerberos",
+  "hmac",
+  "saml",
+  "mutual_auth",
+  "api_key",
+  "apikey",
+  "password2",
+  "none",
+  "null",
+  "nil",
+  "undefined",
+  "true",
+  "false",
+  "n/a",
+  "empty",
+  "hidden",
+  "masked",
+  "encrypted",
+  "required",
+  "optional",
+  "string",
+]);
+
+/** The value is the key name itself, a label such as `"Password"` or `"API key"`. */
+const KEY_WORD_VALUE =
+  /^(?:password|passwd|pwd|api[ _-]?key|apikey|secret|token|credential)s?$/i;
+
+/** One character repeated or a mask: `xxxxxxxx`, `********`, `00000000`, `xxx-xxx`. */
+const MASK_VALUE = /^(?:(.)\1*|[*•·#x._-]+)$/isu;
+
+/**
+ * Template or substitution syntax standing in for a value: `<password>`,
+ * `{{token}}`, `${API_KEY}`, `$(secret)`, `%PASSWORD%`, `[your key]`,
+ * `$API_TOKEN`.
+ */
+const TEMPLATE_VALUE =
+  /^(?:<[^<>]+>|\{\{?[^{}]+\}?\}|\$\{[^{}]+\}|\$\([^()]+\)|%[\w.-]+%|\[[A-Za-z _-]+\]|\$[A-Z_][A-Z0-9_]*)$/;
+
+/** Placeholder words that no real secret carries: `changeme`, `your_token_here`, `<your-key>`. */
+const PLACEHOLDER_TEXT =
+  /change[_-]?me|change[_-]?it|placeholder|redacted|replace[_-]?me|your[_ -]|<your|insert[_ -]|enter[_ -]|dummy|example|sample|notreal|not[_-]a[_-]real|xxxx|todo|tbd|fixme/i;
+
+/** Test values: `test`, `test123`, `foo`, `demo_password`, `fake-token`. */
+const TEST_VALUE =
+  /^(?:test|testing|demo|foo|bar|foobar|baz|qux|mock|fake)(?:[_.-]?(?:\d+|password|pass|pwd|token|secret|key|value))?$/i;
+
+/**
+ * A sys_property or dotted config name, not a secret: `x_acme.api_key`,
+ * `glide.oauth.token` — read at run time with `gs.getProperty`.
+ */
+const PROPERTY_NAME_VALUE = /^[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+$/;
+
+/** One word of prose: letters (with an inner `'` or `-`), or a short number, with punctuation. */
+const PROSE_TOKEN = /^[("'[]*(?:[A-Za-z][A-Za-z'’-]*|\d{1,4})[)"'\].,:;!?]*$/u;
+
+/** A UI label or message rather than a secret: `"Enter your password"`. */
+function isProse(value: string): boolean {
+  const tokens = value.split(/\s+/).filter((t) => t !== "");
+  if (tokens.length < 2) return false;
+  let words = 0;
+  for (const token of tokens) {
+    if (!PROSE_TOKEN.test(token)) return false;
+    if (/[A-Za-z]/.test(token)) words++;
+  }
+  return words >= 2;
+}
+
+/**
+ * True when a literal assigned to a secret-named key (or passed as a
+ * password) is plainly not a secret, so the hit is dropped (RR-25, SA-2):
+ * shorter than {@link MIN_SECRET_LENGTH}, a prefix that ends in white space
+ * (`"Bearer "` + token), prose such as a UI label, an auth-type or field-type
+ * name, the key name itself, a mask or repeated character, template syntax,
+ * a placeholder or test value, or a dotted property name. The value is only
+ * inspected in memory and never echoed. Well-known token shapes never reach
+ * this gate.
+ */
+export function isPlaceholderSecret(value: string): boolean {
+  const v = value.trim();
+  if (v.length < MIN_SECRET_LENGTH) return true;
+  if (/\s$/u.test(value)) return true;
+  if (TEMPLATE_VALUE.test(v) || PLACEHOLDER_TEXT.test(v)) return true;
+  if (/\s/u.test(v)) return KEY_WORD_VALUE.test(v) || isProse(v);
+  return (
+    NON_SECRET_WORDS.has(v.toLowerCase()) ||
+    KEY_WORD_VALUE.test(v) ||
+    MASK_VALUE.test(v) ||
+    TEST_VALUE.test(v) ||
+    PROPERTY_NAME_VALUE.test(v)
+  );
+}
+
+const QUOTES = "\"'`";
+
+/**
+ * The body of the string literal whose opening quote is the last quote in
+ * `match` (every value pattern ends at or just after that quote). A literal in
+ * code keeps its delimiters in the code view and has its body blanked there,
+ * so the body runs to the next non-blank code character and is read from the
+ * raw view; in a comment it runs to the next same quote. A template body stops
+ * at its first `${`. An unterminated literal runs to the line end.
+ */
+export function literalAfterMatch(match: string, line: AcceptLine): string {
+  let offset = match.length - 1;
+  while (offset >= 0 && !QUOTES.includes(match[offset]!)) offset--;
+  if (offset < 0) return match;
+  const open = line.index + offset;
+  const quote = line.text[open]!;
+  const start = open + 1;
+  let value: string;
+  if (line.code[open] === quote) {
+    let end = start;
+    while (end < line.code.length && line.code[end] === " ") end++;
+    value = line.raw.slice(start, end);
+  } else {
+    const end = line.text.indexOf(quote, start);
+    value = line.text.slice(start, end < 0 ? undefined : end);
+  }
+  if (quote === "`") {
+    const expr = value.indexOf("${");
+    if (expr >= 0) value = value.slice(0, expr);
+  }
+  return value;
+}
+
+/** `accept` for a value pattern: the assigned literal looks like a real secret. */
+function secretValue(match: string, line: AcceptLine): boolean {
+  return !isPlaceholderSecret(literalAfterMatch(match, line));
+}
+
+/** `accept` for `auth-header-value`: the credential after `Basic ` / `Bearer `. */
+function secretHeaderValue(match: string): boolean {
+  return !isPlaceholderSecret(match.replace(/^\S+\s+/u, ""));
+}
 
 /**
  * Hard-coded secret patterns. None of them echo what they match: hits carry
@@ -69,12 +225,18 @@ const TOKEN_SHAPE = new RegExp(
  *   `Bearer <token>` header value (the credential part has a digit or one of
  *   `+ / = . _ ~ -`, so prose such as "Basic authentication" does not match).
  *   This covers `setRequestHeader("Authorization", "Basic …")`.
+ *
+ * Every pattern except `known-token-shape` also gates the value (RR-25,
+ * SA-2): a literal that {@link isPlaceholderSecret} judges plainly not a
+ * secret — a UI label, a `"Bearer "` prefix, an auth-type name, a placeholder
+ * or test value, a mask, a property name — does not hit.
  */
 export const SECRET_PATTERNS: readonly ScanPattern[] = [
   {
     id: "key-assign",
     regex: new RegExp(String.raw`${SECRET_KEY}\s*[:=]\s*["'\`] `, "i"),
     view: "code",
+    accept: secretValue,
   },
   {
     id: "key-assign",
@@ -83,6 +245,7 @@ export const SECRET_PATTERNS: readonly ScanPattern[] = [
       "i",
     ),
     view: "comment",
+    accept: secretValue,
   },
   {
     id: "quoted-key-assign",
@@ -91,6 +254,7 @@ export const SECRET_PATTERNS: readonly ScanPattern[] = [
       "i",
     ),
     view: "raw",
+    accept: secretValue,
   },
   {
     id: "quoted-key-assign",
@@ -99,6 +263,7 @@ export const SECRET_PATTERNS: readonly ScanPattern[] = [
       "i",
     ),
     view: "comment",
+    accept: secretValue,
   },
   {
     id: "secret-setter",
@@ -108,6 +273,7 @@ export const SECRET_PATTERNS: readonly ScanPattern[] = [
     ),
     view: "raw",
     startInCode: true,
+    accept: secretValue,
   },
   {
     id: "known-token-shape",
@@ -125,12 +291,14 @@ export const SECRET_PATTERNS: readonly ScanPattern[] = [
     // parentheses, e.g. `gs.getProperty("u")`); literal bodies are blanked.
     regex: /\bsetBasicAuth\s*\(\s*(?:[^,()]|\([^()]*\))*,\s*["'`] /,
     view: "code",
+    accept: secretValue,
   },
   {
     id: "auth-header-value",
     regex:
       /\b(?:Basic|Bearer)\s+(?=[A-Za-z0-9+/=._~-]*[0-9+/=._~-])[A-Za-z0-9+/=._~-]{12,}/,
     view: "string",
+    accept: secretHeaderValue,
   },
 ];
 
@@ -152,7 +320,8 @@ function result(status: CheckStatus, message: string): CheckResult {
  * text or any value.
  *
  * - **fail** — any hit (in an active or inactive record, in code or in a
- *   comment), or a script table read was security-trimmed.
+ *   comment), or a script table read was security-trimmed. Placeholder and
+ *   test values, labels and prefixes are not hits (RR-25).
  * - **warn** — the scope is unset, a zero-row read was ambiguous, or a script could
  *   not be fully scanned (field not returned, unterminated literal).
  * - **pass** — no secret pattern in any in-scope script.

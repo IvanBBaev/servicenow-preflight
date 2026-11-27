@@ -53,9 +53,12 @@ export interface ScanPattern {
    * Optional second stage: when set, the line hits only if `accept` returns
    * true for at least one match of `regex` on it (every non-overlapping match
    * is tried). Use it for what a regex cannot judge reliably, such as the
-   * real host of a URL.
+   * real host of a URL. `line` locates the match: its start `index` in the
+   * pattern's view `text`, plus the same line's `code` and `raw` views (the
+   * views keep columns, so a literal body blanked in `code` can be read from
+   * `raw`).
    */
-  accept?: (match: string) => boolean;
+  accept?: (match: string, line: AcceptLine) => boolean;
   /**
    * The line view the regex is tested against (see {@link lexLines}):
    * `"code"` (default) blanks comments and string, template and regex bodies;
@@ -79,6 +82,18 @@ export interface ScanPattern {
    * points at the line of the call. Must not use the `g` or `y` flag.
    */
   bodyRequires?: RegExp;
+}
+
+/** Where an {@link ScanPattern.accept} match sits on its line. */
+export interface AcceptLine {
+  /** Start of the match in `text`. */
+  index: number;
+  /** The pattern's view of the line (the text the regex ran on). */
+  text: string;
+  /** The line's code view (comments and literal bodies blanked). */
+  code: string;
+  /** The line's raw view (only comments blanked). */
+  raw: string;
 }
 
 /** One pattern match: where it is, never what it matched. */
@@ -152,14 +167,16 @@ function globalRegex(pattern: ScanPattern): RegExp {
 
 /**
  * True when `pattern` hits the line `text` (its view of the line): the regex
- * matches and, when set, `accept` takes the match. For a `"raw"` pattern,
- * `code` is the same line's code view; with `startInCode`, a match starting
- * where `code` differs from `text` (inside a literal body) does not count.
+ * matches and, when set, `accept` takes the match. `code` and `raw` are the
+ * same line's code and raw views (see {@link AcceptLine}). For a `"raw"`
+ * pattern with `startInCode`, a match starting where `code` differs from
+ * `text` (inside a literal body) does not count.
  */
 export function patternMatches(
   pattern: ScanPattern,
   text: string,
   code?: string,
+  raw?: string,
 ): boolean {
   const inCode =
     pattern.startInCode === true &&
@@ -171,7 +188,17 @@ export function patternMatches(
   }
   for (const match of text.matchAll(globalRegex(pattern))) {
     if (inCode && code[match.index] !== text[match.index]) continue;
-    if (!pattern.accept || pattern.accept(match[0])) return true;
+    if (
+      !pattern.accept ||
+      pattern.accept(match[0], {
+        index: match.index,
+        text,
+        code: code ?? text,
+        raw: raw ?? text,
+      })
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -624,7 +651,16 @@ export async function scanScripts(
           for (const pattern of active) {
             if (lineIds.has(pattern.id)) continue;
             const text = views[pattern.view ?? "code"][index]!;
-            if (!patternMatches(pattern, text, lexed.code[index])) continue;
+            if (
+              !patternMatches(
+                pattern,
+                text,
+                lexed.code[index],
+                lexed.raw[index],
+              )
+            ) {
+              continue;
+            }
             lineIds.add(pattern.id);
             artifacts.add(`${source.table}:${sysId || name}`);
             if (out.hits.length >= MAX_SCAN_HITS) {
