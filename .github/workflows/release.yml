@@ -167,6 +167,22 @@ jobs:
               exit 1
               ;;
           esac
+      # RR-16 (OPS-15): the github-release job below takes the release notes
+      # from the version's CHANGELOG.md section. Check the section exists
+      # before anything reaches npm, so a release never ends up on npm with no
+      # GitHub Release. A dry run (often a rehearsal version with no section
+      # yet) only warns.
+      - name: Verify the CHANGELOG has notes for this version
+        run: |
+          PKG="$(node -p "require('./package.json').version")"
+          if node scripts/release-notes.mjs "$PKG" > /dev/null; then
+            echo "CHANGELOG.md has a $PKG section."
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::warning::CHANGELOG.md has no notes for $PKG; a real release would stop here."
+          else
+            echo "::error::CHANGELOG.md has no notes for $PKG. Rename the [Unreleased] heading to [$PKG] before tagging (docs/RELEASING.md)."
+            exit 1
+          fi
       # `prepublishOnly` runs the full `check` gate (build + lint + format:check + coverage).
       # `--provenance` requires `id-token: write` (above) and publishes a signed
       # provenance attestation. It works with both a token and OIDC Trusted Publishing.
@@ -207,3 +223,100 @@ jobs:
           name: npm-publish-dry-run
           path: ${{ runner.temp }}/npm-publish.log
           if-no-files-found: error
+
+  # RR-16 (OPS-15, ADD-20): after a real publish, a GitHub Release for the tag
+  # with the CHANGELOG notes, the published tarball, its CycloneDX SBOM and a
+  # build-provenance attestation over both. A dry run publishes nothing, so it
+  # creates no release. The job takes the tarball from the registry, not from
+  # a rebuild, so the attested bytes are the bytes npm serves; their sha512 must
+  # equal the registry's dist.integrity. No `environment:` here: the publish
+  # job's approval already covers the release, and nothing in this job reaches
+  # npm. It runs no `npm ci` and no project code except the two scripts.
+  github-release:
+    needs: publish
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    permissions:
+      # gh release create / upload.
+      contents: write
+      # actions/attest-build-provenance signs with the workflow's OIDC token
+      # and stores the attestation on the repository.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No registry-url: every registry call here is an anonymous read.
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+      - name: Read the package name and version
+        run: |
+          {
+            echo "NAME=$(node -p "require('./package.json').name")"
+            echo "VERSION=$(node -p "require('./package.json').version")"
+            echo "RELEASE_DIR=$RUNNER_TEMP/release"
+          } >> "$GITHUB_ENV"
+      # The registry can take a moment to serve a fresh version, so wait for
+      # dist.integrity (up to about 5 minutes). `npm pack <spec>` downloads the
+      # published tarball and runs no lifecycle scripts for a registry spec.
+      - name: Download the published tarball
+        run: |
+          set -o pipefail
+          INTEGRITY=""
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            INTEGRITY="$(npm view "$NAME@$VERSION" dist.integrity 2> /dev/null || true)"
+            [ -n "$INTEGRITY" ] && break
+            echo "$NAME@$VERSION is not on the registry yet (attempt $attempt); waiting"
+            sleep "${RETRY_SECONDS:-30}"
+          done
+          if [ -z "$INTEGRITY" ]; then
+            echo "::error::$NAME@$VERSION never appeared on the registry."
+            exit 1
+          fi
+          mkdir -p "$RELEASE_DIR"
+          FILE="$(npm pack "$NAME@$VERSION" --ignore-scripts --pack-destination "$RELEASE_DIR" --json | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>process.stdout.write(JSON.parse(s)[0].filename))')"
+          TARBALL="$RELEASE_DIR/$FILE"
+          ACTUAL="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$TARBALL")"
+          if [ "$ACTUAL" != "$INTEGRITY" ]; then
+            echo "::error::The downloaded tarball ($ACTUAL) does not match the registry's dist.integrity ($INTEGRITY)."
+            exit 1
+          fi
+          {
+            echo "TARBALL=$TARBALL"
+            echo "SBOM=$RELEASE_DIR/${FILE%.tgz}.cdx.json"
+          } >> "$GITHUB_ENV"
+          echo "Downloaded $FILE, integrity $INTEGRITY"
+      # ADD-20: the SBOM lists what the tarball ships, read from the tarball
+      # (the root package and the staged Tessera closure; see the script).
+      - name: Generate the CycloneDX SBOM
+        run: |
+          node scripts/release-sbom.mjs "$TARBALL" > "$SBOM"
+      - name: Cut the release notes from CHANGELOG.md
+        run: |
+          node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+      - name: Attest the tarball and the SBOM
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release/*.tgz
+            ${{ runner.temp }}/release/*.cdx.json
+      # A re-run of this job (e.g. after a transient failure) finds the release
+      # already there and replaces its assets instead of failing. A prerelease
+      # version (a `-` before any `+build` part) is marked as a prerelease, as
+      # the publish job puts it under the `next` dist-tag.
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -- "$TARBALL" "$SBOM"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME exists; replacing its assets"
+            gh release upload "$GITHUB_REF_NAME" "$@" --clobber
+            exit 0
+          fi
+          case "${VERSION%%+*}" in
+            *-*) set -- "$@" --prerelease ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" "$@" --verify-tag --title "v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"

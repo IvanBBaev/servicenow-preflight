@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GitHub Release with notes, SBOM and attestation** (RR-16, OPS-15,
+  ADD-20) — after a real publish, a new `github-release` job in `release.yml`
+  downloads the tarball npm serves, refuses it unless its sha512 equals the
+  registry's `dist.integrity`, writes a CycloneDX 1.5 SBOM of it
+  (`scripts/release-sbom.mjs`: one component per package the tarball ships,
+  i.e. the staged Tessera closure and `acorn`, with licences and the
+  dependency graph), attests both with `actions/attest-build-provenance` and
+  creates the release for the tag with the version's `CHANGELOG.md` section as
+  its notes (`scripts/release-notes.mjs`), a prerelease marked as one. The
+  publish job now refuses a version with no `CHANGELOG.md` section before
+  anything reaches npm; a dry run only warns and creates no release. The
+  release flow in `docs/RELEASING.md` gains the step that renames
+  `## [Unreleased]` before `npm version`, and a section on verifying a release
+  with `gh attestation verify`.
+
 - **Labelled script-scan corpus with precision/recall floors** (RR-26,
   SA-10a / V3-D14) — `test/fixtures/corpus/` holds a synthetic, labelled
   corpus for `secret-in-scripts` (75 cases: 43 positive, 32 negative) and

@@ -19,7 +19,13 @@ as long as you follow the flow below — no back-fix needed.
    available, run `npm run smoke:sdist:container`: it builds a clean checkout of
    `HEAD` in `node:20`/`node:22` Linux containers and runs the SDIST smoke
    (pack, offline install, `tess doctor`, `tessera-mcp`) with the network off.
-2. From an up-to-date `main` working copy, bump the version, commit, and tag in
+2. Give the release its notes: in `CHANGELOG.md`, rename `## [Unreleased]` to
+   `## [<version>] - <YYYY-MM-DD>` (the version without the `v`), add a fresh,
+   empty `## [Unreleased]` above it, update the link references at the bottom,
+   and land that on `main` too. The GitHub Release takes its notes from this
+   section, and the `Release` workflow refuses to publish a version that has
+   none. Check it with `node scripts/release-notes.mjs <version>`.
+3. From an up-to-date `main` working copy, bump the version, commit, and tag in
    one atomic step with `npm version`:
 
    ```sh
@@ -33,18 +39,22 @@ as long as you follow the flow below — no back-fix needed.
    ordering that prevents the OPS-6 drift and keeps the lockfile root version
    in sync (OPS-7).
 
-3. Push the commit and the tag:
+4. Push the commit and the tag:
 
    ```sh
    git push --follow-tags
    ```
 
-4. The `Release` workflow runs and publishes. It refuses to publish if:
+5. The `Release` workflow runs and publishes. It refuses to publish if:
    - the tagged commit is **not reachable from `main`** (OPS-1 ancestry guard),
    - the tag name doesn't match `package.json` version,
    - the version is **0.x** (see below),
+   - `CHANGELOG.md` has no section for the version (step 2),
    - the `prepublishOnly` gate (`npm run check`: build + lint + format +
      coverage) fails.
+
+   After the publish, its `github-release` job creates the GitHub Release (see
+   below).
 
 ## Rehearsing a release (dry run)
 
@@ -53,7 +63,8 @@ Run the `Release` workflow by hand (Actions → Release → Run workflow, or
 input is on by default. A dry run:
 
 - skips only the ancestry and tag checks, so it can rehearse any branch;
-- runs every other guard, including the 0.x refusal — while `package.json`
+- runs every other guard, including the 0.x refusal (the CHANGELOG notes
+  check only warns, since a rehearsal version usually has no section yet) — while `package.json`
   still says `0.5.0`, pass a `version` (e.g. `1.0.0-rc.1`), which is applied
   with `npm version --no-git-tag-version` in the runner only and never
   committed or tagged;
@@ -61,7 +72,8 @@ input is on by default. A dry run:
   runs `prepack` and the `prepublishOnly` gate, publishes nothing and gets no
   npm token;
 - uploads the publish output, with the tarball listing, as the
-  `npm-publish-dry-run` artifact.
+  `npm-publish-dry-run` artifact;
+- creates no GitHub Release.
 
 A manual run with `dry_run` off is a real publish: it must be started on a
 version tag ref (`--ref v1.0.0`), takes no `version` input and meets every
@@ -94,6 +106,56 @@ If a 0.x fix is ever needed, cut a maintenance branch from the `v0.5.0` tag and
 give it its own release path. The current workflow cannot publish it as is:
 the ancestry guard requires `main`, and the 0.x guard refuses the version.
 
+## The GitHub Release, SBOM and attestation (OPS-15)
+
+After a real publish, the `github-release` job of the `Release` workflow:
+
+1. downloads the tarball npm now serves (`npm pack <name>@<version>`, waiting
+   up to about 5 minutes for the registry) and stops if its sha512 differs
+   from `npm view <name>@<version> dist.integrity`, so every later step works
+   on the published bytes;
+2. writes a CycloneDX 1.5 SBOM of that tarball with
+   `scripts/release-sbom.mjs`;
+3. cuts the release notes from the version's `CHANGELOG.md` section with
+   `scripts/release-notes.mjs` (a section over GitHub's 125,000-character
+   limit is shortened at a bullet and links the full section at the tag);
+4. signs a build-provenance attestation over the tarball and the SBOM with
+   `actions/attest-build-provenance`;
+5. creates the release for the tag (`gh release create --verify-tag`), titled
+   `v<version>`, with both files attached and a prerelease version marked as a
+   prerelease. A re-run of the job replaces the assets of a release that
+   already exists.
+
+The job holds `contents: write`, `id-token: write` and `attestations: write`,
+runs no `npm ci` and no project code but those two scripts, and never sees
+the npm token.
+
+Verify a release from the outside:
+
+```sh
+gh release download v1.0.0 -R IvanBBaev/servicenow-preflight
+gh attestation verify servicenow-preflight-1.0.0.tgz -R IvanBBaev/servicenow-preflight
+gh attestation verify servicenow-preflight-1.0.0.cdx.json -R IvanBBaev/servicenow-preflight
+```
+
+**Why the SBOM is not `npm sbom` (ADD-20).** `npm sbom` describes a project
+from its lockfile or `node_modules`, not a tarball. The root package has no
+runtime dependencies, so its `npm sbom` would list nothing, while the tarball
+ships the staged Tessera closure under `build/tessera/node_modules/`
+(`scripts/stage-tessera.mjs`) that no root lockfile lists; `npm sbom` in `tessera/` would list
+packages that are never staged (`@tessera/store`, `@tessera/fake-instance`).
+`release-sbom.mjs` reads the tarball instead: one component per
+`node_modules/<name>/package.json` in it, its licence when one is declared,
+and the dependency graph resolved the way Node resolves it. Today that is the
+staged `@tessera/*` packages (private, `0.0.0`, no licence field) and one
+third-party package, `acorn` (MIT). The script refuses, rather than writes a
+partial SBOM, when the package itself declares runtime dependencies or a
+shipped package depends on something the tarball does not contain. Run it on
+any tarball: `npm pack && node scripts/release-sbom.mjs <file>.tgz`.
+
+A GitHub Marketplace listing for the action is a manual tick on the release
+page; the job does not set it.
+
 ## Why the tarball ships `src/`
 
 `package.json` `files` includes `src` on purpose: the root build emits
@@ -116,6 +178,9 @@ sources. Dropping `src` would mean turning both map options off in
   with a version comment; Dependabot (`.github/dependabot.yml`) bumps the pins.
 - **Provenance (OPS-2):** `npm publish --provenance` publishes a signed build
   provenance attestation (needs `id-token: write`, already set).
+- **GitHub-side attestation (OPS-15):** the tarball attached to the GitHub
+  Release is the one npm serves (checked against `dist.integrity`), and it and
+  its SBOM carry a build-provenance attestation (see above).
 
 ## Migrating to OIDC Trusted Publishing (OPS-2) — sequenced with npmjs.com
 
