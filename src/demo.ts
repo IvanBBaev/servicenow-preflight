@@ -25,7 +25,7 @@ export const DEMO_BANNER =
   "DEMO: offline run against bundled synthetic sample data (scope x_demo_app); no instance, credentials or network are used.";
 
 /** What a replay answers when the recording lacks a request. */
-const MISS = "No recorded response";
+const MISS = "Replay miss:";
 
 /** The bundled recording's directory (`recordings/demo/` in the package). */
 export function demoDir(): string {

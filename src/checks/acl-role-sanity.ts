@@ -21,6 +21,7 @@ import {
   scriptGates,
   str,
   withFindings,
+  unreachableMessage,
 } from "./cert-common.js";
 
 const NAME = "acl-role-sanity";
@@ -391,10 +392,7 @@ export const aclRoleSanity: Check = {
         );
       }
       if (err instanceof SnNetworkError) {
-        return result(
-          "error",
-          `Could not reach the instance to check ACLs: ${err.message}`,
-        );
+        return result("error", unreachableMessage("check ACLs", err));
       }
       if (isMissingTable(err)) {
         return missingTableResult(NAME, "ACLs", err);

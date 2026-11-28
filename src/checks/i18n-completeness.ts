@@ -5,7 +5,12 @@ import type {
   PreflightContext,
 } from "../types.js";
 import { skipForInput } from "./needs-input.js";
-import { SnAuthError, SnHttpError, SnNetworkError } from "../http/client.js";
+import {
+  SnAuthError,
+  SnHttpError,
+  SnNetworkError,
+  SnReplayMissError,
+} from "../http/client.js";
 import { and, eq, resolveScope } from "../http/query.js";
 import { o } from "../options/dsl.js";
 import { makeFinding } from "../findings.js";
@@ -286,7 +291,9 @@ export const i18nCompleteness: Check = {
       if (err instanceof SnNetworkError) {
         return result(
           "error",
-          "Could not read translations: the instance was unreachable.",
+          err instanceof SnReplayMissError
+            ? `Could not read translations: ${err.message}`
+            : "Could not read translations: the instance was unreachable.",
         );
       }
       if (isMissingTable(err)) {

@@ -3,6 +3,7 @@ import {
   SnAuthError,
   SnHttpError,
   SnNetworkError,
+  SnReplayMissError,
   SnResponseError,
 } from "../http/client.js";
 
@@ -98,7 +99,11 @@ export const connectivityAuth: Check = {
         return {
           name: NAME,
           status: "fail",
-          message: `Instance unreachable: ${err.message}`,
+          // DX-12: a replay miss already says what is missing and how to fix it.
+          message:
+            err instanceof SnReplayMissError
+              ? err.message
+              : `Instance unreachable: ${err.message}`,
         };
       }
 

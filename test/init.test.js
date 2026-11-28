@@ -92,7 +92,7 @@ test("single mode writes the URL and scope into the config", () => {
   const [config] = planInit(answers, "1.2.3");
   assert.deepEqual(JSON.parse(config.content), {
     $schema:
-      "./node_modules/servicenow-preflight/schemas/preflight.config.v1.json",
+      "https://ivanbbaev.github.io/servicenow-preflight/schemas/preflight.config.v1.json",
     instanceUrl: "https://acme.service-now.com",
     scope: "x_acme_app",
   });

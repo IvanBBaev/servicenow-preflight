@@ -187,12 +187,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // Time and load.
   {
     flags: "--timeout <dur>",
-    desc: "Per-check time limit (env SNPF_CHECK_TIMEOUT)",
+    desc: "Per-check limit, e.g. 30s (env SNPF_CHECK_TIMEOUT)",
     commands: ["run"],
   },
   {
     flags: "--run-timeout <dur>",
-    desc: "Budget for each instance's whole run",
+    desc: "Budget for each instance's whole run, e.g. 10m",
     commands: ["run"],
   },
   {
@@ -526,6 +526,16 @@ function flagRow(f: FlagHelp): string[] {
     return [head, ...wrap(f.desc, " ".repeat(DESC_COLUMN), DESC_COLUMN)];
   }
   return wrap(f.desc, head.padEnd(DESC_COLUMN), DESC_COLUMN);
+}
+
+/**
+ * The long option names (`--format`) the help documents, for `command` only
+ * when given. DX-11 matches an unknown option against them.
+ */
+export function longFlags(command?: Subcommand): string[] {
+  const rows = command ? flagsFor(command) : FLAG_HELP;
+  const names = rows.flatMap((f) => f.flags.match(/--[a-z][a-z0-9-]*/g) ?? []);
+  return [...new Set(names)];
 }
 
 /** The option rows a subcommand's help lists, in table order. */

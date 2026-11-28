@@ -688,7 +688,7 @@ JSON Schema (draft 2020-12) for the whole config file from them. Point
 
 ```json
 {
-  "$schema": "./node_modules/servicenow-preflight/schemas/preflight.config.v1.json",
+  "$schema": "https://ivanbbaev.github.io/servicenow-preflight/schemas/preflight.config.v1.json",
   "instanceUrl": "https://dev12345.service-now.com",
   "checks": {
     "scoped-app-deps": {

@@ -27,6 +27,7 @@ import {
   SUBCOMMANDS,
   helpText,
   isHelpTopic,
+  longFlags,
   type HelpTopic,
   type Subcommand,
 } from "./cli-help.js";
@@ -37,6 +38,7 @@ import {
   parseInitAuth,
   parseInitCi,
   planInit,
+  INIT_CONFIG_FILE,
   MULTI_INSTANCE,
   type InitAnswers,
   type InitAuth,
@@ -105,6 +107,8 @@ import {
   resolveInstance,
   instanceNames,
   validateInstanceName,
+  PREFLIGHT_DIR,
+  REGISTRY_BASENAME,
   type InstanceRegistry,
 } from "./registry.js";
 import {
@@ -383,20 +387,36 @@ const DURATION_UNIT_MS: Record<string, number> = {
 };
 
 /**
+ * DX-10: the one command that creates the registry, for every "no registry"
+ * error (`run <env>`, `doctor <env>`, `sync`, `drift`).
+ */
+const NO_REGISTRY_HINT =
+  "Create one (.preflight/instances.json) with: servicenow-preflight init --multi --instance <url>.";
+
+/**
  * Parse a duration (`--max-age`, `--timeout`, `--run-timeout`): an integer or
  * decimal followed by a single unit — `ms`, `s` (seconds), `m` (minutes), `h`
  * (hours), `d` (days) or `w` (weeks), e.g. `30d`, `24h`, `1.5h`, `500ms`.
  * Returns milliseconds. Throws {@link UsageError} on a malformed value (so it
  * maps to exit 2), naming `flag`.
  */
-function parseDuration(value: string, flag = "--max-age"): number {
+function parseDuration(
+  value: string,
+  flag = "--max-age",
+  examples = "7d, 24h",
+): number {
   const match = /^(\d+(?:\.\d+)?)(ms|s|m|h|d|w)$/.exec(value.trim());
   const amount = match?.[1];
   const unit = match?.[2];
   const unitMs = unit ? DURATION_UNIT_MS[unit] : undefined;
   if (amount === undefined || unitMs === undefined) {
+    // DX-13: a bare number is the common slip; say which unit is missing
+    // rather than guess one.
+    const bare = /^\d+(?:\.\d+)?$/.test(value.trim())
+      ? ` The unit is required: "${value.trim()}s" is ${value.trim()} seconds.`
+      : "";
     throw new UsageError(
-      `Invalid ${flag} "${value}". Use <number><unit> with unit ms, s, m, h, d or w (e.g. 7d, 24h).`,
+      `Invalid ${flag} "${value}". Use <number><unit> with unit ms, s, m, h, d or w (e.g. ${examples}).${bare}`,
     );
   }
   return Number.parseFloat(amount) * unitMs;
@@ -436,7 +456,8 @@ function parseChangedSince(value: string, now = Date.now()): Date {
  * a value with hundreds of digits parses to Infinity (RR-52, CLI-9).
  */
 function parseBudget(value: string, flag: string): number {
-  const ms = Math.ceil(parseDuration(value, flag));
+  // DX-13: a time budget is seconds or minutes, not the days of --max-age.
+  const ms = Math.ceil(parseDuration(value, flag, "30s, 2m"));
   if (ms <= 0) {
     throw new UsageError(`Invalid ${flag} "${value}": it must be above zero.`);
   }
@@ -869,7 +890,9 @@ function parseArgs(argv: string[]): ParsedArgs {
         } else if (arg !== undefined && arg.startsWith("-")) {
           // CC-23: an unrecognised option is a hard usage error, not a silently
           // dropped token that could narrow or widen the run unexpectedly.
-          throw new UsageError(`Unknown option "${arg}".`);
+          throw new UsageError(
+            `Unknown option "${arg}".${optionHint(arg, args.command)}`,
+          );
         } else if (arg !== undefined) {
           args.positionals.push(arg);
         }
@@ -952,6 +975,12 @@ async function commandInit(args: ParsedArgs, cwd: string): Promise<void> {
     ...envHints(answers).map((hint) => `  ${hint}`),
     "",
     "Next:",
+    // DX-15: with no scope most checks skip with a warning; say so up front.
+    ...(answers.scope
+      ? []
+      : [
+          `  Set your app scope (most checks skip without one): add "scope": "x_your_app" to ${answers.multi ? `${PREFLIGHT_DIR}/${REGISTRY_BASENAME}` : INIT_CONFIG_FILE}, or set SNPF_SCOPE.`,
+        ]),
     "  servicenow-preflight config validate",
     `  servicenow-preflight doctor${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
     `  servicenow-preflight run${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
@@ -993,7 +1022,7 @@ async function doctorRun(
     const registry = await loadRegistry(cwd, args.registryPath);
     if (!registry) {
       throw new UsageError(
-        `No registry found; cannot resolve instance "${name}". Create .preflight/instances.json or use --instance <url>.`,
+        `No registry found; cannot resolve instance "${name}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
       );
     }
     if (args.instanceUrl) {
@@ -1326,6 +1355,38 @@ function singleInstanceName(
   return args.env ?? positional;
 }
 
+/**
+ * DX-11: a bare first word that is no registry instance but is close to a
+ * subcommand (`docter`) is a typo of the command, not an instance name. An
+ * instance the registry does hold always wins, so `snpf dev` still runs dev.
+ */
+function assertNotCommandTypo(
+  args: ParsedArgs,
+  env: string,
+  registry: InstanceRegistry | undefined,
+): void {
+  if (args.env !== undefined || args.positionals[0] !== env) return;
+  if (registry && instanceNames(registry).includes(env)) return;
+  // Short words are common instance names (`dev`, `test`, `int`): for them
+  // only a prefix of a command counts, never an edit distance.
+  const word = env.toLowerCase();
+  const near = closestNames(env, SUBCOMMANDS).filter(
+    (c) => word.length >= 5 || c.startsWith(word),
+  );
+  if (near.length === 0) return;
+  throw new UsageError(
+    `Unknown command "${env}". Did you mean: ${near.join(", ")}? Commands: ${SUBCOMMANDS.join(", ")}. To name an instance, add it to the registry or use --env ${env}.`,
+  );
+}
+
+/** `Did you mean` text for an unknown option, or "" when nothing is close. */
+function optionHint(arg: string, command: Subcommand): string {
+  const name = arg.split("=", 1)[0] ?? arg;
+  const own = closestNames(name, longFlags(command));
+  const near = own.length > 0 ? own : closestNames(name, longFlags());
+  return near.length > 0 ? ` Did you mean: ${near.join(", ")}?` : "";
+}
+
 /** Resolve which instance(s) a `run` targets from args + registry. */
 function resolveRunTargets(
   args: ParsedArgs,
@@ -1342,7 +1403,7 @@ function resolveRunTargets(
     }
     if (!registry) {
       throw new UsageError(
-        "--all needs a registry; create .preflight/instances.json or drop --all.",
+        `--all needs a registry and there is none. ${NO_REGISTRY_HINT} Or drop --all.`,
       );
     }
     if (args.instanceUrl) {
@@ -1377,9 +1438,10 @@ function resolveRunTargets(
     "Use --all to check every instance, or run one at a time.",
   );
   if (env) {
+    assertNotCommandTypo(args, env, registry);
     if (!registry) {
       throw new UsageError(
-        `No registry found; cannot resolve instance "${env}". Create .preflight/instances.json or use --instance <url>.`,
+        `No registry found; cannot resolve instance "${env}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
       );
     }
     if (args.instanceUrl) {
@@ -2391,7 +2453,7 @@ async function commandSync(args: ParsedArgs, cwd: string): Promise<void> {
   const registry = await loadRegistry(cwd, args.registryPath);
   if (!registry) {
     throw new UsageError(
-      "sync needs a registry; create .preflight/instances.json first.",
+      `sync needs a registry and there is none. ${NO_REGISTRY_HINT}`,
     );
   }
   const inst = resolveInstance(registry, env);
@@ -2491,6 +2553,17 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
   const registry = await loadRegistry(cwd, args.registryPath);
   const source = await loadManifest(src, cwd);
   const target = await loadManifest(dst, cwd);
+  // DX-10: with no registry, "run sync" only leads to a second error; name the
+  // command that creates the registry first.
+  if ((!source || !target) && !registry) {
+    const missing = [!source ? src : undefined, !target ? dst : undefined]
+      .filter((n) => n !== undefined)
+      .map((n) => JSON.stringify(n))
+      .join(" and ");
+    throw new UsageError(
+      `No manifest for ${missing}, and no registry to sync one from. ${NO_REGISTRY_HINT} Then: servicenow-preflight sync ${!source ? src : dst}.`,
+    );
+  }
   if (!source) {
     throw new UsageError(
       `No manifest for "${src}"; run: servicenow-preflight sync ${src}.`,

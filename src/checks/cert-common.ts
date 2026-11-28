@@ -18,6 +18,7 @@ import {
   SnAuthError,
   SnHttpError,
   SnNetworkError,
+  SnReplayMissError,
   type SnClient,
   type TableQueryResult,
 } from "../http/client.js";
@@ -160,6 +161,17 @@ export function isMissingTable(err: unknown): err is SnHttpError {
 }
 
 /**
+ * The message for a read that never got an answer while doing `what` (a verb
+ * phrase: "check ACLs"). DX-12: in replay mode the cause is a recording that
+ * lacks the request, so the text does not claim the instance was unreachable.
+ */
+export function unreachableMessage(what: string, err: SnNetworkError): string {
+  return err instanceof SnReplayMissError
+    ? `Could not ${what}: ${err.message}`
+    : `Could not reach the instance to ${what}: ${err.message}`;
+}
+
+/**
  * The skip verdict for a read whose table does not exist (see
  * {@link isMissingTable}): `warn` with a plain reason, never `error` — a plugin
  * that is not installed is not a read failure (RR-3 follow-up). Every other
@@ -204,10 +216,7 @@ export function errorResult(
     );
   }
   if (err instanceof SnNetworkError) {
-    return result(
-      "error",
-      `Could not reach the instance to check ${subject}: ${err.message}`,
-    );
+    return result("error", unreachableMessage(`check ${subject}`, err));
   }
   if (isMissingTable(err)) return missingTableResult(name, subject, err);
   if (err instanceof SnHttpError) {

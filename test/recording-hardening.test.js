@@ -311,7 +311,7 @@ test("CFG-6: a re-record clears the old exchanges and keeps other files", async 
           method: "GET",
         },
       ),
-      /No recorded response/,
+      /Replay miss: the recording in .* has no response for GET \/api\/now\/table\/old_table/,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

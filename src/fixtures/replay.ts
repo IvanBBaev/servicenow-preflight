@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createSnClient,
+  SnReplayMissError,
   TRANSPORT_WRAP,
   type InternalClientConfig,
   type SnClient,
@@ -27,8 +28,8 @@ export function replayTransport(dir: string): Transport {
       text = readFileSync(file, "utf8");
     } catch {
       return Promise.reject(
-        new Error(
-          `No recorded response for ${describeKey(key)}; re-record with --record`,
+        new SnReplayMissError(
+          `Replay miss: the recording in ${dir} has no response for ${describeKey(key)}. Re-record it: servicenow-preflight run --record ${dir} --instance <url>`,
         ),
       );
     }

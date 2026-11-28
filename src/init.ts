@@ -39,9 +39,12 @@ export type FileOp =
 /** Config file name `init` writes. */
 export const INIT_CONFIG_FILE = "preflight.config.json";
 
-/** `$schema` reference to the schema shipped in the package (F-X-7). */
+/**
+ * `$schema` reference (F-X-7). DX-15: the published URL, not a
+ * `./node_modules/…` path, so an editor resolves it under `npx` too.
+ */
 export const INIT_SCHEMA_REF =
-  "./node_modules/servicenow-preflight/schemas/preflight.config.v1.json";
+  "https://ivanbbaev.github.io/servicenow-preflight/schemas/preflight.config.v1.json";
 
 /** Paths `init` keeps out of git. */
 export const INIT_GITIGNORE = [

@@ -9,7 +9,7 @@ import type { CheckResult, Finding, PreflightContext } from "../types.js";
 import type { Check } from "../types.js";
 import { o } from "../options/dsl.js";
 import type { Shape } from "../options/dsl.js";
-import { rowFinding, withFindings } from "./cert-common.js";
+import { rowFinding, withFindings, unreachableMessage } from "./cert-common.js";
 
 const NAME = "atf-run";
 
@@ -613,7 +613,7 @@ export const atfRun: Check = {
       if (err instanceof SnNetworkError) {
         return makeResult(
           "error",
-          `Could not reach the instance to run the ATF suite: ${err.message}`,
+          unreachableMessage("run the ATF suite", err),
         );
       }
       if (err instanceof SnHttpError) {

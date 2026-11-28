@@ -8,6 +8,7 @@ import {
   missingTableResult,
   subjectFinding,
   withFindings,
+  unreachableMessage,
 } from "./cert-common.js";
 
 const NAME = "atf-enablement";
@@ -310,7 +311,7 @@ export const atfEnablement: Check = {
       if (err instanceof SnNetworkError) {
         return result(
           "error",
-          `Could not reach the instance to verify ATF enablement: ${err.message}`,
+          unreachableMessage("verify ATF enablement", err),
         );
       }
       if (isMissingTable(err)) {

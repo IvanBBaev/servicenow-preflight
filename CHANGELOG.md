@@ -814,6 +814,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Every other value under such a name, `Authorization` headers, bearer tokens,
   JWTs and vendor token shapes are still redacted or refused.
 
+- **First-run CLI messages point to a step that works** (RR-42, DX-10…DX-15).
+  `drift`, `sync`, `run <env>`, `doctor <env>` and `--all` without a registry
+  now name the command that creates one
+  (`servicenow-preflight init --multi --instance <url>`) instead of a loop
+  (`drift` used to suggest only a `sync`, which also needs a registry). A first word
+  close to a subcommand (`docter`, `expain`) is reported as
+  `Unknown command "docter". Did you mean: doctor?` instead of an instance
+  lookup; a registry instance of that name still wins, and short words
+  (`dev`, `test`, `int`) only match a command they are a prefix of. An unknown
+  option suggests the closest known one (`--formt` → `--format`). A replay
+  run that asks for a request the recording lacks now says
+  `Replay miss: the recording in <dir> has no response for GET …` with the
+  re-record command, instead of "Could not reach the instance"; the check
+  still fails closed. A bare `--timeout 30` (also `--run-timeout`,
+  `SNPF_CHECK_TIMEOUT`) shows `30s, 2m` examples and says the unit is
+  required, where it used to show `7d, 24h`. `init` writes the published
+  `$schema` URL (`https://ivanbbaev.github.io/servicenow-preflight/schemas/preflight.config.v1.json`)
+  rather than a `./node_modules/…` path that does not exist under `npx`, and
+  without a scope its "Next:" steps say where to set one.
+
 - **`secret-in-scripts` no longer fails on placeholders, labels and test
   values** (RR-25, SA-2). Any non-empty literal assigned to a secret-named key
   failed the blocker rule 1.7, so `{ password: 'Enter your password' }`,

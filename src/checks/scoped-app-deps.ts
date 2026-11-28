@@ -7,6 +7,7 @@ import {
   isMissingTable,
   missingTableResult,
   withFindings,
+  unreachableMessage,
 } from "./cert-common.js";
 
 const NAME = "scoped-app-deps";
@@ -354,10 +355,7 @@ export const scopedAppDeps: Check = {
         );
       }
       if (err instanceof SnNetworkError) {
-        return result(
-          "error",
-          `Could not reach the instance to verify dependencies: ${err.message}`,
-        );
+        return result("error", unreachableMessage("verify dependencies", err));
       }
       if (isMissingTable(err)) {
         return missingTableResult(NAME, "dependencies", err);

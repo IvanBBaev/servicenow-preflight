@@ -7,7 +7,12 @@ import {
 } from "../http/client.js";
 import { chunk, inClause } from "../http/query.js";
 import { makeFinding } from "../findings.js";
-import { rowFinding, triageZeroRead, withFindings } from "./cert-common.js";
+import {
+  rowFinding,
+  triageZeroRead,
+  withFindings,
+  unreachableMessage,
+} from "./cert-common.js";
 
 const NAME = "remote-set-preview";
 
@@ -550,7 +555,7 @@ export const remoteSetPreview: Check = {
       if (err instanceof SnNetworkError) {
         return result(
           "error",
-          `Could not reach the instance to verify retrieved update set previews: ${err.message}`,
+          unreachableMessage("verify retrieved update set previews", err),
         );
       }
       if (err instanceof SnHttpError) {

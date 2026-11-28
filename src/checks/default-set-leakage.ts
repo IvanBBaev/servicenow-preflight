@@ -23,6 +23,7 @@ import {
   rowFinding,
   triageZeroRead,
   withFindings,
+  unreachableMessage,
 } from "./cert-common.js";
 
 const NAME = "default-set-leakage";
@@ -317,7 +318,7 @@ export const defaultSetLeakage: Check = {
       if (err instanceof SnNetworkError) {
         return result(
           "error",
-          `Could not reach the instance to verify Default-set leakage: ${err.message}`,
+          unreachableMessage("verify Default-set leakage", err),
         );
       }
       if (isMissingTable(err)) {

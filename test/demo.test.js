@@ -49,7 +49,7 @@ test("demo: pretty run exits 0 with the banner and a pass/warn/fail mix", () => 
   const res = runCli(["demo"]);
   assert.equal(res.status, 0, res.stderr);
   assert.ok(res.stdout.startsWith(`${DEMO_BANNER}\n`), res.stdout);
-  assert.doesNotMatch(res.stdout, /No recorded response/);
+  assert.doesNotMatch(res.stdout, /Replay miss/);
   assert.match(res.stdout, /^✓ /m);
   assert.match(res.stdout, /^! /m);
   for (const name of STAGED_FAILURES) {

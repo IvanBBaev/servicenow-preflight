@@ -313,6 +313,13 @@ export class SnNetworkError extends SnError {
   }
 }
 
+/**
+ * DX-12: a replay run asked for a request the recording does not hold. It is
+ * an `SnNetworkError` so every check still fails closed on it, but its
+ * message names the recording rather than an unreachable instance.
+ */
+export class SnReplayMissError extends SnNetworkError {}
+
 /** The instance returned a non-2xx HTTP status (other than 401/403). */
 export class SnHttpError extends SnError {
   readonly status: number;
@@ -2191,6 +2198,8 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
           error: caller?.aborted ? "aborted" : timedOut ? "timeout" : "network",
         });
         if (caller?.aborted) throw abortedError(caller);
+        // DX-12: a replay miss is not a network failure; keep its own text.
+        if (err instanceof SnReplayMissError) throw err;
         // The URL includes the instance origin only (no query/secret leakage).
         throw new SnNetworkError(
           timedOut

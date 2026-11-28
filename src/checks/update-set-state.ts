@@ -7,7 +7,12 @@ import {
   type SnClient,
 } from "../http/client.js";
 import { eq } from "../http/query.js";
-import { rowFinding, triageZeroRead, withFindings } from "./cert-common.js";
+import {
+  rowFinding,
+  triageZeroRead,
+  withFindings,
+  unreachableMessage,
+} from "./cert-common.js";
 
 const NAME = "update-set-state";
 
@@ -288,7 +293,7 @@ export const updateSetState: Check = {
       if (err instanceof SnNetworkError) {
         return result(
           "error",
-          `Could not reach the instance to read the update set (transient): ${err.message}`,
+          unreachableMessage("read the update set (transient)", err),
         );
       }
       if (err instanceof SnHttpError) {
