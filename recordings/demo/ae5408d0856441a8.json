@@ -1,0 +1,36 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_update_xml",
+    "query": {
+      "sysparm_fields": "sys_id,name,update_set,update_set.name,update_set.state",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "nameINsys_db_object_de000000000000000000000000000100,sys_script_include_de000000000000000000000000000300^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "2"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000510",
+        "name": "sys_db_object_de000000000000000000000000000100",
+        "update_set": "de000000000000000000000000000500",
+        "update_set.name": "",
+        "update_set.state": ""
+      },
+      {
+        "sys_id": "de000000000000000000000000000511",
+        "name": "sys_script_include_de000000000000000000000000000300",
+        "update_set": "de000000000000000000000000000500",
+        "update_set.name": "",
+        "update_set.state": ""
+      }
+    ]
+  }
+}

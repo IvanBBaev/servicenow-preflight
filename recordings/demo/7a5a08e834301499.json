@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_update_set",
+    "query": {
+      "sysparm_fields": "sys_id,name,state,parent,base_update_set",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "parent=de000000000000000000000000000500^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

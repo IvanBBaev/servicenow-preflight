@@ -1,0 +1,58 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_security_acl_role",
+    "query": {
+      "sysparm_fields": "sys_security_acl,sys_user_role,sys_user_role.name,sys_id",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_security_aclINde000000000000000000000000000200,de000000000000000000000000000201,de000000000000000000000000000202,de000000000000000000000000000203,de000000000000000000000000000210,de000000000000000000000000000211,de000000000000000000000000000212^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "6"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_security_acl": "de000000000000000000000000000200",
+        "sys_user_role": "de000000000000000000000000000030",
+        "sys_user_role.name": "x_demo_app.user",
+        "sys_id": "de000000000000000000000000000250"
+      },
+      {
+        "sys_security_acl": "de000000000000000000000000000201",
+        "sys_user_role": "de000000000000000000000000000030",
+        "sys_user_role.name": "x_demo_app.user",
+        "sys_id": "de000000000000000000000000000251"
+      },
+      {
+        "sys_security_acl": "de000000000000000000000000000202",
+        "sys_user_role": "de000000000000000000000000000031",
+        "sys_user_role.name": "x_demo_app.approver",
+        "sys_id": "de000000000000000000000000000252"
+      },
+      {
+        "sys_security_acl": "de000000000000000000000000000203",
+        "sys_user_role": "de000000000000000000000000000032",
+        "sys_user_role.name": "x_demo_app.admin",
+        "sys_id": "de000000000000000000000000000253"
+      },
+      {
+        "sys_security_acl": "de000000000000000000000000000210",
+        "sys_user_role": "de000000000000000000000000000030",
+        "sys_user_role.name": "x_demo_app.user",
+        "sys_id": "de000000000000000000000000000254"
+      },
+      {
+        "sys_security_acl": "de000000000000000000000000000211",
+        "sys_user_role": "de000000000000000000000000000030",
+        "sys_user_role.name": "x_demo_app.user",
+        "sys_id": "de000000000000000000000000000255"
+      }
+    ]
+  }
+}

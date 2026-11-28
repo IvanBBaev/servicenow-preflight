@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_rest_message",
+    "query": {
+      "sysparm_fields": "sys_id,name,rest_endpoint,authentication_type,basic_auth_profile,use_mid_server",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

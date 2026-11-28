@@ -117,6 +117,7 @@ import { errorTail, summarizeResults } from "./summary.js";
 import { sanitizeLines } from "./text.js";
 import { runDrift } from "./state/gate.js";
 import { defaultChecks, testDrift } from "./checks/index.js";
+import { DEMO_BANNER, demoFooter, runDemo } from "./demo.js";
 import {
   declaredTables,
   planIncremental,
@@ -563,6 +564,10 @@ function parseArgs(argv: string[]): ParsedArgs {
     return args;
   }
 
+  // RR-35: `demo` replays a fixed recording, so only the output format can
+  // vary; any other token is refused rather than silently ignored.
+  if (args.command === "demo") demoArgs(argv.slice(start));
+
   let i = start;
   // Read the value for a space-separated value-flag. It must be followed by a
   // real value — not the end of argv (CC-24: `--instance` with nothing after),
@@ -888,6 +893,22 @@ function parseArgs(argv: string[]): ParsedArgs {
     if (note) process.stderr.write(`servicenow-preflight: note: ${note}\n`);
   }
   return args;
+}
+
+/** `demo` takes `--format pretty|json` / `--json` and nothing else. */
+function demoArgs(rest: readonly string[]): void {
+  for (let j = 0; j < rest.length; j++) {
+    const token = rest[j] ?? "";
+    if (token === "--json" || token.startsWith("--format=")) continue;
+    if (token === "--format" && j + 1 < rest.length) {
+      j += 1;
+      continue;
+    }
+    if (token === "--format") continue; // takeValue reports the missing value
+    throw new UsageError(
+      `demo takes only --format pretty|json (or --json), got "${token}". It needs no instance, config or credentials.`,
+    );
+  }
 }
 
 /**
@@ -2543,6 +2564,35 @@ function commandList(args: ParsedArgs): void {
   process.stdout.write(descriptors.map((d) => listLine(d, width)).join(""));
 }
 
+/**
+ * `demo` (RR-35): the default checks replayed against the bundled synthetic
+ * recording. It exits 0 whatever the sample reports — the failures are
+ * staged — so only a usage error (2) or a broken recording (3) is nonzero.
+ * In json the banner goes to stderr, keeping stdout a parseable envelope.
+ */
+async function commandDemo(args: ParsedArgs): Promise<void> {
+  const format = catalogueFormat(args);
+  const { report, replay } = await runDemo();
+  if (format === "json") {
+    process.stderr.write(`${DEMO_BANNER}\n`);
+    process.stdout.write(
+      withReplayNote(
+        render(report, "json", "demo", undefined, PLACEHOLDER_ORIGIN),
+        "json",
+        replay,
+      ),
+    );
+    return;
+  }
+  const body = render(
+    report,
+    "pretty",
+    undefined,
+    ranChecks(defaultChecks, [report]),
+  );
+  process.stdout.write(`${DEMO_BANNER}\n\n${body}${demoFooter(report)}`);
+}
+
 /** `explain <check>`: everything the catalogue knows about one check. */
 function commandExplain(args: ParsedArgs): void {
   const format = catalogueFormat(args);
@@ -2743,6 +2793,10 @@ async function main(): Promise<void> {
       return;
     case "explain":
       commandExplain(args);
+      settled();
+      return;
+    case "demo":
+      await commandDemo(args);
       settled();
       return;
     case "sync":

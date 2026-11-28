@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_metadata",
+    "query": {
+      "sysparm_fields": "sys_id,sys_name,sys_class_name",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^sys_class_nameINdiscovery_credentials,oauth_entity,sys_auth_profile_basic,sys_auth_profile_oauth2^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

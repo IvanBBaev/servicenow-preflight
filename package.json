@@ -67,6 +67,7 @@
     "bin",
     "src",
     "schemas",
+    "recordings",
     "CHANGELOG.md",
     "!build/tessera/.stage-tessera.json",
     "!build/tessera/.npmignore"
@@ -108,7 +109,8 @@
     "smoke:pack": "node scripts/pack-smoke.mjs",
     "smoke:sdist": "node scripts/sdist-smoke.mjs",
     "smoke:sdist:container": "node scripts/sdist-container.mjs",
-    "record:sample": "node scripts/record-replay-sample.mjs"
+    "record:sample": "node scripts/record-replay-sample.mjs",
+    "record:demo": "npm run build && node scripts/record-demo.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

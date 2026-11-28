@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_security_acl",
+    "query": {
+      "sysparm_fields": "sys_id,name,operation,operation.name,active,sys_scope,sys_scope.scope",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "type=client_callable_script_include^nameINRequestUtils,x_demo_app.RequestUtils^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

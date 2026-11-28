@@ -1,0 +1,64 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_security_acl",
+    "query": {
+      "sysparm_fields": "sys_id,name,operation,active",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^type=record^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "7"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000200",
+        "name": "x_demo_app_request",
+        "operation": "create",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000201",
+        "name": "x_demo_app_request",
+        "operation": "read",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000202",
+        "name": "x_demo_app_request",
+        "operation": "write",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000203",
+        "name": "x_demo_app_request",
+        "operation": "delete",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000210",
+        "name": "x_demo_app_task",
+        "operation": "create",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000211",
+        "name": "x_demo_app_task",
+        "operation": "read",
+        "active": "true"
+      },
+      {
+        "sys_id": "de000000000000000000000000000212",
+        "name": "x_demo_app_task",
+        "operation": "write",
+        "active": "true"
+      }
+    ]
+  }
+}

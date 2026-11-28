@@ -1,0 +1,30 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_app_module",
+    "query": {
+      "sysparm_fields": "sys_id,title,link_type,roles,application,override_menu_roles",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000900",
+        "title": "Requests",
+        "link_type": "LIST",
+        "roles": "x_demo_app.user",
+        "application": "de000000000000000000000000000901",
+        "override_menu_roles": "false"
+      }
+    ]
+  }
+}

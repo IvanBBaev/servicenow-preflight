@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_update_preview_problem",
+    "query": {
+      "sysparm_fields": "sys_id,remote_update_set,type,status,description",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "remote_update_setINde000000000000000000000000000520^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

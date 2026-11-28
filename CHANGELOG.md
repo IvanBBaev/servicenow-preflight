@@ -42,6 +42,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release flow in `docs/RELEASING.md` gains the step that renames
   `## [Unreleased]` before `npm version`, and a section on verifying a release
   with `gh attestation verify`.
+- **`snpf demo`: an offline sample run** (RR-35, DX-6) — the new `demo`
+  command runs the default checks against `recordings/demo/`, a bundled replay
+  recording (80 files, about 56 KB) of a small synthetic scoped app
+  (`x_demo_app`). It needs no instance, config, credentials, environment or
+  network, and the output is labelled as a demo. The sample report is a
+  realistic mix (28 passed, 6 warnings, 3 failed) whose failures are staged:
+  a public write ACL, a client-callable script include without an execute
+  ACL, and a table without a delete ACL. The demo exits 0 even so — the
+  footer and `help exit-codes` say that a real run with the same report would
+  exit 1. `--json` writes the report envelope to stdout and the banner to
+  stderr; any other flag is a usage error (exit 2), and a missing or
+  incomplete recording exits 3. `npm run record:demo` regenerates the
+  recording from the synthetic data in `scripts/record-demo.mjs`, and the pack
+  smoke runs the demo from the installed tarball and caps the recording at
+  500 KB.
 
 - **Labelled script-scan corpus with precision/recall floors** (RR-26,
   SA-10a / V3-D14) — `test/fixtures/corpus/` holds a synthetic, labelled

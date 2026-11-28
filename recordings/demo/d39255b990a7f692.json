@@ -1,0 +1,85 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_security_acl",
+    "query": {
+      "sysparm_fields": "sys_id,name,operation,operation.name,active,sys_scope,sys_scope.scope",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "type=record^nameINx_demo_app_request,x_demo_app_task^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "7"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000200",
+        "name": "x_demo_app_request",
+        "operation": "create",
+        "operation.name": "create",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000201",
+        "name": "x_demo_app_request",
+        "operation": "read",
+        "operation.name": "read",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000202",
+        "name": "x_demo_app_request",
+        "operation": "write",
+        "operation.name": "write",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000203",
+        "name": "x_demo_app_request",
+        "operation": "delete",
+        "operation.name": "delete",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000210",
+        "name": "x_demo_app_task",
+        "operation": "create",
+        "operation.name": "create",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000211",
+        "name": "x_demo_app_task",
+        "operation": "read",
+        "operation.name": "read",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      },
+      {
+        "sys_id": "de000000000000000000000000000212",
+        "name": "x_demo_app_task",
+        "operation": "write",
+        "operation.name": "write",
+        "active": "true",
+        "sys_scope": "de000000000000000000000000000001",
+        "sys_scope.scope": "x_demo_app"
+      }
+    ]
+  }
+}

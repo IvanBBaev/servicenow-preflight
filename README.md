@@ -39,6 +39,10 @@ It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
 **Requires Node.js >= 20** (developed and tested on 22). Zero runtime
 dependencies — one package built on Node's global `fetch`.
 
+Try it first with no instance, config or credentials: `npx servicenow-preflight demo`
+replays the default checks against bundled synthetic sample data and shows a
+report with a few staged failures (it always exits 0).
+
 ```bash
 # Provide credentials via the environment (or a .env file — see below).
 export SNPF_INSTANCE=https://dev12345.service-now.com

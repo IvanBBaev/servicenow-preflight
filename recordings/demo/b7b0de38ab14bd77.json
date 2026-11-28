@@ -1,0 +1,29 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_ui_action",
+    "query": {
+      "sysparm_fields": "sys_id,name,script,client_script_v2,client",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000800",
+        "name": "Approve",
+        "script": "current.setValue(\"state\", \"approved\");\ncurrent.update();",
+        "client_script_v2": "",
+        "client": "false"
+      }
+    ]
+  }
+}

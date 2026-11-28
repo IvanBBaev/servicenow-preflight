@@ -1,0 +1,26 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_scope",
+    "query": {
+      "sysparm_fields": "sys_id,scope",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_id=x_demo_app^ORscope=x_demo_app^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000001",
+        "scope": "x_demo_app"
+      }
+    ]
+  }
+}

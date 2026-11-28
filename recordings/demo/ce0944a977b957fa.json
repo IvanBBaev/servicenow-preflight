@@ -1,0 +1,28 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_remote_update_set",
+    "query": {
+      "sysparm_fields": "sys_id,name,state,remote_sys_id",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "state!=committed^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000520",
+        "name": "Demo Requests 1.2",
+        "state": "previewed",
+        "remote_sys_id": "de000000000000000000000000000500"
+      }
+    ]
+  }
+}

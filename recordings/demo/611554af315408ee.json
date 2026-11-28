@@ -1,0 +1,22 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_update_set/de000000000000000000000000000500",
+    "query": {}
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": {
+    "result": {
+      "sys_id": "de000000000000000000000000000500",
+      "name": "Demo Requests 1.2",
+      "state": "complete",
+      "application": "de000000000000000000000000000001",
+      "application.scope": "x_demo_app",
+      "is_default": "false"
+    }
+  }
+}

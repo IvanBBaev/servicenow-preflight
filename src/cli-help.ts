@@ -13,16 +13,25 @@
  */
 
 /**
- * Subcommand: run checks, sync a manifest, compare two instances, browse the
+ * Subcommand: run checks, try them offline on sample data (`demo`), sync a manifest, compare two instances, browse the
  * check catalogue (`list` / `explain`), work on the config file (`config
  * schema | validate | migrate`), scaffold a project (`init`), or check that
  * the account and transport can run the gate (`doctor`). In help order.
  */
 export type Subcommand =
-  "run" | "sync" | "drift" | "list" | "explain" | "config" | "init" | "doctor";
+  | "run"
+  | "demo"
+  | "sync"
+  | "drift"
+  | "list"
+  | "explain"
+  | "config"
+  | "init"
+  | "doctor";
 
 export const SUBCOMMANDS: readonly Subcommand[] = [
   "run",
+  "demo",
   "sync",
   "drift",
   "list",
@@ -143,12 +152,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--format <fmt>",
     desc: "pretty (default) or json",
-    commands: ["list", "explain"],
+    commands: ["demo", "list", "explain"],
   },
   {
     flags: "--json",
     desc: "Shorthand for --format json",
-    commands: ["run", "drift", "doctor", "list", "explain"],
+    commands: ["run", "demo", "drift", "doctor", "list", "explain"],
   },
   {
     flags: "--output <fmt>=<path>",
@@ -343,6 +352,14 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     exit: "0 pass, 1 a check failed, 2 usage error, 3 runtime error, 130 Ctrl-C",
     seeAlso: "doctor, list, explain, help auth",
   },
+  demo: {
+    usage: ["demo [--format pretty|json]"],
+    summary:
+      "Run the default checks offline against a bundled recording of a synthetic scoped app (x_demo_app): a sample report with staged failures. No instance, config, credentials or network.",
+    examples: ["snpf demo", "snpf demo --json"],
+    exit: "0 the demo ran (its staged failures do not set the exit; a real run would exit 1), 2 usage error, 3 the bundled recording is missing or incomplete",
+    seeAlso: "run, explain, init",
+  },
   sync: {
     usage: ["sync <env> [options]"],
     summary:
@@ -479,6 +496,9 @@ const EXIT_CODES_HELP = `Exit codes
      an unexpected crash). Failures inside a check are fail rows (exit 1)
   130 interrupted (Ctrl-C): the partial report is printed first; checks cut
      short or never started fail as aborted
+
+  demo exits 0 even though its sample report has failures; a real run with
+  the same report would exit 1.
 `;
 
 /** Greedy word wrap of `text` to `width`, continuation lines indented. */
@@ -547,6 +567,7 @@ export function commandHelp(command: Subcommand): string {
 export function globalHelp(): string {
   const commands: [string, string][] = [
     ["run [env]", "Run checks against an instance (the default command)"],
+    ["demo", "Try the checks offline on bundled sample data"],
     ["sync <env>", "Pull ATF metadata into a state manifest"],
     ["drift <src> <dst>", "Compare two instances' manifests (promote gate)"],
     ["list", "List every check"],
@@ -592,6 +613,7 @@ export function globalHelp(): string {
     ...globals.flatMap(flagRow),
     "",
     "Examples:",
+    "  snpf demo",
     "  snpf run -i https://dev12345.service-now.com",
     "  snpf sync test && snpf drift test prod",
     "  snpf doctor prod",

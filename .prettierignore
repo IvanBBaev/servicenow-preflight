@@ -6,6 +6,9 @@ node_modules/
 # Generated JSON Schemas (scripts/gen-schema.mjs) — the generator owns the layout
 schemas/
 
+# The bundled demo recording (scripts/record-demo.mjs) — written by the recorder
+recordings/
+
 # Standalone static docs site — kept out of the library's format gate
 site/
 

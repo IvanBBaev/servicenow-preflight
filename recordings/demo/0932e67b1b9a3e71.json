@@ -1,0 +1,24 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_user",
+    "query": {
+      "sysparm_limit": "1"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000010",
+        "user_name": "user-0001",
+        "name": "user-0002"
+      }
+    ]
+  }
+}

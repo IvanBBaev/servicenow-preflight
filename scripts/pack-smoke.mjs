@@ -19,7 +19,9 @@
 //          `defaultChecks`, every code subpath export imports and is
 //          non-empty, and the `./schemas/*` subpath exports resolve;
 //        - the `snpf` and `servicenow-preflight` bins answer `--version` with
-//          the package version and `--help` with exit 0.
+//          the package version and `--help` with exit 0;
+//        - `snpf demo` runs offline against the bundled recording (RR-35),
+//          which stays under DEMO_MAX_BYTES.
 //   4. Removes the temp dir (unless --keep) and prints one line to stdout:
 //      `PACK_SMOKE_RESULT {json}`.
 //
@@ -45,6 +47,8 @@ const PACKAGE = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const IS_WINDOWS = process.platform === "win32";
 const KEEP = process.argv.includes("--keep");
 const TIMEOUT_MS = 120_000;
+/** The size budget of the bundled demo recording (RR-35). */
+const DEMO_MAX_BYTES = 500 * 1024;
 
 class SmokeFailure extends Error {}
 
@@ -157,12 +161,20 @@ async function main() {
       "build/cli.js",
       "bin/servicenow-preflight.cjs",
       "schemas/report.v1.json",
+      "recordings/demo/index.json",
       "package.json",
     ]) {
       assert(files.includes(needed), `tarball lacks ${needed}`);
     }
     const stray = files.filter((f) => /^(test|docs|coverage|\.build-)/.test(f));
     assert(stray.length === 0, `tarball ships ${stray.slice(0, 5).join(", ")}`);
+    const demoBytes = info.files
+      .filter((f) => f.path.startsWith("recordings/"))
+      .reduce((sum, f) => sum + f.size, 0);
+    assert(
+      demoBytes < DEMO_MAX_BYTES,
+      `the demo recording is ${demoBytes} bytes (budget ${DEMO_MAX_BYTES})`,
+    );
     checks.push(`tarball (${files.length} files)`);
 
     const consumer = join(dir, "consumer");
@@ -222,6 +234,25 @@ async function main() {
       assert(help.code === 0, `${bin} --help\n${describe(help)}`);
     }
     checks.push("bins --version / --help");
+
+    const demo = run(
+      process.execPath,
+      [
+        join(
+          consumer,
+          "node_modules",
+          "servicenow-preflight",
+          PACKAGE.bin.snpf,
+        ),
+        "demo",
+      ],
+      { cwd: consumer, env },
+    );
+    assert(
+      demo.code === 0 && demo.stdout.startsWith("DEMO: "),
+      `snpf demo\n${describe(demo)}`,
+    );
+    checks.push("offline demo");
 
     process.stdout.write(
       `PACK_SMOKE_RESULT ${JSON.stringify({ ok: true, checks })}\n`,

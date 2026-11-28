@@ -1,0 +1,21 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_scope_privilege",
+    "query": {
+      "sysparm_fields": "sys_id,source_scope,target_scope,target_name,target_type,operation,status",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "source_scope=de000000000000000000000000000001^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "0"
+  },
+  "body": {
+    "result": []
+  }
+}

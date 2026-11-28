@@ -1,0 +1,26 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_update_set",
+    "query": {
+      "sysparm_fields": "sys_id,name",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "is_default=true^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000501",
+        "name": "Default"
+      }
+    ]
+  }
+}

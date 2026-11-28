@@ -1,0 +1,32 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_properties",
+    "query": {
+      "sysparm_fields": "name,value,sys_id",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "nameINglide.buildname,glide.war^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "2"
+  },
+  "body": {
+    "result": [
+      {
+        "name": "glide.buildname",
+        "value": "Xanadu",
+        "sys_id": "de000000000000000000000000000020"
+      },
+      {
+        "name": "glide.war",
+        "value": "glide-xanadu-07-02-2024__patch2-10-30-2024",
+        "sys_id": "de000000000000000000000000000021"
+      }
+    ]
+  }
+}
