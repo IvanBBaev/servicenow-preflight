@@ -796,6 +796,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`--record` no longer refuses scripted REST operations** (RR-71, SEC-9).
+  The recorder's post-redaction secret guard read the boolean field
+  `requires_acl_authorization` as an authorization value, so every
+  `sys_ws_operation` response, and with it every recording of an instance
+  with a scripted REST API in scope, was refused. A bare `true` / `false`
+  under a secret-looking name (quoted, or an unquoted `name=value`) is no
+  longer treated as a secret, in the guard and in free-text redaction alike.
+  Every other value under such a name, `Authorization` headers, bearer tokens,
+  JWTs and vendor token shapes are still redacted or refused.
+
 - **`secret-in-scripts` no longer fails on placeholders, labels and test
   values** (RR-25, SA-2). Any non-empty literal assigned to a secret-named key
   failed the blocker rule 1.7, so `{ password: 'Enter your password' }`,

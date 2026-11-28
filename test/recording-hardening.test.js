@@ -188,6 +188,75 @@ test("SEC-9: the recorder refuses to write a file that still looks secret", asyn
   }
 });
 
+test("RR-71: a flag named like a secret records when it holds a boolean", async () => {
+  const dir = join(tempDir(), "rec");
+  try {
+    const rec = createRecorder({ dir, origin: ORIGIN });
+    const url =
+      `${ORIGIN}/api/now/table/sys_ws_operation` +
+      "?sysparm_fields=sys_id,name,requires_acl_authorization,requires_authentication";
+    const op = {
+      sys_id: "b".repeat(32),
+      name: "Fake op",
+      requires_acl_authorization: "true",
+      requires_authentication: "false",
+    };
+    await rec.wrap(answer({ result: [op] }))(url, { method: "GET" });
+    rec.finish({ version: "0", checks: [] });
+    const [file] = readdirSync(dir).filter((f) => f !== "index.json");
+    const entry = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    assert.deepEqual(entry.body.result, [op]);
+    const res = await replayTransport(dir)(
+      url.replace(ORIGIN, "https://instance.invalid"),
+      { method: "GET" },
+    );
+    assert.deepEqual(JSON.parse(await res.text()).result, [op]);
+  } finally {
+    rmSync(join(dir, ".."), { recursive: true, force: true });
+  }
+});
+
+test("RR-71: booleans pass the secret guard, real secrets still do not", async () => {
+  for (const flag of [
+    '"requires_acl_authorization": "true"',
+    '{\\"requires_acl_authorization\\":\\"false\\"}',
+    'var tokenRequired = "TRUE";',
+    "GET /x?token_required=true&limit=1",
+  ]) {
+    assert.equal(looksSecret(flag), false, flag);
+  }
+  // Assembled at runtime so no token-shaped literal sits in the source.
+  const ghToken = ["gh", "p_", "Fake".repeat(9)].join("");
+  const bearer = ["Bear", "er ", "fakefake", "1234567890"].join("");
+  for (const leak of [
+    `"requires_acl_authorization": "${FAKE}"`,
+    `"password": "${FAKE}"`,
+    '"password": "truest"',
+    `password=${FAKE}&user=x`,
+    "password=trueblue",
+    `"authorization": "${bearer}"`,
+    `{"note": "${ghToken}"}`,
+  ]) {
+    assert.equal(looksSecret(leak), true, leak);
+  }
+  // A non-boolean under such a flag is not redacted by name, so the recorder
+  // must still refuse it (fail-closed).
+  const dir = join(tempDir(), "rec");
+  try {
+    const rec = createRecorder({ dir, origin: ORIGIN });
+    await assert.rejects(
+      rec.wrap(answer({ result: [{ requires_acl_authorization: FAKE }] }))(
+        `${ORIGIN}/api/now/table/sys_ws_operation`,
+        { method: "GET" },
+      ),
+      /Refusing to write .*still looks like it holds a secret/,
+    );
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmSync(join(dir, ".."), { recursive: true, force: true });
+  }
+});
+
 test(
   "CFG-6: a recording is 0700 / 0600",
   { skip: process.platform === "win32" && "POSIX modes" },

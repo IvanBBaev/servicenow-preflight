@@ -187,9 +187,9 @@ const DATA = {
       ...inScope,
     },
   ],
-  // No scripted REST resources: a recorded `sys_ws_operation` row holds the
-  // field name `requires_acl_authorization`, which the recorder's secret
-  // guard currently mistakes for a credential and refuses to write.
+  // No scripted REST resources in the demo app. (Before RR-71 the recorder's
+  // secret guard refused a `sys_ws_operation` row for its boolean
+  // `requires_acl_authorization` field; it records them now.)
   sys_ws_operation: [],
   sys_user_role: [
     { sys_id: id(0x30), name: "x_demo_app.user" },

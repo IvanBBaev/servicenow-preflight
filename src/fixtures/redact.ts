@@ -40,10 +40,18 @@ const SECRET_WORD =
   "[A-Za-z0-9_$.-]*?(?:pass(?:word|wd|phrase)|pwd|secret|token|api_?key|private_?key|credential|authorization|cookie)[A-Za-z0-9_$.-]*";
 
 /**
- * A secret's tail: everything up to the quote `q` that opened it, on one line.
- * Escaped quotes (`\"` inside a JSON-encoded string) close it too.
+ * A boolean literal is never a secret (RR-71): a flag such as
+ * `requires_acl_authorization` or `token_required` holds `"true"` / `"false"`,
+ * and refusing it made every `sys_ws_operation` response unrecordable.
  */
-const QUOTED_TAIL = String.raw`(?:(?!\k<q>)[^\n]){1,400}?(?<post>\k<q>)`;
+const NOT_BOOLEAN = String.raw`(?!(?:true|false)\k<q>)`;
+
+/**
+ * A secret's tail: everything up to the quote `q` that opened it, on one line.
+ * Escaped quotes (`\"` inside a JSON-encoded string) close it too. A bare
+ * `true` / `false` does not count ({@link NOT_BOOLEAN}).
+ */
+const QUOTED_TAIL = String.raw`${NOT_BOOLEAN}(?:(?!\k<q>)[^\n]){1,400}?(?<post>\k<q>)`;
 const QUOTE = String.raw`(?<q>\\?["'\x60])`;
 
 /**
@@ -91,8 +99,9 @@ const SECRET_VALUES: readonly RegExp[] = [
   ),
   // An unquoted `name=value` (a query string, a form body, a property line):
   // `password=…&user=x`, `?apikey=…`, also at the start of a quoted string.
+  // A bare boolean (`?token_required=true`) is not a secret (RR-71).
   new RegExp(
-    String.raw`(?<pre>(?:^|[?&;\s,{("'\x60])${SECRET_WORD}=)(?!["'\x60\\=<])[^&;\s"'\x60<>#]+`,
+    String.raw`(?<pre>(?:^|[?&;\s,{("'\x60])${SECRET_WORD}=)(?!["'\x60\\=<])(?!(?:true|false)(?:[&;\s"'\x60<>#]|$))[^&;\s"'\x60<>#]+`,
     "gim",
   ),
 ];
