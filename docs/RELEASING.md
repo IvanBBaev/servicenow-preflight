@@ -17,7 +17,7 @@ as long as you follow the flow below — no back-fix needed.
 1. Land every change (including any `package.json` metadata edits) on `main`
    through a PR, and make sure CI is green on `main`. Optionally, with Docker
    available, run `npm run smoke:sdist:container`: it builds a clean checkout of
-   `HEAD` in `node:20`/`node:22` Linux containers and runs the SDIST smoke
+   `HEAD` in `node:22.12`/`node:22` Linux containers and runs the SDIST smoke
    (pack, offline install, `tess doctor`, `tessera-mcp`) with the network off.
 2. Give the release its notes: in `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` (the version without the `v`), add a fresh,
@@ -37,7 +37,11 @@ as long as you follow the flow below — no back-fix needed.
    `package-lock.json`, creates the commit, and creates the annotated tag —
    **the tag is created last, after the version commit.** This is exactly the
    ordering that prevents the OPS-6 drift and keeps the lockfile root version
-   in sync (OPS-7).
+   in sync (OPS-7). Its `version` lifecycle script
+   (`scripts/sync-version.mjs`) also stamps the new version into the GitLab
+   and Azure templates' default CLI version and stages them, so the version
+   commit ships templates pinned to that exact release (RR-18). `npm run check`
+   fails if they drift (`sync:version -- --check`).
 
 4. Push the commit and the tag:
 

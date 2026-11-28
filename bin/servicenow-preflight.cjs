@@ -7,10 +7,13 @@
 // Exit 3, the runtime-error code (CLI-12): the tool could not run at all.
 // Exit 1 would read as "a check failed" to a CI gate.
 
-var major = parseInt(process.versions.node.split(".")[0], 10);
-if (major < 20) {
+// The floor matches package.json `engines.node` (>=22.12, OD-8).
+var parts = process.versions.node.split(".");
+var major = parseInt(parts[0], 10);
+var minor = parseInt(parts[1], 10);
+if (!(major > 22 || (major === 22 && minor >= 12))) {
   console.error(
-    "servicenow-preflight requires Node.js >= 20, but this is " +
+    "servicenow-preflight requires Node.js >= 22.12, but this is " +
       process.versions.node +
       ".\nUse a newer runtime, e.g.: nvm install 22 && nvm use 22",
   );

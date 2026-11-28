@@ -90,13 +90,15 @@ jobs:
               ;;
           esac
       # The substituted version lives only in this runner's checkout; it is
-      # never committed or tagged. --ignore-scripts: no version lifecycle hooks.
+      # never committed or tagged. --ignore-scripts: no version lifecycle hooks,
+      # so the CI templates' pinned CLI version is stamped explicitly (RR-18).
       - name: Rehearse as the requested version (dry run)
         if: env.DRY_RUN == 'true' && inputs.version != ''
         env:
           REHEARSAL_VERSION: ${{ inputs.version }}
         run: |
           npm version "$REHEARSAL_VERSION" --no-git-tag-version --allow-same-version --ignore-scripts
+          node scripts/sync-version.mjs
       # OPS-1: refuse to publish a tag whose commit is not reachable from `main`.
       # Tag pushes bypass branch protection, so a tag on an unreviewed/never-CI'd
       # commit must never reach npm. `fetch-depth: 0` above makes the graph complete.

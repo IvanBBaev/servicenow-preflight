@@ -1,7 +1,8 @@
 /**
  * Small AbortSignal helpers shared by the client and the runner. They exist so
- * the package keeps working on its whole engines range: `AbortSignal.any` only
- * arrived in Node 20.3, and the floor is 20.
+ * callers get one place to combine signals. `AbortSignal.any` exists on the
+ * whole engines range (Node >= 22.12); the fallback below is kept for runtimes
+ * that ship a partial AbortSignal (test doubles, embedders).
  */
 
 /**

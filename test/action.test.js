@@ -108,6 +108,7 @@ test("the action and the templates use only flags the CLI has", () => {
     );
     flags.delete("--yes");
     flags.delete("--package");
+    flags.delete("--registry"); // an npm option (RR-18), not a CLI flag
     assert.ok(flags.size > 0, file);
     for (const flag of flags)
       assert.ok(HELP.includes(flag), `${file}: ${flag}`);

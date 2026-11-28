@@ -3,7 +3,7 @@
 // Linux container per Node version, from a clean checkout of HEAD, with the
 // network switched off for the smoke itself.
 //
-// What it does, per Node version (default: 20 and 22):
+// What it does, per Node version (default: the 22.12 engines floor and 22):
 //   1. `git archive HEAD` streamed into a new Docker volume through stdin —
 //      exactly the committed tree, no node_modules, no build/, nothing of the
 //      author's machine (no bind mount, so it works on any Docker host).
@@ -19,8 +19,9 @@
 //
 // Uncommitted changes are NOT tested — it says so when the tree is dirty.
 //
-// Usage: node scripts/sdist-container.mjs [--node 20,22] [--keep]
-//   --node  comma-separated Node major versions (image node:<v>-bookworm-slim)
+// Usage: node scripts/sdist-container.mjs [--node 22.12,22] [--keep]
+//   --node  comma-separated Node versions, major or major.minor
+//           (image node:<v>-bookworm-slim)
 //   --keep  leave the volumes in place and print their names (for debugging)
 //
 // Exit: 0 every run passed; 1 a build or smoke failed; 2 a prerequisite is
@@ -32,7 +33,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const DEFAULT_NODES = ["20", "22"];
+const DEFAULT_NODES = ["22.12", "22"];
 const BUILD_TIMEOUT_MS = 900_000;
 const SMOKE_TIMEOUT_MS = 600_000;
 
@@ -88,9 +89,11 @@ function parseArgs(argv) {
       options.nodes = argv[(i += 1)].split(",").map((v) => v.trim());
     } else return { error: `unknown argument: ${arg}` };
   }
-  const bad = options.nodes.filter((v) => !/^\d{2}$/.test(v));
+  const bad = options.nodes.filter((v) => !/^\d{2}(\.\d{1,2})?$/.test(v));
   if (options.nodes.length === 0 || bad.length > 0) {
-    return { error: `--node takes Node major versions, got: ${bad.join(",")}` };
+    return {
+      error: `--node takes Node versions (22 or 22.12), got: ${bad.join(",")}`,
+    };
   }
   return options;
 }

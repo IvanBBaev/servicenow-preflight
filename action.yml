@@ -68,6 +68,13 @@ inputs:
     description: Answer every request from this recording directory (`--replay`); no credentials needed.
     required: false
     default: ""
+  registry:
+    description: >-
+      npm registry npx resolves the CLI from. Passed explicitly, so a `.npmrc`
+      in the checked-out repo cannot redirect the package that receives the
+      credentials (SEC-8). Point it at your mirror if you proxy npm.
+    required: false
+    default: https://registry.npmjs.org/
   node-version:
     description: Node.js version to set up.
     required: false
@@ -132,6 +139,7 @@ runs:
         SNPF_ACTION_SARIF: ${{ inputs.sarif }}
         SNPF_ACTION_SUMMARY: ${{ inputs.summary }}
         SNPF_ACTION_REPLAY: ${{ inputs.replay }}
+        SNPF_ACTION_REGISTRY: ${{ inputs.registry }}
         SNPF_ACTION_TEMP: ${{ runner.temp }}
       run: |
         set -uo pipefail
@@ -176,7 +184,7 @@ runs:
           cli+=(--output "sarif=$sarif")
         fi
 
-        npx --yes --package "$package" servicenow-preflight "${cli[@]}"
+        npx --yes --registry="$SNPF_ACTION_REGISTRY" --package "$package" servicenow-preflight "${cli[@]}"
         code=$?
         {
           echo "exit-code=$code"

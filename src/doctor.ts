@@ -836,6 +836,13 @@ function cicdAnswered(body: unknown): boolean {
   return !/does not represent any resource/i.test(JSON.stringify(body));
 }
 
+/** The engines floor (package.json `engines.node`, OD-8): Node >= 22.12. */
+function supportedNode(version: string): boolean {
+  const [major = NaN, minor = NaN] = version.split(".").map(Number);
+  if (!Number.isInteger(major) || !Number.isInteger(minor)) return false;
+  return major > 22 || (major === 22 && minor >= 12);
+}
+
 function runtimeRow(opts: DoctorOptions): Check {
   return {
     name: NAMES.runtime,
@@ -843,12 +850,11 @@ function runtimeRow(opts: DoctorOptions): Check {
     meta: { severity: "advisory", requires: "ALWAYS" },
     run() {
       const node = opts.nodeVersion ?? process.versions.node;
-      const major = Number(node.split(".")[0]);
-      if (!Number.isInteger(major) || major < 20) {
+      if (!supportedNode(node)) {
         return row(
           NAMES.runtime,
           "warn",
-          `Node ${node} is not supported; servicenow-preflight ${opts.version} needs Node 20 or newer. Upgrade Node.`,
+          `Node ${node} is not supported; servicenow-preflight ${opts.version} needs Node 22.12 or newer. Upgrade Node.`,
         );
       }
       return row(

@@ -16,7 +16,7 @@ issues. Everyone taking part is expected to follow the
 
 ## Setup
 
-Node **>= 20** (development and CI use 22, see `.nvmrc`).
+Node **>= 22.12** (development uses 22, see `.nvmrc`; CI tests the 22.12 floor and current 22).
 
 ```bash
 npm install

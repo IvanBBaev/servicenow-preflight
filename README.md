@@ -36,7 +36,7 @@ It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
 
 ## Quick start
 
-**Requires Node.js >= 20** (developed and tested on 22). Zero runtime
+**Requires Node.js >= 22.12** (CI tests the 22.12 floor and current 22). Zero runtime
 dependencies — one package built on Node's global `fetch`.
 
 Try it first with no instance, config or credentials: `npx servicenow-preflight demo`
@@ -1092,8 +1092,10 @@ The action needs a release that ships it (the first release after 0.5.0);
 by default it runs the CLI version matching its own `vX.Y.Z` tag. Pinned to a
 commit SHA, a major tag or a branch, it runs the version in that checkout's
 `package.json`, so a SHA pin also pins the npm package; it never falls back to
-`latest` (pass `version: latest` to opt in). Credentials are never inputs —
-pass them through `env:`.
+`latest` (pass `version: latest` to opt in). npx resolves it from
+`https://registry.npmjs.org/` explicitly, so a `.npmrc` in the checked-out
+repo cannot swap the package that receives the credentials; set `registry`
+to use a mirror. Credentials are never inputs — pass them through `env:`.
 
 > **Untrusted pull requests.** Fork pull requests get no secrets under
 > `pull_request`, which is the safe default. Never pair `pull_request_target`
@@ -1117,6 +1119,7 @@ pass them through `env:`.
 | `sarif-category`    | `servicenow-preflight` | code scanning category                                  |
 | `summary`           | `true`                 | write the Markdown report to the step summary           |
 | `replay`            |                        | recording directory (`--replay`); no credentials needed |
+| `registry`          | npmjs                  | npm registry npx resolves the CLI from (your mirror)    |
 | `node-version`      | `22`                   | Node.js to set up                                       |
 | `working-directory` | `.`                    | directory to run in                                     |
 
@@ -1141,7 +1144,11 @@ servicenow-preflight:
     SNPF_ARGS: run --fail-on warn
 ```
 
-It publishes a JUnit report plus JSON and Markdown artifacts. Azure Pipelines
+It publishes a JUnit report plus JSON and Markdown artifacts. Both templates
+default to the exact CLI version of the release they come from (`SNPF_VERSION`
+in GitLab, the `version` parameter in Azure), never `latest`, and pass an
+explicit npm registry (`SNPF_NPM_REGISTRY` / `registry`). Upgrade by moving the
+include tag or the version together. Azure Pipelines
 — copy [`ci/azure/servicenow-preflight.yml`](ci/azure/servicenow-preflight.yml)
 into your repo and use it as a step template; it maps the secret variables
 `SNPF_INSTANCE`, `SNPF_USER` and `SNPF_PASS`, publishes JUnit test results and
@@ -1167,7 +1174,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx servicenow-preflight --format github
+      - run: npx --yes servicenow-preflight@X.Y.Z --format github
         env:
           SNPF_INSTANCE: ${{ secrets.SNPF_INSTANCE }}
           SNPF_USER: ${{ secrets.SNPF_USER }}
@@ -1175,7 +1182,12 @@ jobs:
 ```
 
 Store credentials as CI secrets — the tool only ever reads them from the
-environment.
+environment. Pin an exact version in CI (`@X.Y.Z`, not `latest`), so a re-run
+of change N uses the code that gated it. For an integrity check as well, add
+the package as a dev dependency instead: the lockfile records its `integrity`
+hash, `npm ci` verifies it, and `npm audit signatures` checks the registry
+signature and provenance attestation before `npx servicenow-preflight` runs
+the local copy.
 
 A missing secret fails closed. When the run is under CI and no credentials
 resolve, `run` and `sync` stop with exit `2` before any request. CI means any

@@ -13,7 +13,7 @@ updates:
         dependency-type: development
         update-types: [minor, patch]
     ignore:
-      # @types/node tracks the engines floor (Node >= 20), not the newest Node.
+      # @types/node tracks the engines floor (Node >= 22.12), not the newest Node.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
       # TypeScript majors need a deliberate migration (TS 7 breaks the

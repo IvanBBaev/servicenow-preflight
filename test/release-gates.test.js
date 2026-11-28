@@ -151,7 +151,14 @@ const ACTION_RUN = runBlock(read("action.yml"), "- id: run");
  */
 function runAction(
   t,
-  { ref, version = "", actionPkg, scope = "", updateSet = "" },
+  {
+    ref,
+    version = "",
+    actionPkg,
+    scope = "",
+    updateSet = "",
+    registry = "https://registry.npmjs.org/",
+  },
 ) {
   const dir = scratch(t);
   const { bin, log } = stub(dir, "npx");
@@ -181,6 +188,7 @@ function runAction(
     SNPF_ACTION_SARIF: "false",
     SNPF_ACTION_SUMMARY: "true",
     SNPF_ACTION_REPLAY: "",
+    SNPF_ACTION_REGISTRY: registry,
     SNPF_ACTION_TEMP: dir,
     GITHUB_OUTPUT: output,
   };
@@ -217,6 +225,29 @@ test("the scope and update-set inputs reach the CLI (RR-32)", { skip }, (t) => {
   const bare = runAction(t, { ref: "v1.2.3", actionPkg: PKG }).argv;
   assert.ok(!bare.includes("--scope") && !bare.includes("--update-set"));
 });
+
+test(
+  "RR-18 (SEC-8): npx resolves the CLI from an explicit registry, npmjs by default",
+  { skip },
+  (t) => {
+    const action = read("action.yml");
+    assert.match(
+      action,
+      /\n {2}registry:\n(?: {4}.*\n)+? {4}default: https:\/\/registry\.npmjs\.org\/\n/,
+    );
+    const { argv } = runAction(t, { ref: "v1.2.3", actionPkg: PKG });
+    const at = argv.indexOf("--registry=https://registry.npmjs.org/");
+    assert.notEqual(at, -1, argv.join(" "));
+    // An npm option: it must precede the package and the command.
+    assert.ok(at < argv.indexOf("--package"), argv.join(" "));
+    const mirror = runAction(t, {
+      ref: "v1.2.3",
+      actionPkg: PKG,
+      registry: "https://npm.example.test/repo/",
+    }).argv;
+    assert.ok(mirror.includes("--registry=https://npm.example.test/repo/"));
+  },
+);
 
 test("a release tag ref runs the tag's version", { skip }, (t) => {
   assert.equal(
@@ -596,6 +627,20 @@ test(
     );
     const dir = scratch(t);
     const { bin, log } = stub(dir, "npm");
+    // RR-18: the step also stamps the CI templates, which the stubbed
+    // `npm version` cannot do. A copy of the tree at the "bumped" version.
+    for (const path of [
+      "scripts/sync-version.mjs",
+      "ci/gitlab/servicenow-preflight.gitlab-ci.yml",
+      "ci/azure/servicenow-preflight.yml",
+    ]) {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), read(path));
+    }
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: "servicenow-preflight", version: "1.0.0-rc.1" }),
+    );
     const script = join(dir, "rehearse.sh");
     writeFileSync(
       script,
@@ -615,5 +660,15 @@ test(
     assert.deepEqual(argv.slice(0, 2), ["version", "1.0.0-rc.1"]);
     for (const flag of ["--no-git-tag-version", "--ignore-scripts"])
       assert.ok(argv.includes(flag), flag);
+    const gitlab = readFileSync(
+      join(dir, "ci/gitlab/servicenow-preflight.gitlab-ci.yml"),
+      "utf8",
+    );
+    assert.match(gitlab, /^ {2}SNPF_VERSION: "1\.0\.0-rc\.1"$/m);
+    const azure = readFileSync(
+      join(dir, "ci/azure/servicenow-preflight.yml"),
+      "utf8",
+    );
+    assert.match(azure, /^ {4}default: 1\.0\.0-rc\.1$/m);
   },
 );

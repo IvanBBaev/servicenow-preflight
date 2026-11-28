@@ -338,16 +338,30 @@ test("doctor reports the runtime and passes non-basic auth rows as not applicabl
   const { row } = await doctor({
     http,
     auth: { kind: "oauth", token: "t" },
-    nodeVersion: "22.1.0",
+    nodeVersion: "22.12.0",
   });
   assert.equal(row("doctor-runtime").status, "pass");
   assert.match(
     row("doctor-runtime").message,
-    /Node 22\.1\.0; servicenow-preflight 9\.9\.9/,
+    /Node 22\.12\.0; servicenow-preflight 9\.9\.9/,
   );
   assert.equal(row("doctor-basic-auth").status, "pass");
   assert.equal(row("doctor-account").status, "pass");
   assert.match(row("doctor-account").message, /Not applicable/);
+});
+
+test("RR-18: doctor warns on a Node below the 22.12 floor, including 22.x", async () => {
+  for (const nodeVersion of ["20.19.0", "22.11.0", "not-a-version"]) {
+    const http = createFakeSnClient({ tables: { sys_user: account() } });
+    const { row } = await doctor({ http, nodeVersion });
+    assert.equal(row("doctor-runtime").status, "warn", nodeVersion);
+    assert.match(row("doctor-runtime").message, /needs Node 22\.12 or newer/);
+  }
+  for (const nodeVersion of ["22.12.0", "23.0.0", "24.1.0"]) {
+    const http = createFakeSnClient({ tables: { sys_user: account() } });
+    const { row } = await doctor({ http, nodeVersion });
+    assert.equal(row("doctor-runtime").status, "pass", nodeVersion);
+  }
 });
 
 test("doctor without an instance fails the config row and skips the network rows", async () => {

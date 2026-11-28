@@ -623,6 +623,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/RELEASING.md` documents the dist-tag policy and the
   `1.0.0-rc.N` → `1.0.0` release-candidate train.
 
+- **BREAKING: Node.js >= 22.12 is required** (RR-18, OD-8 / OPS-16) —
+  `engines.node` moves from `>=20` to `>=22.12`. The launcher refuses an
+  older runtime (Node 20, and 22.0–22.11) with exit `3` and names the floor;
+  `doctor`'s runtime row warns below it. CI tests the floor exactly
+  (`22.12`) and the current 22 instead of 20 and 22, and
+  `scripts/sdist-container.mjs` defaults to the same pair (and now takes a
+  `major.minor` version). Branch protection must require `build (22.12)` and
+  `build (22)` instead of `build (20)` and `build (22)`.
+- **The GitLab and Azure templates pin the CLI version** (RR-18, OPS-27 /
+  SEC-8 / CUS-6) — `SNPF_VERSION` (GitLab) and the `version` parameter
+  (Azure) default to the exact release the template ships with instead of
+  `latest`. `scripts/sync-version.mjs` stamps them; it runs as the npm
+  `version` lifecycle script (so `npm version` commits them pinned), in the
+  release dry run after its `--ignore-scripts` bump, and as
+  `sync:version -- --check` in `npm run check`, which fails on drift.
+- **npx resolves the CLI from an explicit registry** (RR-18, SEC-8) — the
+  action (new `registry` input) and both templates (`SNPF_NPM_REGISTRY` /
+  `registry`) pass `--registry=https://registry.npmjs.org/`, so a `.npmrc` in
+  the checked-out repo cannot redirect the package that runs with the
+  instance credentials. Set it to your mirror if you proxy npm. The README
+  shows a pinned `npx servicenow-preflight@X.Y.Z` CI step and how to add an
+  integrity check (dev dependency + lockfile + `npm audit signatures`).
+
 - **Repository files cannot redirect env credentials** (RR-27, SEC-3;
   **breaking** for a config file or registry whose instance URL disagrees with
   `SNPF_INSTANCE`, and for CI runs that took the instance or proxy from

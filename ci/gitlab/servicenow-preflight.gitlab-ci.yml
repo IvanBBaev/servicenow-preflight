@@ -5,8 +5,14 @@
 #
 # Set SNPF_INSTANCE, SNPF_USER and SNPF_PASS as masked CI/CD variables;
 # override SNPF_VERSION / SNPF_ARGS in your own job or variables block.
+#
+# SNPF_VERSION defaults to the exact CLI release this file shipped with
+# (stamped by `npm version`), never `latest`, so a re-run uses the same code.
+# SNPF_NPM_REGISTRY pins where npx resolves the package; a repo `.npmrc`
+# cannot redirect it. Point it at your mirror if you proxy npm.
 variables:
-  SNPF_VERSION: latest
+  SNPF_VERSION: "0.5.0"
+  SNPF_NPM_REGISTRY: https://registry.npmjs.org/
   SNPF_ARGS: run
 
 servicenow-preflight:
@@ -14,7 +20,8 @@ servicenow-preflight:
   image: node:22
   script:
     - >-
-      npx --yes servicenow-preflight@${SNPF_VERSION} ${SNPF_ARGS}
+      npx --yes --registry="${SNPF_NPM_REGISTRY}"
+      servicenow-preflight@${SNPF_VERSION} ${SNPF_ARGS}
       --output junit=snpf-junit.xml
       --output json=snpf.json
       --output markdown=snpf.md

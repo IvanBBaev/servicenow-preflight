@@ -11,10 +11,18 @@
 # template parameters. Azure sets TF_BUILD, so a missing or misnamed secret
 # fails the step with exit 2 instead of an all-warn green run; pass
 # --allow-no-auth in `args` only for an instance that needs no credentials.
+#
+# `version` defaults to the exact CLI release this template shipped with
+# (stamped by `npm version`), never `latest`, so a re-run uses the same code.
+# `registry` pins where npx resolves the package; a repo `.npmrc` cannot
+# redirect it. Point it at your mirror if you proxy npm.
 parameters:
   - name: version
     type: string
-    default: latest
+    default: 0.5.0
+  - name: registry
+    type: string
+    default: https://registry.npmjs.org/
   - name: args
     type: string
     default: run
@@ -27,7 +35,8 @@ steps:
     inputs:
       versionSpec: ${{ parameters.nodeVersion }}
   - script: >-
-      npx --yes servicenow-preflight@${{ parameters.version }} ${{ parameters.args }}
+      npx --yes --registry=${{ parameters.registry }}
+      servicenow-preflight@${{ parameters.version }} ${{ parameters.args }}
       --output junit=$(Agent.TempDirectory)/snpf-junit.xml
       --output json=$(Build.ArtifactStagingDirectory)/snpf.json
     displayName: servicenow-preflight

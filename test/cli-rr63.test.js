@@ -196,8 +196,36 @@ test("CLI-12: the Node version guard exits 3 (runtime error), not 1", () => {
   );
   const res = runCli(["--version"], { node: ["--require", preload] });
   assert.equal(res.status, 3, res.stderr);
-  assert.match(res.stderr, /requires Node\.js >= 20/);
+  assert.match(res.stderr, /requires Node\.js >= 22\.12/);
 });
+
+// RR-18 (OD-8): the floor is 22.12, so a 22.x below it is refused too and the
+// floor itself passes the guard.
+for (const [version, refused] of [
+  ["20.19.0", true],
+  ["22.11.0", true],
+  ["22.12.0", false],
+  ["24.0.0", false],
+]) {
+  test(`RR-18: the Node version guard ${refused ? "refuses" : "accepts"} ${version}`, () => {
+    const preload = join(tempDir(), `node-${version}.cjs`);
+    writeFileSync(
+      preload,
+      `Object.defineProperty(process.versions, "node", { value: "${version}" });\n`,
+    );
+    const res = runCli(["--version"], { node: ["--require", preload] });
+    if (refused) {
+      assert.equal(res.status, 3, res.stderr);
+      assert.match(
+        res.stderr,
+        new RegExp(`but this is ${version.replace(/\./g, "\\.")}`),
+      );
+    } else {
+      assert.equal(res.status, 0, res.stderr);
+      assert.doesNotMatch(res.stderr, /requires Node\.js/);
+    }
+  });
+}
 
 test("CLI-12: a launcher that cannot load the CLI exits 3, not 1", () => {
   const dir = tempDir();
