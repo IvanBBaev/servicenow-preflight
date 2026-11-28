@@ -360,8 +360,8 @@ test("CLI: --baseline together with --write-baseline exits 2", () => {
   assert.match(res.stderr, /choose one/);
 });
 
-test("CLI: --help lists the baseline flags", () => {
-  const res = runCli(["--help"]);
+test("CLI: run --help lists the baseline flags", () => {
+  const res = runCli(["run", "--help"]);
   assert.equal(res.status, 0);
   for (const flag of ["--baseline", "--write-baseline", "--force"]) {
     assert.ok(res.stdout.includes(flag), flag);

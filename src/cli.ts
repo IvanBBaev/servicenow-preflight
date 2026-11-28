@@ -23,6 +23,14 @@ import { appendOutputs, appendSummary } from "./ci/github-env.js";
 import { writeAtomic } from "./atomic-write.js";
 import { commandConfig } from "./config-command.js";
 import {
+  HELP_TOPICS,
+  SUBCOMMANDS,
+  helpText,
+  isHelpTopic,
+  type HelpTopic,
+  type Subcommand,
+} from "./cli-help.js";
+import {
   applyInit,
   envHints,
   normaliseAnswers,
@@ -154,26 +162,6 @@ const FORMATS: readonly OutputFormat[] = [
   "sarif",
   "markdown",
   "github",
-];
-
-/**
- * Subcommand: run checks, sync a manifest, compare two instances, or browse
- * the check catalogue (`list` / `explain`), or work on the config file
- * (`config schema | validate | migrate`), scaffold a project (`init`), or
- * check that the account and transport can run the gate (`doctor`).
- */
-type Subcommand =
-  "run" | "sync" | "drift" | "list" | "explain" | "config" | "init" | "doctor";
-
-const SUBCOMMANDS: readonly Subcommand[] = [
-  "run",
-  "sync",
-  "drift",
-  "list",
-  "explain",
-  "config",
-  "init",
-  "doctor",
 ];
 
 /**
@@ -316,6 +304,11 @@ interface ParsedArgs {
   /** `init`: run `doctor` against the scaffolded config afterwards. */
   check: boolean;
   help: boolean;
+  /**
+   * RR-33: what `--help` prints: a subcommand's help, a topic, or (absent)
+   * the global overview.
+   */
+  helpTopic?: HelpTopic;
   /** Print the package version and exit. */
   version: boolean;
 }
@@ -532,6 +525,34 @@ function parseArgs(argv: string[]): ParsedArgs {
     args.command = first as Subcommand;
     start = 1;
   }
+  // RR-33 (DX-5): help short-circuits the rest of the line, so a half-typed
+  // command still gets its help and help never loads config or connects.
+  // `help [<command>|<topic>]` names the topic; `<command> --help` (or -h)
+  // asks for that command's help; a bare `--help` for the overview.
+  if (first === "help") {
+    const rest = argv.slice(1).filter((a) => a !== "-h" && a !== "--help");
+    const topic = rest[0];
+    if (rest.length > 1 || (topic !== undefined && !isHelpTopic(topic))) {
+      const near =
+        rest.length === 1 && topic !== undefined
+          ? closestNames(topic, [...SUBCOMMANDS, ...HELP_TOPICS])
+          : [];
+      const hint = near.length > 0 ? ` Did you mean: ${near.join(", ")}?` : "";
+      throw new UsageError(
+        `Unknown help topic "${rest.join(" ")}".${hint} Use: servicenow-preflight help <command>, with a command of ${SUBCOMMANDS.join(", ")}, or a topic of ${HELP_TOPICS.join(", ")}.`,
+      );
+    }
+    args.help = true;
+    if (topic !== undefined) args.helpTopic = topic;
+    return args;
+  }
+  const end = argv.indexOf("--");
+  const options = argv.slice(start, end === -1 ? undefined : end);
+  if (options.some((a) => a === "-h" || a === "--help")) {
+    args.help = true;
+    if (start === 1) args.helpTopic = args.command;
+    return args;
+  }
 
   let i = start;
   // Read the value for a space-separated value-flag. It must be followed by a
@@ -596,10 +617,6 @@ function parseArgs(argv: string[]): ParsedArgs {
       }
     }
     switch (arg) {
-      case "-h":
-      case "--help":
-        args.help = true;
-        break;
       case "-v":
       case "--version":
         args.version = true;
@@ -1058,199 +1075,6 @@ function readVersion(): string {
     return "unknown";
   }
 }
-
-const HELP = `servicenow-preflight — pre-deployment checks for ServiceNow
-
-Usage:
-  servicenow-preflight [run] [env] [options]   Run checks against an instance
-  servicenow-preflight sync <env> [options]    Pull ATF metadata → state manifest
-  servicenow-preflight drift <src> <dst>       Compare two instances (promote gate)
-  servicenow-preflight list [--format pretty|json]
-                                               List every check (name, severity,
-                                               rule, description)
-  servicenow-preflight explain <check> [--format pretty|json]
-                                               Show one check's rule, tables,
-                                               verdicts and remediation
-  servicenow-preflight config schema [--out <file>]
-                                               Print the config JSON Schema
-  servicenow-preflight config validate [--config <path>]
-                                               Report every config problem
-                                               (exit 2 when any)
-  servicenow-preflight config migrate [--write]
-                                               Move shared options into
-                                               per-check entries (diff, or
-                                               rewrite with --write)
-  servicenow-preflight init [--instance <url>] [--scope <s>] [--multi]
-                    [--ci github|gitlab|azure|none]
-                    [--auth basic|oauth-client|bearer|mtls] [--force] [--yes]
-                    [--check]
-                                               Scaffold the config, registry,
-                                               CI pipeline and .gitignore
-                                               (prompts on a TTY unless --yes;
-                                               never writes credentials);
-                                               --check runs doctor afterwards
-  servicenow-preflight doctor [env] [-i <url>] [--only|--skip <csv>] [--json]
-                                               Read-only readiness report:
-                                               config sources, DNS/proxy, auth,
-                                               basic-auth restriction, account
-                                               role, table read access, CI/CD
-                                               API, runtime (exit 1 on a fail)
-  (list, explain, config and init without --check need no credentials or
-  network.)
-
-Multi-instance (registry at .preflight/instances.json):
-  <env>                  A registry instance name (dev | staging | test | prod)
-  -e, --env <name>       Select the instance (same as the positional)
-      --all              run: every instance in the registry
-      --registry <path>  Registry file (default .preflight/instances.json);
-                         a given path must exist (else exit 2)
-      --with-last-run    sync: also pull each test's most recent result
-      --allow-empty      sync: commit an empty snapshot over a non-empty manifest
-      --allow-no-auth    run/sync: under CI, accept a run with no credentials
-                         (an anonymous instance); without it that is exit 2
-                         (refused by default as likely ACL security-trimming;
-                         cannot override a proven security-trimmed pull)
-      --allow-insecure-http
-                         accept a cleartext http:// instance URL while
-                         credentials are set (env SNPF_ALLOW_INSECURE_HTTP=1);
-                         without it that is exit 2. Loopback hosts are exempt
-
-Options:
-  -i, --instance <url>   Target instance URL (single-instance, no registry);
-                         a bare host gets https:// prepended
-      --config <path>    Path to a preflight config file
-      --allow-config-code
-                         load a .js/.mjs config file (it runs as code with
-                         the credentials in reach); without it that is exit 2
-                         (env SNPF_ALLOW_CONFIG_CODE=1, not from .env)
-      --only <csv>       Run only these checks (comma-separated names)
-      --skip <csv>       Skip these checks (comma-separated names)
-      --changed-since <dur|date>
-                         run: only the checks whose tables changed since then
-                         (a duration such as 24h or 7d, or an ISO date), read
-                         from the update set's changes, else the scope's
-                         application files. Checks without tables, that
-                         always run, or that read update sets or ATF results
-                         are kept. Not with --write-baseline
-      --format <fmt>     Output: pretty (default), json, junit, sarif,
-                         markdown (a PR-comment table), github (Actions
-                         ::error/::warning annotations; GitHub jobs only)
-      --json             Shorthand for --format json
-      --max-age <dur>    drift: fail if a compared manifest is older than <dur>.
-                         Duration is <number><unit>, unit ms|s|m|h|d|w (e.g.
-                         7d, 24h). Without it, a manifest older than 30d only
-                         warns.
-      --timeout <dur>    run: fail a check that runs longer than <dur> and
-                         abort its requests (default: none; env
-                         SNPF_CHECK_TIMEOUT). The other checks still run.
-      --run-timeout <dur>
-                         run: budget for each instance's whole run; checks
-                         not finished in time fail as aborted
-      --fail-on <level>  run/drift: exit 1 on fail rows only (fail, the
-                         default) or also on warn rows no baseline accepted
-                         (warn); run also reads env SNPF_FAIL_ON, config
-                         failOn. Rows are unchanged
-      --output <format>=<path>
-                         run/drift: also write the report as <format> to
-                         <path> (repeatable; written atomically, folders
-                         created)
-      --no-summary       run: skip the GitHub step summary (env SNPF_SUMMARY=0)
-      --concurrency <n>  run: most checks running at once, 1-32 (default 4;
-                         env SNPF_CONCURRENCY). ATF checks always run alone,
-                         after the others; the report keeps registry order
-      --max-inflight <n> run/sync: most requests in flight at once, 1-64
-                         (default 4; env SNPF_MAX_INFLIGHT)
-      --rps <n>          run/sync: most requests started per second, 0.5-100
-                         (default unlimited; env SNPF_RPS). A 429 also pauses
-                         the other requests for its Retry-After
-      --no-cache         run: fetch every read instead of sharing identical
-                         reads between checks (env SNPF_CACHE=0)
-      --timings          run: after the report, print per-check time, requests,
-                         retries and cache hits to stderr (json: a "timings"
-                         object per run instead)
-      --trace <path>     run: write a local NDJSON trace of the run (env
-                         SNPF_TRACE); file mode 0600, no query values, row
-                         data, headers or credentials
-      --record <dir>     run: also write each response, redacted, to <dir>
-                         (names and emails pseudonymised, secrets and the host
-                         replaced) for a later --replay
-      --record-raw       run: with --record, keep names and emails (secrets
-                         are still redacted)
-      --replay <dir>     run: answer every request from a recording; no
-                         network and no credentials. A request that was not
-                         recorded fails its check
-      --allow-stage-skip drift: warn instead of fail when <dst> is further down
-                         the registry's promotesTo pipeline than the next stage
-      --require-passing-runs
-                         drift: fail instead of warn when a source test's last
-                         recorded run (sync --with-last-run) did not pass
-      --baseline[=path]  run: demote findings recorded in a baseline file to
-                         warn (default .preflight/baseline.json; a registry
-                         instance tries .preflight/baseline.<env>.json first).
-                         A missing or malformed file is exit 2. A finding whose
-                         message changed keeps its status (not demoted).
-      --write-baseline[=path]
-                         run: record every non-pass result as a baseline
-                         (default .preflight/baseline.json, or
-                         baseline.<env>.json per registry instance); exits
-                         with the run's normal code
-      --force            --write-baseline / init: overwrite existing files
-      --severity <check>=<fail|warn|off>
-                         run: report that check's non-pass result as fail or
-                         warn, or skip it (off). Repeatable; wins over the
-                         config file's "severity" entry for the same check
-  -h, --help             Show this help
-  -v, --version          Print the version and exit
-
-Exit codes:
-  0  no check failed
-  1  a check failed (including a selection that matched zero checks, and a
-     drift/promote or manifest-age gate that blocked)
-  2  a usage or configuration error (unknown option, missing flag value,
-     bad --format / --max-age / --timeout, a required registry absent, a --registry path
-     that does not exist, an invalid config, registry or state manifest
-     file, a drift manifest that was never synced)
-  3  a runtime error: the tool could not run (a network or HTTP failure
-     outside the checks, e.g. during sync; an unreadable or unwritable file;
-     an unexpected crash). Failures inside a check are fail rows (exit 1)
-  130 interrupted (Ctrl-C): the partial report is printed first; checks cut
-     short or never started fail as aborted
-
-Authentication (via environment / .env — never the config file, never logged):
-  Per instance, prefix any SNPF_* var with the instance name, e.g.
-  SNPF_DEV_USER / SNPF_PROD_TOKEN; the unprefixed SNPF_* is the fallback.
-
-  SNPF_INSTANCE                  Instance URL (or use --instance)
-  SNPF_ALLOW_INSECURE_HTTP=1     Accept an http:// instance URL with
-                                 credentials (or --allow-insecure-http)
-  SNPF_ALLOW_CONFIG_CODE=1       Load a .js/.mjs config file (or
-                                 --allow-config-code); .env cannot set it
-  SNPF_ALLOWED_HOSTS             Hosts credentials may be sent to, e.g.
-                                 *.service-now.com,dev.example.com:8443
-                                 (instance and SNPF_OAUTH_TOKEN_URL; else exit 2)
-  With credentials set, an SNPF_INSTANCE that differs from the config file's
-  instanceUrl (or a registry url) is exit 2; under CI, .env cannot set the
-  instance, token URL, proxy, CA or precedence.
-  SNPF_AUTH                    Force a method; otherwise it is auto-detected:
-                                 basic | token | apikey | oauth-password
-                                 | oauth-client | oauth-refresh | oauth-jwt
-                                 (bearer and oauth are aliases of token;
-                                 any other value is a config error, exit 2)
-  Basic:        SNPF_USER, SNPF_PASS
-                + SNPF_MFA_TOTP_SECRET (or SNPF_MFA_CODE) → MFA code
-                  (SNPF_MFA_TOTP_DIGITS, _PERIOD; experimental)
-  Static token: SNPF_TOKEN
-  API key:      SNPF_API_KEY                         (x-sn-apikey; Tokyo+)
-  OAuth grant:  SNPF_OAUTH_CLIENT_ID, SNPF_OAUTH_CLIENT_SECRET
-                + SNPF_OAUTH_REFRESH_TOKEN           → refresh_token grant
-                + SNPF_USER/SNPF_PASS                → password grant
-                + SNPF_OAUTH_JWT_KEY (or _ASSERTION) → jwt-bearer grant
-                (else client_credentials)
-                SNPF_OAUTH_TOKEN_URL                 override token endpoint
-  JWT extras:   SNPF_OAUTH_JWT_KID, _SUB, _AUD, _ISS
-  Mutual TLS:   SNPF_MTLS_CERT, SNPF_MTLS_KEY, SNPF_MTLS_CA, SNPF_MTLS_PASSPHRASE
-  A value beginning with '@' (PEM / key / assertion vars) is read from that file.
-`;
 
 const STATUS_ICON: Record<CheckStatus, string> = {
   pass: "✓",
@@ -2796,7 +2620,7 @@ async function main(): Promise<void> {
     return;
   }
   if (args.help) {
-    process.stdout.write(HELP);
+    process.stdout.write(helpText(args.helpTopic));
     process.exitCode = 0;
     return;
   }

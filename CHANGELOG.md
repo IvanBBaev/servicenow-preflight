@@ -24,6 +24,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at those lower bounds until the owner signs them. Provider token shapes are
   assembled at run time, so no secret-shaped literal sits in the repository.
   `npm run corpus` runs the corpus alone; `npm test` (and CI) runs it too.
+
+- **Per-command help** (RR-33, DX-5) — `snpf <command> --help` (or `-h`, or
+  `snpf help <command>`) prints help for that command only: its usage lines,
+  the options it accepts with one-line descriptions, the environment variables
+  that apply, examples, exit codes and related help. The top-level `--help` is
+  now a short overview of the eight commands and the common options that
+  points to per-command help. The long references are help topics:
+  `snpf help auth` (auth methods and their `SNPF_*` variables) and
+  `snpf help exit-codes`. Help never loads config or contacts an instance, and
+  `--help` wins over any other flag on the line. `snpf help <unknown>` exits
+  `2` with the valid commands and topics and a "did you mean" hint. Option
+  metadata lives in one table (`src/cli-help.ts`); a test fails when a parsed
+  flag is missing from it. Note: `snpf help` used to run checks against an
+  instance named `help`; it is the help command now.
+
 - **Least-privilege read recipe** (RR-36, SN-23 / CUS-1) —
   `docs/required-access.md` lists every table each default check reads, per
   check and per table, with the out-of-box roles observed to hold a read ACL

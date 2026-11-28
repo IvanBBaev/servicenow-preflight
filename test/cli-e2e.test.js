@@ -224,9 +224,9 @@ test("CLI --help prints usage and exits 0 without running checks", () => {
   const res = runCli(["--help"]);
   assert.equal(res.status, 0);
   assert.match(res.stdout, /Usage:/);
-  assert.match(res.stdout, /--only/);
   assert.match(res.stdout, /--format/);
   assert.match(res.stdout, /--version/);
+  assert.match(runCli(["run", "--help"]).stdout, /--only/);
 });
 
 test("CLI --version prints the package version and exits 0", () => {
@@ -986,7 +986,7 @@ test("CLI exits 2 when an SNPF_* '@' file cannot be read (config error, A-4)", (
 });
 
 test("CLI help documents exit 3 for runtime errors (A-4)", () => {
-  const res = runCli(["--help"]);
+  const res = runCli(["help", "exit-codes"]);
   assert.equal(res.status, 0);
   assert.match(
     res.stdout,

@@ -173,8 +173,8 @@ test("CLI: SNPF_AUTH=bearer with SNPF_TOKEN resolves (no config error)", () => {
   );
 });
 
-test("CLI: --help documents the bearer alias", () => {
-  const res = runCli(["--help"]);
+test("CLI: help auth documents the bearer alias", () => {
+  const res = runCli(["help", "auth"]);
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /bearer and oauth are aliases of token/);
 });

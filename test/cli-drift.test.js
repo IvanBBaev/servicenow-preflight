@@ -348,15 +348,25 @@ test("--help lists both the sync and drift subcommands and exits 0", () => {
   const res = runCli(["--help"]);
   assert.equal(res.status, 0);
   assert.match(res.stdout, /Usage:/);
-  assert.match(res.stdout, /servicenow-preflight sync <env>/);
-  assert.match(res.stdout, /servicenow-preflight drift <src> <dst>/);
-  assert.match(res.stdout, /--with-last-run/);
-  assert.match(res.stdout, /--registry/);
-  assert.match(res.stdout, /a given path must exist/);
+  assert.match(res.stdout, /\bsync\b/);
+  assert.match(res.stdout, /\bdrift\b/);
+});
+
+test("sync --help and drift --help document their own flags and exit 0", () => {
+  const sync = runCli(["sync", "--help"]);
+  assert.equal(sync.status, 0, sync.stderr);
+  assert.match(sync.stdout, /servicenow-preflight sync <env>/);
+  assert.match(sync.stdout, /--with-last-run/);
+  assert.match(sync.stdout, /--registry/);
+  assert.match(sync.stdout.replace(/\s+/g, " "), /a given path must exist/);
   // The SN-1 empty-snapshot override flag is documented.
-  assert.match(res.stdout, /--allow-empty/);
+  assert.match(sync.stdout, /--allow-empty/);
+  const drift = runCli(["drift", "--help"]);
+  assert.equal(drift.status, 0, drift.stderr);
+  assert.match(drift.stdout, /servicenow-preflight drift <src> <dst>/);
+  assert.match(drift.stdout, /--registry/);
   // The manifest-age gate is documented, with its duration syntax.
-  assert.match(res.stdout, /--max-age/);
+  assert.match(drift.stdout, /--max-age/);
 });
 
 test("-h short flag prints the same usage and exits 0", () => {
@@ -982,8 +992,8 @@ test("drift exits 2 on a registry whose promotesTo is dangling", () => {
   }
 });
 
-test("--help documents --allow-stage-skip", () => {
-  const res = runCli(["--help"]);
+test("drift --help documents --allow-stage-skip", () => {
+  const res = runCli(["drift", "--help"]);
   assert.equal(res.status, 0);
   assert.match(res.stdout, /--allow-stage-skip/);
 });

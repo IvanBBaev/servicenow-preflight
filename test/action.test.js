@@ -32,7 +32,7 @@ function blockKeys(text, block) {
 
 const HELP = spawnSync(
   process.execPath,
-  [join(ROOT, "bin", "servicenow-preflight.cjs"), "--help"],
+  [join(ROOT, "bin", "servicenow-preflight.cjs"), "run", "--help"],
   { encoding: "utf8" },
 ).stdout;
 

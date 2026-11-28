@@ -230,8 +230,9 @@ test("CLI: --allow-insecure-http or SNPF_ALLOW_INSECURE_HTTP=1 lifts the refusal
   }
 });
 
-test("CLI: --help documents --allow-insecure-http and SNPF_ALLOW_INSECURE_HTTP", () => {
-  const res = runCli(["--help"]);
+test("CLI: help documents --allow-insecure-http and SNPF_ALLOW_INSECURE_HTTP", () => {
+  const res = runCli(["run", "--help"]);
   assert.match(res.stdout, /--allow-insecure-http/);
-  assert.match(res.stdout, /SNPF_ALLOW_INSECURE_HTTP=1/);
+  const auth = runCli(["help", "auth"]);
+  assert.match(auth.stdout, /SNPF_ALLOW_INSECURE_HTTP=1/);
 });

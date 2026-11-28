@@ -218,7 +218,7 @@ test("run prints config problems as warnings and still runs", () => {
 
 test("help lists the config subcommand", () => {
   withProject({}, (dir) => {
-    const res = runCli(["--help"], dir);
+    const res = runCli(["config", "--help"], dir);
     assert.match(res.stdout, /config schema \[--out <file>\]/);
     assert.match(res.stdout, /config validate/);
     assert.match(res.stdout, /config migrate \[--write\]/);

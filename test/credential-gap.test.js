@@ -287,8 +287,8 @@ test("CLI: a partial mTLS set exits 2", () => {
   assert.match(res.stderr, /SNPF_MTLS_CERT is set but SNPF_MTLS_KEY is not\./);
 });
 
-test("CLI: --help documents --allow-no-auth", () => {
-  const res = runCli(["--help"]);
+test("CLI: run --help documents --allow-no-auth", () => {
+  const res = runCli(["run", "--help"]);
   assert.match(res.stdout, /--allow-no-auth/);
 });
 
