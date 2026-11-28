@@ -50,6 +50,8 @@ as long as you follow the flow below — no back-fix needed.
    - the tag name doesn't match `package.json` version,
    - the version is **0.x** (see below),
    - `CHANGELOG.md` has no section for the version (step 2),
+   - a release (no prerelease part) is not newer than the version npm's
+     `latest` dist-tag names now (see the dist-tag policy below),
    - the `prepublishOnly` gate (`npm run check`: build + lint + format +
      coverage) fails.
 
@@ -85,7 +87,7 @@ only one pending run per group, so a third run started while one is pending
 replaces that pending run. Only `vMAJOR.MINOR.PATCH[…]` tags start a run
 (`v[0-9]*.[0-9]*.[0-9]*`); a floating major tag such as `v1` does not.
 
-## Prereleases publish under the `next` dist-tag
+## Dist-tag policy: prereleases on `next`, releases on `latest` (OPS-16)
 
 The publish step always passes `--tag`. A version with a prerelease part
 (`1.0.0-rc.1`, `1.1.0-beta.0`) is published under `next`; any other version
@@ -93,6 +95,36 @@ under `latest`. A plain `npm install servicenow-preflight` therefore never picks
 up a release candidate; testers install it with `servicenow-preflight@next` or
 the exact version. When the final release is published, `latest` moves to it;
 `next` keeps pointing at the last prerelease until the next one is cut.
+
+`latest` only moves forward. Before publishing a release, the workflow reads
+the current `latest` from the registry and refuses a version that is not newer
+(publishing `1.0.1` after `1.1.0` would move every plain install back to
+`1.0.1`). It also stops when it cannot read `latest`. A prerelease skips this
+check, since it never touches `latest`. A fix for an older line needs its own
+dist-tag and release path; this workflow does not publish one.
+
+### The 1.0.0 release-candidate train
+
+`main` reaches 1.0.0 through release candidates on `next`, not through 0.x
+releases (see the next section):
+
+1. Cut `1.0.0-rc.1` with the normal flow above: a
+   `## [1.0.0-rc.1] - <date>` CHANGELOG section, then
+   `npm version 1.0.0-rc.1` and `git push --follow-tags`. Rehearse it first
+   with a dry run (`-f version=1.0.0-rc.1`).
+2. Check the registry: `npm view servicenow-preflight dist-tags` must show
+   `next: '1.0.0-rc.1'` with `latest` unchanged (`0.5.0`). The GitHub Release
+   is marked as a prerelease.
+3. Each further candidate repeats step 1 with
+   `npm version prerelease --preid rc` (`1.0.0-rc.2`, …) and its own
+   CHANGELOG section.
+4. The final release is `npm version 1.0.0` with a `## [1.0.0]` section; it
+   goes to `latest`, which the guard accepts because `1.0.0` is newer than
+   `0.5.0`.
+
+If a candidate is bad, cut the next one; npm versions cannot be reused.
+`npm deprecate servicenow-preflight@1.0.0-rc.N "<reason>"` warns anyone who
+installs it.
 
 ## `main` is the 1.0.0 train — no 0.x releases from it
 

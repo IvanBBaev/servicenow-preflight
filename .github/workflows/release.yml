@@ -183,6 +183,39 @@ jobs:
             echo "::error::CHANGELOG.md has no notes for $PKG. Rename the [Unreleased] heading to [$PKG] before tagging (docs/RELEASING.md)."
             exit 1
           fi
+      # RR-17 (OPS-16): the dist-tag policy. A prerelease goes to `next` and
+      # never touches `latest` (see the publish step). A release goes to
+      # `latest`, so it must be newer than the version `latest` names now:
+      # publishing 1.0.1 after 1.1.0 would move every plain `npm install`
+      # back to 1.0.1. An older line needs its own dist-tag and release path.
+      # The registry read is anonymous; when it fails, the step fails rather
+      # than guess (the package exists on npm, so there is always a `latest`).
+      - name: Keep the latest dist-tag moving forward
+        run: |
+          read -r NAME PKG < <(node -p "const p = require('./package.json'); p.name + ' ' + p.version")
+          case "${PKG%%+*}" in
+            *-*)
+              echo "$PKG is a prerelease: it goes to next and leaves latest as it is."
+              exit 0
+              ;;
+          esac
+          if ! LATEST="$(npm view "$NAME" dist-tags.latest)" || [ -z "$LATEST" ]; then
+            echo "::error::Could not read the latest dist-tag of $NAME from the registry."
+            exit 1
+          fi
+          if ! node -e '
+            const core = (v) => v.split("+")[0].split("-")[0].split(".").map(Number);
+            const [pkg, latest] = process.argv.slice(1);
+            const a = core(pkg);
+            const b = core(latest);
+            const i = [0, 1, 2].find((k) => a[k] !== b[k]);
+            const newer = i === undefined ? latest.split("+")[0].includes("-") : a[i] > b[i];
+            process.exit(newer ? 0 : 1);
+          ' "$PKG" "$LATEST"; then
+            echo "::error::$PKG is not newer than latest ($LATEST). Publishing it under latest would move latest backwards. Refusing."
+            exit 1
+          fi
+          echo "$PKG is newer than latest ($LATEST)."
       # `prepublishOnly` runs the full `check` gate (build + lint + format:check + coverage).
       # `--provenance` requires `id-token: write` (above) and publishes a signed
       # provenance attestation. It works with both a token and OIDC Trusted Publishing.

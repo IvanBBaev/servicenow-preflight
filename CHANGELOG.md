@@ -615,6 +615,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The release workflow never moves `latest` backwards** (RR-17, OPS-16) —
+  before publishing a release (a version with no prerelease part), a new
+  `release.yml` step reads the package's `latest` dist-tag from the registry
+  and refuses the version unless it is newer; it also stops when the read
+  fails. A prerelease still goes to `next` and skips the check.
+  `docs/RELEASING.md` documents the dist-tag policy and the
+  `1.0.0-rc.N` → `1.0.0` release-candidate train.
+
 - **Repository files cannot redirect env credentials** (RR-27, SEC-3;
   **breaking** for a config file or registry whose instance URL disagrees with
   `SNPF_INSTANCE`, and for CI runs that took the instance or proxy from

@@ -4,6 +4,7 @@
  *    count, which wraps at 256) and scans paths that contain spaces.
  *  - REL-5: the composite action pins the npm package for every action ref.
  *  - REL-6: `release.yml` publishes a prerelease under the `next` dist-tag.
+ * RR-17 (OPS-16): a release is refused unless it is newer than `latest`.
  * RR-14 (OPS-14): `release.yml` has a manual dry-run rehearsal path, runs one
  * release at a time and ignores floating major tags.
  * The workflow shell blocks run for real, with `npx` / `npm` stubbed on PATH.
@@ -326,6 +327,98 @@ test("the release workflow has exactly one npm publish, and it passes --tag", ()
   );
   assert.equal(publishes.length, 1, publishes.join("\n"));
   assert.match(publishes[0], /--tag "\$DIST_TAG"/);
+});
+
+// ---------- RR-17 (OPS-16): latest only moves forward ----------
+
+/**
+ * Runs the "Keep the latest dist-tag moving forward" step for `version`
+ * against a registry whose `latest` is `latest` (`null`: the read fails).
+ */
+function forward(t, version, latest) {
+  const run = runBlock(
+    read(".github/workflows/release.yml"),
+    "- name: Keep the latest dist-tag moving forward",
+  );
+  const dir = scratch(t);
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const log = join(dir, "npm.log");
+  const answer =
+    latest === null
+      ? "echo 'npm error code ETIMEDOUT' >&2\nexit 1"
+      : `printf '%s\\n' '${latest}'`;
+  writeFileSync(
+    join(bin, "npm"),
+    `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\n${answer}\n`,
+  );
+  chmodSync(join(bin, "npm"), 0o755);
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ name: "servicenow-preflight", version }),
+  );
+  const script = join(dir, "forward.sh");
+  writeFileSync(script, run);
+  const res = spawnSync("bash", ["-eo", "pipefail", script], {
+    cwd: dir,
+    env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir },
+    encoding: "utf8",
+  });
+  const argv = existsSync(log) ? readFileSync(log, "utf8").trim() : null;
+  return { ...res, argv };
+}
+
+test(
+  "a release must be newer than latest; a prerelease never reads or moves latest",
+  { skip },
+  (t) => {
+    const ok = (version, latest) => {
+      const res = forward(t, version, latest);
+      assert.equal(res.status, 0, `${version} over ${latest}: ${res.stdout}`);
+      return res;
+    };
+    const refused = (version, latest, message) => {
+      const res = forward(t, version, latest);
+      assert.equal(res.status, 1, `${version} over ${latest}: ${res.stdout}`);
+      assert.match(res.stdout, message);
+    };
+    const first = ok("1.0.0", "0.5.0");
+    assert.equal(
+      first.argv,
+      ["view", "servicenow-preflight", "dist-tags.latest"].join("\n"),
+    );
+    ok("1.0.1", "1.0.0");
+    ok("1.1.0", "1.0.9");
+    ok("2.0.0", "1.10.3");
+    ok("1.10.0", "1.9.0");
+    ok("1.0.0+build.7", "0.5.0");
+    // latest wrongly on an rc of the same version: the release supersedes it.
+    ok("1.0.0", "1.0.0-rc.2");
+    const back = /is not newer than latest .* move latest backwards/;
+    refused("1.0.1", "1.1.0", back);
+    refused("1.9.0", "1.10.0", back);
+    refused("1.0.0", "1.0.0", back);
+    refused("1.0.0+build.8", "1.0.0", back);
+    refused("0.9.0", "1.0.0", back);
+    refused("1.0.0", null, /Could not read the latest dist-tag/);
+    refused("1.0.0", "", /Could not read the latest dist-tag/);
+    for (const rc of ["1.0.0-rc.1", "1.1.0-beta.0", "0.1.0-rc.1+b.1"]) {
+      const res = ok(rc, null);
+      assert.equal(res.argv, null, `${rc} read the registry`);
+      assert.match(res.stdout, /prerelease: it goes to next/);
+    }
+  },
+);
+
+test("the latest guard runs before the publish, in dry runs too", () => {
+  const text = read(".github/workflows/release.yml");
+  const guard = text.indexOf("- name: Keep the latest dist-tag moving forward");
+  assert.ok(guard > 0);
+  assert.ok(guard < text.indexOf("- name: Publish to npm"));
+  assert.doesNotMatch(
+    step(text, "Keep the latest dist-tag moving forward"),
+    /^\s+if:/m,
+  );
 });
 
 // ---------- RR-14 (OPS-14): rehearsal path, concurrency, tag filter ----------
