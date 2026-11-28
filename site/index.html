@@ -373,6 +373,7 @@
             </div>
             <pre><span class="tok-key">name:</span> ServiceNow preflight
 <span class="tok-key">on:</span> [workflow_dispatch, pull_request]
+<span class="tok-com"># fork PRs get no secrets; never pull_request_target + head checkout</span>
 <span class="tok-key">jobs:</span>
   preflight:
     runs-on: ubuntu-latest

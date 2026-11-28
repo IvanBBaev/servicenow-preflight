@@ -518,7 +518,7 @@ host. With any auth method or mTLS configured:
 - under CI (`CI`, `TF_BUILD`, `JENKINS_URL`, `TEAMCITY_VERSION` or `BUILDKITE`
   set, other than `0` or `false`) `.env` cannot set `SNPF_[<PREFIX>_]INSTANCE`,
   `_OAUTH_TOKEN_URL`, `_PROXY`, `_NO_PROXY`, `_MTLS_CA`, `_PRECEDENCE`,
-  `_ALLOWED_HOSTS`, `_ALLOW_INSECURE_HTTP`, `HTTPS_PROXY` or `NO_PROXY`: those
+  `_ALLOWED_HOSTS`, `_ALLOW_INSECURE_HTTP`, `_ALLOW_CONFIG_CODE`, `HTTPS_PROXY` or `NO_PROXY`: those
   keys are ignored with one stderr warning that names them (never their
   values). Set them in the CI environment instead. Credentials themselves may
   still come from `.env`;
@@ -1097,6 +1097,14 @@ commit SHA, a major tag or a branch, it runs the version in that checkout's
 `latest` (pass `version: latest` to opt in). Credentials are never inputs —
 pass them through `env:`.
 
+> **Untrusted pull requests.** Fork pull requests get no secrets under
+> `pull_request`, which is the safe default. Never pair `pull_request_target`
+> (or `workflow_run`) with a checkout of the pull request's head; keep the
+> credentials in a protected environment, set `SNPF_INSTANCE` and
+> `SNPF_ALLOWED_HOSTS` as CI variables, pass `--config` from a path the pull
+> request cannot change, and grant only the `permissions:` shown above. See the
+> [threat model](SECURITY.md#threat-model).
+
 | Input               | Default                | Meaning                                                 |
 | ------------------- | ---------------------- | ------------------------------------------------------- |
 | `version`           | the action's version   | npm version / tag, or a local package path              |
@@ -1538,6 +1546,10 @@ file; `npm run check` runs `gen:site -- --check` and fails when it is stale.
   third-party package, `acorn` pinned at 8.18.0 (MIT, no dependencies), the ES5
   parser behind the TM-3 gate's AST allowlist layer; the staging script refuses
   any other third-party package or version.
+
+The threat model — assets, trust boundaries, the credential flow per auth
+method, mitigations and residual risks — is in
+[SECURITY.md](SECURITY.md#threat-model).
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md). Contributions:
 [CONTRIBUTING.md](CONTRIBUTING.md). Community standards:

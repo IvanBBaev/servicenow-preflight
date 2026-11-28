@@ -1545,6 +1545,20 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
   result fails that check (not the whole run); JUnit output strips
   XML-invalid characters.
 
+### Documentation
+
+- **Threat model and credential flow** (RR-31, SEC-14) — `SECURITY.md` now
+  describes the assets, the trust boundaries (environment vs repository files
+  vs instance responses), the attackers considered, where each auth method's
+  credentials are read and sent, the mitigations with pointers to the code and
+  flags, and the residual risks and non-goals. A "Running on untrusted pull
+  requests" section, a README note beside the GitHub Action example and a
+  comment in the site's workflow sample warn against `pull_request_target` with
+  a head checkout and recommend protected environments, CI-level
+  `SNPF_INSTANCE` / `SNPF_ALLOWED_HOSTS`, a trusted `--config` path and minimal
+  `permissions:`. The README's list of `.env` keys ignored under CI now
+  includes `_ALLOW_CONFIG_CODE`.
+
 ### Security
 
 - **Executable config is opt-in** (RR-28, SEC-4) — **Breaking:** a
