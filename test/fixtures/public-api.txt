@@ -59,6 +59,7 @@
 ./checks type IncrementalSelection
 ./checks type InstanceSource
 ./checks value MAX_FINDINGS
+./checks type MissingInput
 ./checks type PreflightAuth
 ./checks type PreflightContext
 ./checks type PreflightReport

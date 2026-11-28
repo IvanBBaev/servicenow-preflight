@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import type { SnClient, TableQueryResult } from "../http/client.js";
 import {
   assertIdentifier,
@@ -137,9 +138,10 @@ export const updateSetCollisions: Check = {
     const updateSetId = ctx.updateSetId?.trim();
     const scope = ctx.scope?.trim();
     if (!updateSetId && !scope) {
-      return result(
-        "warn",
-        "No scope or update set set — skipping the update set collision check (pass a scope or an update set id to enable it).",
+      return skipForInput(
+        result,
+        "scopeOrUpdateSet",
+        "the update set collision check",
       );
     }
 

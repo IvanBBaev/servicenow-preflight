@@ -892,7 +892,7 @@ test("CLI run --all pretty names the failing instances and exits 1", () => {
     });
     assert.equal(res.status, 1);
     const failLine =
-      "✗ preflight: No checks matched the selection (ctx.select.only/skip); nothing was verified.";
+      '✗ preflight: No checks matched the selection (--only / --skip, or "select" in the config file); nothing was verified.';
     assert.equal(
       res.stdout,
       [

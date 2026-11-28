@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { isSysId, resolveScope } from "../http/query.js";
 import {
   errorResult,
@@ -53,10 +54,7 @@ export const tableNamespace: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the table namespace check (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the table namespace check");
     }
 
     try {

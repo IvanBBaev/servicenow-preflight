@@ -159,6 +159,12 @@ export interface Finding {
  */
 export type CheckResultKind = "check" | "runner" | "baseline";
 
+/**
+ * The run input a check skipped for lack of (RR-32): the target scope, the
+ * target update set, or either of the two.
+ */
+export type MissingInput = "scope" | "updateSet" | "scopeOrUpdateSet";
+
 /** Result produced by running a single check. */
 export interface CheckResult {
   name: string;
@@ -166,6 +172,11 @@ export interface CheckResult {
   message: string;
   /** Set on synthetic and baseline-accepted rows only; absent means `"check"`. */
   kind?: CheckResultKind;
+  /**
+   * Set when the check skipped because a run input is missing (RR-32); the
+   * pretty report groups such rows into one line naming the fix.
+   */
+  needs?: MissingInput;
   /**
    * The record-level findings behind the verdict, when the check reports them.
    * Omitted when there are none; capped at 500 by the runner.

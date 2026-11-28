@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import {
   SnAuthError,
   SnHttpError,
@@ -192,10 +193,7 @@ export const defaultSetLeakage: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No target scope set (PreflightContext.scope); nothing to verify — skipping the Default-set leakage check.",
-      );
+      return skipForInput(result, "scope", "the Default-set leakage check");
     }
 
     try {

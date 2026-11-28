@@ -5,6 +5,7 @@ import type {
   Finding,
   PreflightContext,
 } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import type { SnClient, TableQueryResult } from "../http/client.js";
 import {
   and,
@@ -342,10 +343,7 @@ export const connectionCredentials: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the connection & credential check (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the connection & credential check");
     }
 
     try {

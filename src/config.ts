@@ -139,15 +139,17 @@ export interface LoadedConfig {
    */
   allowedHosts?: readonly string[];
   /**
-   * Where each of `instanceUrl`, `updateSetId`, `proxy` and `noProxy` came
-   * from (F-X-8): `"file"` or `"env"`. A field with no value is absent. The CLI
-   * flag tier (`--instance`) sits above both and is applied by the CLI.
+   * Where each of `instanceUrl`, `updateSetId`, `proxy`, `noProxy` and `scope`
+   * came from (F-X-8, RR-32): `"file"` or `"env"`. A field with no value is
+   * absent. The CLI flag tier (`--instance`, `--scope`, `--update-set`) sits
+   * above both and is applied by the CLI.
    */
   sources: Partial<Record<PrecedenceField, "env" | "file">>;
 }
 
 /** The config fields an env variable can also supply (F-X-8). */
-type PrecedenceField = "instanceUrl" | "updateSetId" | "proxy" | "noProxy";
+type PrecedenceField =
+  "instanceUrl" | "updateSetId" | "proxy" | "noProxy" | "scope";
 
 /** Each env-suppliable config field and the env variable that mirrors it. */
 const PRECEDENCE_FIELDS: ReadonlyArray<
@@ -157,6 +159,7 @@ const PRECEDENCE_FIELDS: ReadonlyArray<
   ["updateSetId", "updateSet"],
   ["proxy", "proxy"],
   ["noProxy", "noProxy"],
+  ["scope", "scope"],
 ];
 
 /**
@@ -384,6 +387,8 @@ const ENV = {
   instance: "SNPF_INSTANCE",
   /** Target update set sys_id (mirrors the config file's `updateSetId`). */
   updateSet: "SNPF_UPDATE_SET",
+  /** Target app scope, name or sys_id (mirrors the config file's `scope`; RR-32). */
+  scope: "SNPF_SCOPE",
   /** Explicit auth selector (optional); overrides auto-detection. */
   auth: "SNPF_AUTH",
   user: "SNPF_USER",
@@ -1270,7 +1275,10 @@ export async function readConfigFile(
  * guard. Blank/absent values are skipped; a comma-separated languages string is
  * split and each code validated (matching how the i18n check reads them).
  */
-function assertSafeQueryInputs(config: PreflightConfig): void {
+function assertSafeQueryInputs(
+  config: PreflightConfig,
+  labels: { scope?: string; updateSetId?: string } = {},
+): void {
   const check = (value: unknown, label: string): void => {
     if (typeof value !== "string") return;
     const trimmed = value.trim();
@@ -1283,8 +1291,8 @@ function assertSafeQueryInputs(config: PreflightConfig): void {
       );
     }
   };
-  check(config.scope, "Config scope");
-  check(config.updateSetId, "Config updateSetId");
+  check(config.scope, labels.scope ?? "Config scope");
+  check(config.updateSetId, labels.updateSetId ?? "Config updateSetId");
   // Per-check entries override `options` for their check, so they carry the
   // same query-bound keys and get the same load-time guard.
   const optionSets: Array<[Record<string, unknown> | undefined, string]> = [
@@ -1653,7 +1661,17 @@ export async function loadConfig(
 
   // Fail closed at load time on config values that would inject into an encoded
   // query (SR-1), after env fallbacks so env-supplied values are covered too.
-  assertSafeQueryInputs(config);
+  // RR-32: an env-supplied value is named by its variable, not as a config key.
+  assertSafeQueryInputs(config, {
+    ...(sources.scope === "env"
+      ? { scope: suppliedEnvName(fullEnv, ENV.scope, opts.envPrefix) }
+      : {}),
+    ...(sources.updateSetId === "env"
+      ? {
+          updateSetId: suppliedEnvName(fullEnv, ENV.updateSet, opts.envPrefix),
+        }
+      : {}),
+  });
 
   const limits: RequestLimits = {};
   const maxInFlight = parseRequestLimit(

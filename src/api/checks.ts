@@ -15,6 +15,7 @@ export type {
   CheckSelection,
   Finding,
   FindingLocation,
+  MissingInput,
   PreflightAuth,
   PreflightContext,
   PreflightReport,

@@ -16,6 +16,7 @@ import {
   resolveScope,
 } from "./http/query.js";
 import type { Check, CheckResult, PreflightContext } from "./types.js";
+import { INPUT_HINT } from "./checks/needs-input.js";
 
 /**
  * Tables that hold instance or run state rather than application files: the
@@ -263,7 +264,7 @@ export async function changedTables(
     throw err;
   }
   throw new Error(
-    "--changed-since needs an update set (updateSetId / SNPF_UPDATE_SET) or a scope (the config file's scope) to read changes from.",
+    `--changed-since needs an update set or a scope to read changes from: ${INPUT_HINT.scopeOrUpdateSet}.`,
   );
 }
 
@@ -353,7 +354,7 @@ export async function planIncremental(
         name: INCREMENTAL_ROW,
         status: "fail",
         kind: "runner",
-        message: `The ${what} to read changes from was not found (or cannot be read), so changes since ${iso} are unknown. Fix the update set (updateSetId / SNPF_UPDATE_SET) or the scope.`,
+        message: `The ${what} to read changes from was not found (or cannot be read), so changes since ${iso} are unknown. Check the update set (--update-set, SNPF_UPDATE_SET or "updateSetId") or the scope (--scope, SNPF_SCOPE or "scope").`,
       },
     };
   }

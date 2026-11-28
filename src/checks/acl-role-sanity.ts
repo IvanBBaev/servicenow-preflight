@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import {
   SnAuthError,
   SnHttpError,
@@ -161,10 +162,7 @@ export const aclRoleSanity: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping ACL/role sanity (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the ACL/role sanity check");
     }
 
     try {

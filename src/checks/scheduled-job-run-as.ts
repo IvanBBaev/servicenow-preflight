@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import type { TableQueryResult } from "../http/client.js";
 import { resolveScope } from "../http/query.js";
 import {
@@ -70,10 +71,7 @@ export const scheduledJobRunAs: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the Scheduled Job 'Run as' gate (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the Scheduled Job 'Run as' gate");
     }
 
     try {

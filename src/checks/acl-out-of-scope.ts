@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { and, eq, isSysId, resolveScope } from "../http/query.js";
 import {
   errorResult,
@@ -69,10 +70,7 @@ export const aclOutOfScope: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the out-of-scope ACL check (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the out-of-scope ACL check");
     }
 
     try {

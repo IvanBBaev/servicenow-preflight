@@ -110,8 +110,8 @@ test("warns when no scope is set (nothing to verify)", async () => {
     http: makeHttp(),
   });
   assert.equal(result.status, "warn");
-  assert.match(result.message, /no target scope/i);
-  assert.match(result.message, /skipping/i);
+  assert.equal(result.needs, "scope");
+  assert.match(result.message, /^No scope set, so .+ was skipped/);
 });
 
 test("passes on a clean zero — scope changes live only in real update sets", async () => {

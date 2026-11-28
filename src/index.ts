@@ -453,7 +453,7 @@ export async function runPreflight(
     const message =
       checks.length === 0
         ? "No checks were supplied to runPreflight; nothing was verified."
-        : "No checks matched the selection (ctx.select.only/skip); nothing was verified.";
+        : 'No checks matched the selection (--only / --skip, or "select" in the config file); nothing was verified.';
     return {
       ok: false,
       results: [{ name: "preflight", status: "fail", message, kind: "runner" }],

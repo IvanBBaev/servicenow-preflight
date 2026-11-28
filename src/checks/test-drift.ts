@@ -97,7 +97,7 @@ export const testDrift: Check = {
     if (!source || !target) {
       return makeResult(
         "warn",
-        "No source/target manifest to compare (set ctx.manifest and ctx.driftTarget, or use `snpf drift`); skipping.",
+        "No source and target manifests to compare, so the test drift check was skipped. Run `snpf drift` to compare two instances (from the library, pass both `manifest` and `driftTarget`).",
       );
     }
 

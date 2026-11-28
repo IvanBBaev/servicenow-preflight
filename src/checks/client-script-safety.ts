@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { resolveScope } from "../http/query.js";
 import { errorResult } from "./cert-common.js";
 import {
@@ -129,10 +130,7 @@ export const clientScriptSafety: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the client script safety scan (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the client script safety scan");
     }
 
     try {

@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`run --scope` / `--update-set`, `SNPF_SCOPE`, and one line for the
+  no-scope skips** (RR-32, DX-3 / CUS-16 / CUS-17 / PO-4) — a run can now
+  target the app from the command line: `--scope <app>` (name or sys_id) wins
+  over the registry entry, the config file and the new `SNPF_SCOPE`;
+  `--update-set <sys_id>` wins over `updateSetId` / `SNPF_UPDATE_SET`. A value
+  outside `[A-Za-z0-9_.-]` is exit `2` and names its source; `--scope` on any
+  command but `init` / `run`, or `--update-set` on any but `run`, is exit `2`.
+  The GitHub Action gains `scope` and `update-set` inputs. Every check that
+  skips for a missing scope or update set now says what was skipped, why, and
+  every way to supply the input (flag, env variable, config key), and its row
+  carries a new `needs` field (`scope`, `updateSet` or `scopeOrUpdateSet`;
+  added to the report schema; the type is `MissingInput` from
+  `servicenow-preflight/checks`). The pretty report folds three or more skips
+  for the same input into one line that names the checks and the fix once;
+  the rows, the other formats and the summary counts are unchanged. CLI
+  output no longer names library fields (`PreflightContext.*`, `ctx.*`): the
+  instance-URL, selection, test-drift and `--changed-since` messages were
+  reworded too.
+
 - **GitHub Release with notes, SBOM and attestation** (RR-16, OPS-15,
   ADD-20) — after a real publish, a new `github-release` job in `release.yml`
   downloads the tarball npm serves, refuses it unless its sha512 equals the

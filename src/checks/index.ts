@@ -106,7 +106,7 @@ export const instanceUrlConfigured: Check = {
         name: "instance-url-configured",
         status: "fail",
         message:
-          "No instance URL provided (pass --instance or set PreflightContext.instanceUrl).",
+          'No instance URL set, so nothing was checked. Pass --instance <url>, set SNPF_INSTANCE, or add "instanceUrl" to the config file.',
       };
     }
 

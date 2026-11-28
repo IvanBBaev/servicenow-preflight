@@ -69,6 +69,16 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["init"],
   },
   {
+    flags: "--scope <app>",
+    desc: "Target app scope (name or sys_id) for this run",
+    commands: ["run"],
+  },
+  {
+    flags: "--update-set <sys_id>",
+    desc: "Target update set for this run",
+    commands: ["run"],
+  },
+  {
     flags: "-e, --env <name>",
     desc: "Registry instance (same as the [env] positional)",
     commands: NETWORKED,
@@ -325,9 +335,9 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
       "[env] [options]      (run is the default command)",
     ],
     summary: "Run the checks against an instance and print a report.",
-    env: "SNPF_INSTANCE, SNPF_UPDATE_SET, SNPF_PRECEDENCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
+    env: "SNPF_INSTANCE, SNPF_SCOPE, SNPF_UPDATE_SET, SNPF_PRECEDENCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
     examples: [
-      "snpf run -i https://dev12345.service-now.com",
+      "snpf run -i https://dev12345.service-now.com --scope x_acme_app",
       "snpf run prod --format sarif --output junit=preflight.xml",
     ],
     exit: "0 pass, 1 a check failed, 2 usage error, 3 runtime error, 130 Ctrl-C",

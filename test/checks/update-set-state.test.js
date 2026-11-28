@@ -32,11 +32,13 @@ test("update-set-state: the no-update-set message names the real mechanisms (U-1
   const result = await updateSetState.run({ instanceUrl: INSTANCE, http });
   assert.equal(result.status, "warn");
   // It must point at the mechanisms that actually exist...
+  // (RR-32: the --update-set flag now exists, and the message names no
+  // library field).
+  assert.match(result.message, /--update-set <sys_id>/);
   assert.match(result.message, /SNPF_UPDATE_SET/);
   assert.match(result.message, /updateSetId/);
-  assert.match(result.message, /PreflightContext\.updateSetId/);
-  // ...and never suggest a non-existent CLI flag.
-  assert.doesNotMatch(result.message, /--update-set/);
+  assert.doesNotMatch(result.message, /PreflightContext/);
+  assert.equal(result.needs, "updateSet");
 });
 
 test("update-set-state: passes when set is complete with changes", async () => {

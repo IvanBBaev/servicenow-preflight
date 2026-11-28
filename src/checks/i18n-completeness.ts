@@ -4,6 +4,7 @@ import type {
   Finding,
   PreflightContext,
 } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { SnAuthError, SnHttpError, SnNetworkError } from "../http/client.js";
 import { and, eq, resolveScope } from "../http/query.js";
 import { o } from "../options/dsl.js";
@@ -239,10 +240,7 @@ export const i18nCompleteness: Check = {
   async run(ctx: PreflightContext): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No target scope set (PreflightContext.scope); skipping i18n completeness check.",
-      );
+      return skipForInput(result, "scope", "the i18n completeness check");
     }
 
     const languages = readLanguages(ctx);

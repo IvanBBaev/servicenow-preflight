@@ -1,4 +1,5 @@
 import type { Check, CheckResult, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import {
   SnAuthError,
   SnHttpError,
@@ -239,10 +240,7 @@ export const updateSetState: Check = {
   async run(ctx) {
     const updateSetId = ctx.updateSetId?.trim();
     if (!updateSetId) {
-      return result(
-        "warn",
-        'No update set specified (set SNPF_UPDATE_SET, add "updateSetId" to the config file, or set PreflightContext.updateSetId); skipping the update-set state check.',
-      );
+      return skipForInput(result, "updateSet", "the update-set state check");
     }
 
     let sets: BatchSet[];

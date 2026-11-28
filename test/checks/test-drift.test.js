@@ -29,7 +29,7 @@ test("warns when neither manifest is present (single-instance run)", () => {
   const result = testDrift.run({});
   assert.equal(result.name, "test-drift");
   assert.equal(result.status, "warn");
-  assert.match(result.message, /No source\/target manifest/);
+  assert.match(result.message, /No source and target manifests to compare/);
 });
 
 test("warns when only the source manifest is present", () => {
@@ -37,7 +37,7 @@ test("warns when only the source manifest is present", () => {
     manifest: manifest("staging", [["x/a", "A"]]),
   });
   assert.equal(result.status, "warn");
-  assert.match(result.message, /No source\/target manifest/);
+  assert.match(result.message, /No source and target manifests to compare/);
 });
 
 test("warns when only the drift target manifest is present", () => {
@@ -45,7 +45,7 @@ test("warns when only the drift target manifest is present", () => {
     driftTarget: manifest("prod", [["x/a", "A"]]),
   });
   assert.equal(result.status, "warn");
-  assert.match(result.message, /No source\/target manifest/);
+  assert.match(result.message, /No source and target manifests to compare/);
 });
 
 test("fails when an active source test is missing on the promote target", () => {

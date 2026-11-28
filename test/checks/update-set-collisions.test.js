@@ -93,7 +93,7 @@ test("is registered as a blocker over the update set tables", () => {
 test("warns and skips with neither a scope nor an update set id", async () => {
   const { result, calls } = await run({ scope: " " });
   assert.equal(result.status, "warn");
-  assert.match(result.message, /No scope or update set set/);
+  assert.match(result.message, /No scope or update set given/);
   assert.equal(calls.length, 0);
 });
 

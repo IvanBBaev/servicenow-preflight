@@ -32,6 +32,14 @@ inputs:
     description: Config file path (`--config`).
     required: false
     default: ""
+  scope:
+    description: Target app scope, name or sys_id (`--scope`). Without a scope the app checks skip.
+    required: false
+    default: ""
+  update-set:
+    description: Target update set sys_id (`--update-set`).
+    required: false
+    default: ""
   only:
     description: Comma-separated checks to run (`--only`).
     required: false
@@ -116,6 +124,8 @@ runs:
         SNPF_ACTION_ARGS: ${{ inputs.args }}
         SNPF_ACTION_INSTANCE: ${{ inputs.instance }}
         SNPF_ACTION_CONFIG: ${{ inputs.config }}
+        SNPF_ACTION_SCOPE: ${{ inputs.scope }}
+        SNPF_ACTION_UPDATE_SET: ${{ inputs.update-set }}
         SNPF_ACTION_ONLY: ${{ inputs.only }}
         SNPF_ACTION_SKIP: ${{ inputs.skip }}
         SNPF_ACTION_FAIL_ON: ${{ inputs.fail-on }}
@@ -151,6 +161,8 @@ runs:
         read -r -a cli <<< "$SNPF_ACTION_ARGS"
         [ -n "$SNPF_ACTION_INSTANCE" ] && cli+=(--env "$SNPF_ACTION_INSTANCE")
         [ -n "$SNPF_ACTION_CONFIG" ] && cli+=(--config "$SNPF_ACTION_CONFIG")
+        [ -n "$SNPF_ACTION_SCOPE" ] && cli+=(--scope "$SNPF_ACTION_SCOPE")
+        [ -n "$SNPF_ACTION_UPDATE_SET" ] && cli+=(--update-set "$SNPF_ACTION_UPDATE_SET")
         [ -n "$SNPF_ACTION_ONLY" ] && cli+=(--only "$SNPF_ACTION_ONLY")
         [ -n "$SNPF_ACTION_SKIP" ] && cli+=(--skip "$SNPF_ACTION_SKIP")
         [ -n "$SNPF_ACTION_REPLAY" ] && cli+=(--replay "$SNPF_ACTION_REPLAY")

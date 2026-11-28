@@ -51,36 +51,22 @@ npx servicenow-preflight        # run the default suite (short alias: snpf)
 ```text
 ✓ instance-url-configured: Instance URL looks good: https://dev12345.service-now.com
 ✓ connectivity-auth: Instance is reachable and the credentials authenticate.
-! update-set-state: No update set specified (set SNPF_UPDATE_SET, add "updateSetId" to the config file, or set PreflightContext.updateSetId); skipping the update-set state check.
-! default-set-leakage: No target scope set (PreflightContext.scope); nothing to verify — skipping the Default-set leakage check.
+! update-set-state: No update set given, so the update-set state check was skipped: it inspects one update set. To run it, pass --update-set <sys_id>, set SNPF_UPDATE_SET, or add "updateSetId" to the config file.
+! 28 checks skipped because no scope is set: default-set-leakage, i18n-completeness, acl-role-sanity, client-callable-acl, rest-endpoint-security, script-field-exposure, scheduled-job-run-as, mobile-menu-hygiene, table-crud-acl, ui-page-acl, ui-action-gating, table-namespace, portal-roles, acl-out-of-scope, module-roles, script-hygiene, hardcoded-identifiers, client-script-safety, property-privacy, inactive-artifacts, notification-conditions, log-leftovers, deprecated-apis, cors-rules, table-access-settings, cross-scope-privileges, connection-credentials, secret-in-scripts. To run them, pass --scope <app> (the scope name or sys_id), set SNPF_SCOPE, or add "scope" to the config file.
 ✓ remote-set-preview: No pending retrieved update sets on the target instance — nothing awaiting preview or commit.
 ✓ atf-enablement: ATF test execution is enabled ("sn_atf.runner.enabled" is "true").
 ! atf-run: No ATF suite configured (set options.atfSuites or options.atfSuiteId); skipping.
 ! scoped-app-deps: No required apps declared (set options.requiredApps to verify dependencies); skipping.
-! i18n-completeness: No target scope set (PreflightContext.scope); skipping i18n completeness check.
-! acl-role-sanity: No scope set — skipping ACL/role sanity (pass a scope to enable it).
-! client-callable-acl: No scope set — skipping the client-callable Script Include ACL gate (pass a scope to enable it).
-! rest-endpoint-security: No scope set — skipping the scripted REST security gate (pass a scope to enable it).
-! script-field-exposure: No scope set — skipping the script-field write ACL gate (pass a scope to enable it).
-! scheduled-job-run-as: No scope set — skipping the Scheduled Job 'Run as' gate (pass a scope to enable it).
-! mobile-menu-hygiene: No scope set — skipping the mobile menu/module gate (pass a scope to enable it).
-! table-crud-acl: No scope set — skipping the table CRUD ACL gate (pass a scope to enable it).
-! ui-page-acl: No scope set — skipping the UI Page read ACL gate (pass a scope to enable it).
-! ui-action-gating: No scope set — skipping the UI Action gating check (pass a scope to enable it).
-! table-namespace: No scope set — skipping the table namespace check (pass a scope to enable it).
-! portal-roles: No scope set — skipping the Service Portal widget/page roles check (pass a scope to enable it).
-! acl-out-of-scope: No scope set — skipping the out-of-scope ACL check (pass a scope to enable it).
-! module-roles: No scope set — skipping the navigator module roles check (pass a scope to enable it).
-! script-hygiene: No scope set — skipping the Fix Script / Script Include hygiene check (pass a scope to enable it).
-! hardcoded-identifiers: No scope set — skipping the hard-coded identifier scan (pass a scope to enable it).
-! client-script-safety: No scope set — skipping the client script safety scan (pass a scope to enable it).
-! property-privacy: No scope set — skipping the system property privacy check (pass a scope to enable it).
-! inactive-artifacts: No scope set — skipping the inactive artifact sweep (pass a scope to enable it).
-! notification-conditions: No scope set — skipping the Notification condition check (pass a scope to enable it).
-! log-leftovers: No scope set — skipping the log leftover scan (pass a scope to enable it).
-! deprecated-apis: No scope set — skipping the deprecated API scan (pass a scope to enable it).
+✓ platform-release: Instance runs Yokohama.
+! update-set-collisions: No scope or update set given, so the update set collision check was skipped: it needs one of them to know which changes to compare. To run it, pass --scope <app> or --update-set <sys_id> (or set SNPF_SCOPE / SNPF_UPDATE_SET, or "scope" / "updateSetId" in the config file).
 
-4 passed, 26 warnings, 0 failed
+5 passed, 32 warnings, 0 failed
+```
+
+Most checks read only your app's records, so point the run at your app's scope:
+
+```bash
+npx servicenow-preflight --scope x_acme_app   # or SNPF_SCOPE=x_acme_app, or "scope" in the config
 ```
 
 Two identical binaries ship — `servicenow-preflight` and the alias `snpf`. Out
@@ -235,6 +221,8 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-i`, `--instance <url>`      | Target instance URL (single-instance, no registry); a bare host gets `https://`.                                                                                                 |
 | `-e`, `--env <name>`          | Select a registry instance (same as positional).                                                                                                                                 |
+| `--scope <app>`               | `run`: target app scope (name or sys_id), above the registry entry, the config file and `SNPF_SCOPE`. `init`: the scope written to the config.                                   |
+| `--update-set <sys_id>`       | `run`: target update set, above the config file and `SNPF_UPDATE_SET`.                                                                                                           |
 | `--all`                       | `run`: sweep every instance in the registry.                                                                                                                                     |
 | `--registry <path>`           | Registry file (default `.preflight/instances.json`); see below.                                                                                                                  |
 | `--config <path>`             | Config file (default: auto-discovered).                                                                                                                                          |
@@ -314,9 +302,13 @@ seen; target an update set when deletions matter. It composes with `--only` / `-
 `--write-baseline` (exit 2), since the baseline would be partial. Git refs are
 not supported.
 
-`--instance`, `--only` and `--skip` override the matching config-file values. The
-`scope` and `updateSetId` a run targets come from the config file (or the
-programmatic context), **not** from CLI flags.
+`--instance`, `--only` and `--skip` override the matching config-file values.
+The `scope` a run targets is `--scope`, else the registry entry's `scope`, else
+the config file's `scope` / `SNPF_SCOPE`; the update set is `--update-set`, else
+the config file's `updateSetId` / `SNPF_UPDATE_SET`. Both must be plain
+identifiers (`[A-Za-z0-9_.-]`); anything else exits `2`. Without a scope, the
+checks that read only the app's records skip with a `warn`, and the pretty
+report folds three or more such skips into one line naming the fix.
 
 ### Diagnostics
 
@@ -465,8 +457,9 @@ config file is refused.
 > requires the OAuth registry record (`oauth_entity`) to be bound to an
 > integration user — without that binding the grant returns no token.
 
-Beyond the matrix inputs: `SNPF_INSTANCE`, `SNPF_UPDATE_SET`, `SNPF_PROXY` and
-`SNPF_NO_PROXY` supply `instanceUrl`, `updateSetId`, `proxy` and `noProxy`
+Beyond the matrix inputs: `SNPF_INSTANCE`, `SNPF_SCOPE`, `SNPF_UPDATE_SET`,
+`SNPF_PROXY` and `SNPF_NO_PROXY` supply `instanceUrl`, `scope`, `updateSetId`,
+`proxy` and `noProxy`
 (precedence below); `SNPF_AUTH` forces a method — `basic`, `token`, `apikey`,
 `oauth-password`, `oauth-client`, `oauth-refresh` or `oauth-jwt` (case-insensitive;
 `bearer` and `oauth` are aliases of `token`; any other value exits `2`); JWT
@@ -1085,6 +1078,7 @@ jobs:
           SNPF_USER: ${{ secrets.SNPF_USER }}
           SNPF_PASS: ${{ secrets.SNPF_PASS }}
         with:
+          scope: x_acme_app # without a scope the app checks skip
           fail-on: warn
       - if: always()
         run: echo "pass=${{ steps.preflight.outputs.pass }} fail=${{ steps.preflight.outputs.fail }}"
@@ -1111,6 +1105,8 @@ pass them through `env:`.
 | `args`              | `run`                  | subcommand and extra flags, split on spaces             |
 | `instance`          |                        | registry instance (`--env`)                             |
 | `config`            |                        | config file (`--config`)                                |
+| `scope`             |                        | target app scope, name or sys_id (`--scope`)            |
+| `update-set`        |                        | target update set sys_id (`--update-set`)               |
 | `only` / `skip`     |                        | comma-separated check names                             |
 | `fail-on`           | `fail`                 | exit threshold: `fail` or `warn`                        |
 | `sarif`             | `true`                 | upload SARIF (needs `security-events: write`)           |

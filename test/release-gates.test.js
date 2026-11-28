@@ -148,7 +148,10 @@ const ACTION_RUN = runBlock(read("action.yml"), "- id: run");
  * Runs the action's `run` step with `npx` stubbed. Returns the exit status,
  * stdout, the package spec npx was asked for (or null) and GITHUB_OUTPUT.
  */
-function runAction(t, { ref, version = "", actionPkg }) {
+function runAction(
+  t,
+  { ref, version = "", actionPkg, scope = "", updateSet = "" },
+) {
   const dir = scratch(t);
   const { bin, log } = stub(dir, "npx");
   const actionPath = join(dir, "action");
@@ -169,6 +172,8 @@ function runAction(t, { ref, version = "", actionPkg }) {
     SNPF_ACTION_ARGS: "run",
     SNPF_ACTION_INSTANCE: "",
     SNPF_ACTION_CONFIG: "",
+    SNPF_ACTION_SCOPE: scope,
+    SNPF_ACTION_UPDATE_SET: updateSet,
     SNPF_ACTION_ONLY: "",
     SNPF_ACTION_SKIP: "",
     SNPF_ACTION_FAIL_ON: "fail",
@@ -180,19 +185,37 @@ function runAction(t, { ref, version = "", actionPkg }) {
   };
   const res = spawnSync("bash", [script], { cwd: dir, env, encoding: "utf8" });
   let pkg = null;
+  let argv = [];
   if (existsSync(log)) {
-    const argv = readFileSync(log, "utf8").split("\n");
+    argv = readFileSync(log, "utf8").split("\n");
     pkg = argv[argv.indexOf("--package") + 1];
   }
   return {
     status: res.status,
     stdout: res.stdout,
     pkg,
+    argv,
     output: readFileSync(output, "utf8"),
   };
 }
 
 const PKG = { name: "servicenow-preflight", version: "1.4.0" };
+
+test("the scope and update-set inputs reach the CLI (RR-32)", { skip }, (t) => {
+  const { argv } = runAction(t, {
+    ref: "v1.2.3",
+    actionPkg: PKG,
+    scope: "x_acme_app",
+    updateSet: "0123456789abcdef0123456789abcdef",
+  });
+  assert.equal(argv[argv.indexOf("--scope") + 1], "x_acme_app");
+  assert.equal(
+    argv[argv.indexOf("--update-set") + 1],
+    "0123456789abcdef0123456789abcdef",
+  );
+  const bare = runAction(t, { ref: "v1.2.3", actionPkg: PKG }).argv;
+  assert.ok(!bare.includes("--scope") && !bare.includes("--update-set"));
+});
 
 test("a release tag ref runs the tag's version", { skip }, (t) => {
   assert.equal(

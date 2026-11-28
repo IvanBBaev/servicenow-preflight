@@ -5,6 +5,7 @@ import type {
   Finding,
   PreflightContext,
 } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import type { TableQueryResult } from "../http/client.js";
 import { resolveScope } from "../http/query.js";
 import {
@@ -181,9 +182,10 @@ export const portalRoles: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the Service Portal widget/page roles check (pass a scope to enable it).",
+      return skipForInput(
+        result,
+        "scope",
+        "the Service Portal widget/page roles check",
       );
     }
 

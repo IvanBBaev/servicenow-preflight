@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import type { SnClient } from "../http/client.js";
 import {
   and,
@@ -135,10 +136,7 @@ export const moduleRoles: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the navigator module roles check (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the navigator module roles check");
     }
 
     try {

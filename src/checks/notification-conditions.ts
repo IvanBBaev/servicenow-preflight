@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { and, eq, resolveScope } from "../http/query.js";
 import {
   conditionGates,
@@ -75,10 +76,7 @@ export const notificationConditions: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the Notification condition check (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the Notification condition check");
     }
 
     try {

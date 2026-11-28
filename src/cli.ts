@@ -46,6 +46,7 @@ import { promptInit } from "./init-prompt.js";
 import { describeIssue, validateConfig } from "./options/config-schema.js";
 import { fileURLToPath } from "node:url";
 import { runPreflight, selectChecks } from "./index.js";
+import { INPUT_HINT, prettyResultLines } from "./checks/needs-input.js";
 import { doctorChecks, type InstanceSource } from "./doctor.js";
 import {
   assertCredentialTarget,
@@ -77,6 +78,7 @@ import {
   RecordingError,
 } from "./fixtures/recording.js";
 import { PLACEHOLDER_ORIGIN } from "./fixtures/redact.js";
+import { isSafeIdentifier } from "./http/query.js";
 import { replayTransport } from "./fixtures/replay.js";
 import { formatJUnit, formatJUnitSuites } from "./report/junit.js";
 import {
@@ -172,6 +174,7 @@ const FORMATS: readonly OutputFormat[] = [
 const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--out",
   "--scope",
+  "--update-set",
   "--ci",
   "--auth",
   "--baseline",
@@ -204,6 +207,7 @@ const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
   "--env",
   "--config",
   "--scope",
+  "--update-set",
   "--concurrency",
   "--max-inflight",
   "--rps",
@@ -291,8 +295,13 @@ interface ParsedArgs {
   out?: string;
   /** `config migrate`: rewrite the config file in place. */
   write: boolean;
-  /** `init`: application scope for the config / registry. */
+  /**
+   * `init`: application scope for the config / registry. `run`: the target
+   * scope for this run, above the registry and the config file (RR-32).
+   */
   scope?: string;
+  /** `run`: target update set sys_id, above the config file (RR-32). */
+  updateSet?: string;
   /** `init`: CI pipeline to scaffold. */
   ci?: InitCi;
   /** `init`: auth kind (decides only the env names printed). */
@@ -660,6 +669,9 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--scope":
         args.scope = takeValue(arg);
         break;
+      case "--update-set":
+        args.updateSet = takeValue(arg);
+        break;
       case "--ci":
         args.ci = parseInitCi(takeValue(arg));
         break;
@@ -833,6 +845,8 @@ function parseArgs(argv: string[]): ParsedArgs {
           args.severity = { ...args.severity, [name]: level };
         } else if (arg?.startsWith("--scope=")) {
           args.scope = arg.slice("--scope=".length);
+        } else if (arg?.startsWith("--update-set=")) {
+          args.updateSet = arg.slice("--update-set=".length);
         } else if (arg?.startsWith("--ci=")) {
           args.ci = parseInitCi(arg.slice("--ci=".length));
         } else if (arg?.startsWith("--auth=")) {
@@ -1137,8 +1151,11 @@ function render(
     case "sarif":
       return formatSarif(report, undefined, opts);
     default: {
-      const lines = report.results.map(
+      // RR-32: same-input skips fold into one line naming the fix once.
+      const lines = prettyResultLines(
+        report.results,
         (r) => `${STATUS_ICON[r.status]} ${r.name}: ${r.message}`,
+        STATUS_ICON.warn,
       );
       const { pass, warn, fail } = report.summary;
       lines.push("");
@@ -1787,7 +1804,8 @@ async function runOneInstance(
       envPrefix: target.envPrefix,
     });
   }
-  const scope = target.scope ?? loaded.config.scope;
+  // RR-32: flag > registry entry > config file / env.
+  const scope = args.scope?.trim() || (target.scope ?? loaded.config.scope);
   const manifest = target.name
     ? await loadManifest(target.name, cwd)
     : undefined;
@@ -1896,7 +1914,7 @@ async function runOneInstance(
     tls: loaded.tls,
     http,
     scope,
-    updateSetId: loaded.config.updateSetId,
+    updateSetId: args.updateSet?.trim() || loaded.config.updateSetId,
     instance: target.name,
     manifest,
     select,
@@ -1910,7 +1928,7 @@ async function runOneInstance(
   if (args.changedSince !== undefined) {
     if (!ctx.updateSetId?.trim() && !ctx.scope?.trim()) {
       throw new UsageError(
-        "--changed-since needs an update set (updateSetId / SNPF_UPDATE_SET) or a scope (the config file's scope) to read changes from.",
+        `--changed-since needs an update set or a scope to read changes from: ${INPUT_HINT.scopeOrUpdateSet}.`,
       );
     }
     incremental = await planIncremental(
@@ -2669,16 +2687,42 @@ async function main(): Promise<void> {
   }
   if (
     args.command !== "init" &&
-    (args.scope !== undefined ||
-      args.ci !== undefined ||
+    (args.ci !== undefined ||
       args.auth !== undefined ||
       args.multi ||
       args.yes ||
       args.check)
   ) {
     throw new UsageError(
-      `--scope / --ci / --auth / --multi / --yes / --check apply to init only, not ${args.command}.`,
+      `--ci / --auth / --multi / --yes / --check apply to init only, not ${args.command}.`,
     );
+  }
+  // RR-32: --scope targets init's config and a run; --update-set a run only.
+  if (
+    args.scope !== undefined &&
+    args.command !== "init" &&
+    args.command !== "run"
+  ) {
+    throw new UsageError(
+      `--scope applies to init and run only, not ${args.command}.`,
+    );
+  }
+  if (args.updateSet !== undefined && args.command !== "run") {
+    throw new UsageError(
+      `--update-set applies to run only, not ${args.command}.`,
+    );
+  }
+  if (args.command === "run") {
+    for (const [flag, value, expected] of [
+      ["--scope", args.scope, "the scope name (e.g. x_acme_app) or its sys_id"],
+      ["--update-set", args.updateSet, "the update set's 32-character sys_id"],
+    ] as const) {
+      if (value !== undefined && !isSafeIdentifier(value.trim())) {
+        throw new UsageError(
+          `${flag} "${value}" contains characters outside [A-Za-z0-9_.-]. Pass ${expected}.`,
+        );
+      }
+    }
   }
   switch (args.command) {
     case "init":

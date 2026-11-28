@@ -1,4 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
+import { skipForInput } from "./needs-input.js";
 import { and, eq, resolveScope } from "../http/query.js";
 import type { TableQueryResult } from "../http/client.js";
 import {
@@ -63,10 +64,7 @@ export const mobileMenuHygiene: Check = {
   async run(ctx): Promise<CheckResult> {
     const scope = ctx.scope?.trim();
     if (!scope) {
-      return result(
-        "warn",
-        "No scope set — skipping the mobile menu/module gate (pass a scope to enable it).",
-      );
+      return skipForInput(result, "scope", "the mobile menu/module gate");
     }
 
     try {
