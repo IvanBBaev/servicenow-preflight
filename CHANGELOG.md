@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Labelled script-scan corpus with precision/recall floors** (RR-26,
+  SA-10a / V3-D14) — `test/fixtures/corpus/` holds a synthetic, labelled
+  corpus for `secret-in-scripts` (75 cases: 43 positive, 32 negative) and
+  `client-script-safety` (51 cases: 25 positive, 26 negative), covering every
+  pattern id across server and client tables. The corpus test runs the real
+  checks against a fake instance seeded with every case. It scores each finding by
+  `pattern@line` against the labels and fails when a check's precision or
+  recall Wilson 95% lower bound drops below its floor in `floors.json`, or
+  when the corpus shrinks. It also fails when the cases the check gets wrong
+  differ from the declared `gap=` cases (two known gaps per check are labelled
+  honestly). Measured today: `secret-in-scripts` 0.977 / 0.977 (LB 0.882),
+  `client-script-safety` 0.962 / 0.962 (LB 0.811). The floors are provisional
+  at those lower bounds until the owner signs them. Provider token shapes are
+  assembled at run time, so no secret-shaped literal sits in the repository.
+  `npm run corpus` runs the corpus alone; `npm test` (and CI) runs it too.
 - **Least-privilege read recipe** (RR-36, SN-23 / CUS-1) —
   `docs/required-access.md` lists every table each default check reads, per
   check and per table, with the out-of-box roles observed to hold a read ACL

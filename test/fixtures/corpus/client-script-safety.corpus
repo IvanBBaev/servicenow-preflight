@@ -1,0 +1,155 @@
+# Labelled synthetic corpus for the client-script-safety check (RR-26, SA-10a).
+#
+# Format: each case starts with a header line
+#   //// case <id> table=<table> [field=<field>] expect=<pattern>@<line>[,...]|none [active=false] [client=true] [gap=fn|fp]
+# and its script body runs to the next header. <line> counts from the first
+# body line (1). Labels are ground truth for certification rule 2.8 (dynamic
+# code or GlideRecord in the browser, GlideScopedEvaluator on the server) — not
+# what the check does today; a case the check gets wrong carries `gap=`.
+
+//// case eval-global table=sys_script_client expect=eval@2
+function onChange(control, oldValue, newValue, isLoading) {
+  eval(g_form.getValue("u_expr"));
+}
+//// case eval-window table=sys_script_client expect=eval@1
+var r = window.eval(code);
+//// case eval-self table=sys_ui_script expect=eval@1
+self.eval(src);
+//// case eval-top table=sys_ui_script expect=eval@1
+var v = top.eval("1 + 1");
+//// case eval-set-timeout-string table=sys_script_client expect=eval@1
+setTimeout("refreshForm()", 500);
+//// case eval-set-interval-string table=sys_ui_script expect=eval@1
+setInterval('poll()', 1000);
+//// case eval-indirect table=sys_ui_script expect=eval@1
+(0, eval)(src);
+//// case eval-bracket table=sys_ui_script expect=eval@1
+window["eval"](src);
+//// case eval-ui-policy-false table=sys_ui_policy field=script_false expect=eval@2
+function onCondition() {
+  eval(g_scratchpad.rule);
+}
+//// case eval-ui-action-client table=sys_ui_action expect=eval@2 client=true
+function runClient() {
+  eval(g_form.getValue("u_cmd"));
+}
+//// case eval-workspace-client table=sys_ui_action field=client_script_v2 expect=eval@2
+function onClick(g_form) {
+  eval(g_form.getValue("u_cmd"));
+}
+//// case eval-alias table=sys_ui_script expect=eval@2 gap=fn
+var run = eval;
+run(src);
+//// case function-ctor-new table=sys_script_client expect=function-ctor@1
+var f = new Function("a", "return a * 2");
+//// case function-ctor-call table=sys_ui_script expect=function-ctor@1
+var g = Function("return this")();
+//// case function-ctor-window table=sys_ui_script expect=function-ctor@1
+window.Function(body)();
+//// case function-ctor-bracket table=sys_ui_script expect=function-ctor@1
+globalThis["Function"](body);
+//// case gliderecord-client-script table=sys_script_client expect=client-gliderecord@2
+function onLoad() {
+  var gr = new GlideRecord("incident");
+  gr.get(g_form.getUniqueValue());
+}
+//// case gliderecord-ui-script table=sys_ui_script expect=client-gliderecord@3
+var helper = {
+  load: function (id) {
+    var gr = new  GlideRecord('task');
+    return gr.get(id);
+  },
+};
+//// case gliderecord-ui-policy table=sys_ui_policy field=script_true expect=client-gliderecord@2
+function onCondition() {
+  var gr = new GlideRecord("sys_user");
+  gr.query();
+}
+//// case client-mixed table=sys_script_client expect=client-gliderecord@2,eval@4
+function onSubmit() {
+  var gr = new GlideRecord("u_rule");
+  gr.query();
+  return eval(gr.u_condition);
+}
+//// case scoped-evaluator-include table=sys_script_include expect=scoped-evaluator@2
+var evaluator = new GlideScopedEvaluator();
+var result = evaluator.evaluateScript(current, "u_script", {});
+//// case scoped-evaluator-rule table=sys_script expect=scoped-evaluator@3
+(function executeRule(current, previous) {
+  var ev = new GlideScopedEvaluator();
+  ev.evaluateScript(current, "u_condition");
+})(current, previous);
+//// case scoped-evaluator-job table=sysauto_script expect=scoped-evaluator@4
+var gr = new GlideRecord("u_rule");
+gr.query();
+while (gr.next()) {
+  new GlideScopedEvaluator().evaluateScript(gr, "u_script");
+}
+//// case scoped-evaluator-rest table=sys_ws_operation field=operation_script expect=scoped-evaluator@3
+(function process(request, response) {
+  var evaluator = new GlideScopedEvaluator();
+  response.setBody(evaluator.evaluateScript(rec, "u_script"));
+})(request, response);
+//// case scoped-evaluator-ui-action-server table=sys_ui_action expect=scoped-evaluator@1
+new GlideScopedEvaluator().evaluateScript(current, "u_action");
+
+//// case neg-set-value table=sys_script_client expect=none
+g_form.setValue("u_total", calc(a, b));
+//// case neg-glide-ajax table=sys_script_client expect=none
+var ga = new GlideAjax("x_acme_app.Util");
+ga.addParam("sysparm_name", "getUser");
+ga.getXMLAnswer(callback);
+//// case neg-timeout-function table=sys_script_client expect=none
+setTimeout(function () { refresh(); }, 500);
+//// case neg-timeout-reference table=sys_ui_script expect=none
+setTimeout(refresh, 500);
+//// case neg-window-timeout-function table=sys_ui_script expect=none
+window.setTimeout(function () {}, 0);
+//// case neg-evaluate-method table=sys_ui_script expect=none
+var out = parser.evaluate(input);
+//// case neg-json-parse table=sys_script_client expect=none
+var data = JSON.parse(answer);
+//// case neg-eval-in-comment table=sys_script_client expect=none
+// eval(x) was removed for safety
+//// case neg-eval-in-string table=sys_script_client expect=none
+var msg = "do not use eval(x) here";
+//// case neg-gliderecord-in-string table=sys_ui_script expect=none
+var msg = "new GlideRecord(t) is server-side only";
+//// case neg-gliderecord-in-comment table=sys_script_client expect=none
+// var gr = new GlideRecord("incident");
+//// case neg-member-eval table=sys_ui_script expect=none
+parser.eval(expr);
+//// case neg-member-eval-spaced table=sys_ui_script expect=none gap=fp
+parser . eval(expr);
+//// case neg-identifier-function table=sys_ui_script expect=none
+var fn = myFunction(1);
+//// case neg-typeof-function table=sys_script_client expect=none
+var isFunction = typeof cb === "function";
+//// case neg-eval-counter table=sys_ui_script expect=none
+var evalCount = 0;
+evalCount++;
+//// case neg-eval-name-string table=sys_ui_script expect=none
+var ev = "eval";
+//// case neg-regex-literal table=sys_ui_script expect=none
+var re = /eval\(/;
+//// case neg-get-reference table=sys_script_client expect=none
+g_form.getReference("caller_id", onCaller);
+//// case neg-ui-policy-mandatory table=sys_ui_policy field=script_true expect=none
+function onCondition() {
+  g_form.setMandatory("u_reason", true);
+}
+//// case neg-server-gliderecord table=sys_script_include expect=none
+var gr = new GlideRecord("incident");
+gr.query();
+//// case neg-server-eval-out-of-rule table=sys_script expect=none
+var total = eval(current.u_formula);
+//// case neg-server-ui-action-gliderecord table=sys_ui_action expect=none
+var gr = new GlideRecord("task");
+gr.get(current.parent);
+//// case neg-evaluate-script-other table=sys_script_include expect=none
+var out = helper.evaluateScript(rec);
+//// case neg-evaluator-in-comment table=sys_script_include expect=none
+// GlideScopedEvaluator is not used here
+var out = helper.evaluateScript(rec);
+//// case neg-inactive-eval table=sys_script_client expect=none active=false
+eval(g_form.getValue("u_expr"));

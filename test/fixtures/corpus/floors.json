@@ -1,0 +1,17 @@
+{
+  "_comment": "Floors for test/checks/script-scan-corpus.test.js (RR-26, SA-10a). precisionLower / recallLower gate the Wilson 95% lower bound of the micro-averaged precision and recall over each check's labelled corpus; minPositives / minNegatives stop the corpus from shrinking. Provisional: set at the measured values rounded down; the owner signs them (V3-D14). Floors only ever ratchet up.",
+  "checks": {
+    "secret-in-scripts": {
+      "precisionLower": 0.88,
+      "recallLower": 0.88,
+      "minPositives": 43,
+      "minNegatives": 32
+    },
+    "client-script-safety": {
+      "precisionLower": 0.81,
+      "recallLower": 0.81,
+      "minPositives": 25,
+      "minNegatives": 26
+    }
+  }
+}

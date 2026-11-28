@@ -92,6 +92,7 @@
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "node --test --import ./test/setup/hermetic-env.js $(find test -name '*.test.js')",
+    "corpus": "npm run build && node --test --import ./test/setup/hermetic-env.js test/checks/script-scan-corpus.test.js",
     "test:coverage": "c8 --reporter=text-summary --reporter=lcov node --test --import ./test/setup/hermetic-env.js $(find test -name '*.test.js')",
     "lint": "eslint .",
     "format": "prettier --write .",
