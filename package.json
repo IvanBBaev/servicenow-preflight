@@ -58,9 +58,7 @@
   },
   "bin": {
     "servicenow-preflight": "./bin/servicenow-preflight.cjs",
-    "snpf": "./bin/servicenow-preflight.cjs",
-    "tess": "./bin/tess.cjs",
-    "tessera-mcp": "./bin/tessera-mcp.cjs"
+    "snpf": "./bin/servicenow-preflight.cjs"
   },
   "files": [
     "build",
@@ -68,9 +66,7 @@
     "src",
     "schemas",
     "recordings",
-    "CHANGELOG.md",
-    "!build/tessera/.stage-tessera.json",
-    "!build/tessera/.npmignore"
+    "CHANGELOG.md"
   ],
   "funding": [
     {
@@ -106,11 +102,7 @@
     "sync:version": "node scripts/sync-version.mjs",
     "version": "node scripts/sync-version.mjs && git add ci/azure/servicenow-preflight.yml ci/gitlab/servicenow-preflight.gitlab-ci.yml",
     "prepublishOnly": "npm run check",
-    "stage:tessera": "node scripts/stage-tessera.mjs",
-    "prepack": "node scripts/stage-tessera.mjs",
     "smoke:pack": "node scripts/pack-smoke.mjs",
-    "smoke:sdist": "node scripts/sdist-smoke.mjs",
-    "smoke:sdist:container": "node scripts/sdist-container.mjs",
     "record:sample": "node scripts/record-replay-sample.mjs",
     "record:demo": "npm run build && node scripts/record-demo.mjs"
   },

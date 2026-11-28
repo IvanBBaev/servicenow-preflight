@@ -32,7 +32,6 @@ It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
   [Report formats](#report-formats) · [CI integration](#ci-integration)
 - **Embed** — [Library API](#library-api) · [Development](#development) ·
   [Security](#security) · [Support](#support) · [License](#license)
-- **Preview** — [Tessera: `tess` and `tessera-mcp`](#tessera-preview-tess-and-tessera-mcp)
 
 ## Quick start
 
@@ -1459,73 +1458,6 @@ the check's own `name`, whatever name its result returned. The names
 that uses one fails with a single `preflight` row. SARIF results carry the kind
 in `properties.kind`.
 
-## Tessera (preview): `tess` and `tessera-mcp`
-
-The package also carries **Tessera**, a test framework for ServiceNow that runs
-impact analysis and ATF tests as a gate. It is the product `servicenow-preflight`
-grows into at **v1.0.0**. It is a **preview**: the full live pipeline has not yet
-been verified end to end against a real instance, and its commands and flags may
-still change before 1.0.
-
-Nothing above changes. `servicenow-preflight` / `snpf`, the 30 checks and the
-library API keep working as documented. Tessera adds two more binaries:
-
-| Binary        | What it is                                                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `tess`        | The Tessera CLI (`tess <command> --help` for every command)                                    |
-| `tessera-mcp` | A stdio MCP server exposing the same pipeline as 13 `preflight_*` tools (doctor, impact, run…) |
-
-| Command                        | What it answers                                                                              | Writes                                                |
-| ------------------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `tess doctor`                  | Is this instance ready to run tests? Three states: ready / not ready / undecided.            | nothing                                               |
-| `tess preflight`               | Is the topology ready, and does the runner carry the code the source has?                    | nothing unless `--mode apply`                         |
-| `tess resolve`                 | Which artifacts does this story or scope change?                                             | nothing                                               |
-| `tess impact`                  | What else does that change reach (where-used scan of one scope)?                             | nothing                                               |
-| `tess coverage`                | Which impacted artifacts have a declared test spec, and which have none?                     | nothing                                               |
-| `tess generate`                | Proposes specs for the gaps (offline template or the Anthropic API).                         | files under `<tests-root>/proposed/` only             |
-| `tess review`                  | Records that a named reviewer read a promoted unit spec (SHA-256 of its body + reviewer id). | the local `.manifest.json` only                       |
-| `tess run --live`              | Projects the repo's specs onto the runner as ATF tests, runs them, gives a verdict.          | the runner instance and the local run ledger          |
-| `tess status` / `tess confirm` | Where is a run, and what did a finished run decide?                                          | nothing                                               |
-| `tess cleanup`                 | Tears down a failed run's ATF projection.                                                    | nothing in `--mode plan` (the default)                |
-| `tess benchmark`               | Scores a hand-authored mutant catalog against the S5 outcome gate on a sub-prod runner.      | the runner instance (it rewrites the scope's sources) |
-
-Tessera separates three **roles**: `--source` (read artifacts from here),
-`--runner` (the only instance a write may touch) and `--target` (probed
-read-only). `--instance` sets all three to one profile. A role names a
-credential profile: `default` reads `SN_INSTANCE` / `SN_USER` / `SN_PASSWORD`,
-any other profile `SN_PROFILE_<NAME>_INSTANCE` / `_USER` / `_PASSWORD`. These
-are not the `SNPF_*` variables the preflight checks use. The options of
-`preflight`, `resolve`, `impact`, `coverage`, `generate` and `doctor` resolve as
-flag > env > `tessera.config.json` > default; `run`, `review`, `status`,
-`confirm`, `cleanup` and `benchmark` take flags only. Secrets are read only from
-env or the credential store, never from a config file.
-
-`tess run --live` refuses (exit `4`) any unit spec that has no `tess review`
-record or whose body no longer matches the reviewed hash. The hash is taken
-after CRLF line endings are folded to LF, and the live run executes that same
-folded text, so a checkout that converts line endings keeps the review.
-
-`tess generate --provider anthropic` sends redacted instance data to a third
-party, so it also needs an `egress` section in `tessera.config.json` that records
-`"consent": true` and names an `allow` list; without one it exits `2`.
-`--egress-dry-run` prints the redacted prompt and per-class redaction counts
-without calling the API. See `tess generate --help` for the schema.
-
-```bash
-export SN_INSTANCE=https://dev12345.service-now.com SN_USER=admin SN_PASSWORD='…'
-npx tess doctor --instance default
-npx tess impact --instance default --scope x_acme_app
-```
-
-Exit codes: `0` ready / GO · `1` not ready / NO_GO · `2` usage · `3`
-infrastructure fault · `4` a write was refused and nothing was written · `5`
-inconclusive.
-
-Tessera ships inside this one package: no extra npm dependencies, and the
-`@tessera/*` workspace packages under [tessera/](tessera/) are internal and never
-published on their own. See [tessera/README.md](tessera/README.md) for the
-package map and the development workflow.
-
 ## Development
 
 ```bash
@@ -1559,11 +1491,8 @@ file; `npm run check` runs `gen:site -- --check` and fails when it is stale.
   [Where credentials may go](#credentials--auth)).
 - Checks are **read-mostly**: the only write is _running_ the ATF suites you
   explicitly configure via `options.atfSuites`.
-- No npm runtime dependencies — the preflight CLI and library are this package
-  plus Node. The bundled Tessera tree (`build/tessera/`) vendors exactly one
-  third-party package, `acorn` pinned at 8.18.0 (MIT, no dependencies), the ES5
-  parser behind the TM-3 gate's AST allowlist layer; the staging script refuses
-  any other third-party package or version.
+- No npm runtime dependencies and no vendored third-party code — the preflight
+  CLI and library are this package plus Node.
 
 The threat model — assets, trust boundaries, the credential flow per auth
 method, mitigations and residual risks — is in

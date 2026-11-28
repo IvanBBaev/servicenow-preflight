@@ -27,25 +27,20 @@ report is confirmed. Credit is given in the advisory unless you ask otherwise.
 
 In scope:
 
-- credential handling (the `SNPF_*` and `SN_*` variables, the credential store,
-  OAuth / mTLS flows) — leaks into logs, error messages, reports or files;
-- a write to a ServiceNow instance that the documentation says is read-only, or
-  a write that bypasses the Tessera role split (`--source` / `--runner` /
-  `--target`) or the target guard;
-- the Tessera `generate` path: instance content reaching the LLM provider
-  unclassified, or generated test code escaping the `proposed/` review step;
-- the `tessera-mcp` server: a tool doing more than its description says;
+- credential handling (the `SNPF_*` variables, OAuth / mTLS flows) — leaks
+  into logs, error messages, reports or files;
+- a write to a ServiceNow instance that the documentation says is read-only;
 - the published npm tarball (unexpected files, install-time scripts).
 
 Out of scope: vulnerabilities in ServiceNow itself, in Node.js, or in a
 configuration where the user deliberately grants broader access (for example
-pointing `--runner` at a production instance).
+configuring `options.atfSuites` against a production instance).
 
 ## Threat model
 
 This section describes what the preflight CLI and library actually do today
 (`src/config.ts`, `src/http/`, `src/text.ts`, `src/fixtures/redact.ts`). It
-covers the preflight tool; Tessera's role split is described in its own docs.
+covers the preflight tool, the only thing the npm package ships.
 
 ### Assets
 
@@ -187,8 +182,8 @@ values.
 
 ## Design notes
 
-- Credentials are read from the environment or the credential store only —
-  never from a config file — and are never logged.
+- Credentials are read from the environment only — never from a config file —
+  and are never logged.
 - Repository-controlled files (config file, `.env`, `.preflight/instances.json`)
   cannot choose where the environment's credentials are sent: a differing
   instance URL is refused while credentials are set, `.env` cannot set the
@@ -200,8 +195,5 @@ values.
   environment (a `.env` cannot set it). This includes the offline
   `config validate`; `config migrate` reads JSON only.
 - The preflight checks are read-mostly; the only write is running the ATF
-  suites you configure. Tessera writes only to the `--runner` instance and
-  records every write in a local journal.
-- There are no runtime npm dependencies. The bundled Tessera tree
-  (`build/tessera/`) vendors one third-party package, `acorn` 8.18.0 (MIT),
-  and the staging script refuses any other.
+  suites you configure.
+- There are no runtime npm dependencies and no vendored third-party code.

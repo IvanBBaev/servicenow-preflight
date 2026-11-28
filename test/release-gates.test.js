@@ -530,11 +530,16 @@ test("a dry run skips only the ancestry and tag checks; the 0.x guard and the ga
     assert.match(step(text, name), /^\s+if: env\.DRY_RUN != 'true'$/m, name);
   for (const name of [
     "Refuse a 0.x version from the 1.0.0 train",
-    "Tessera workspace gate",
-    "SDIST smoke (packed tarball, offline install)",
     "Publish to npm",
   ])
     assert.doesNotMatch(step(text, name), /^\s+if:/m, name);
+});
+
+test("the release no longer builds, stages or smokes Tessera (RR-B1)", () => {
+  const text = read(RELEASE);
+  assert.doesNotMatch(text, /working-directory: tessera/);
+  assert.doesNotMatch(text, /tessera\/package-lock\.json/);
+  assert.doesNotMatch(text, /smoke:sdist|stage-tessera/);
 });
 
 test(

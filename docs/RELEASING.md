@@ -15,10 +15,9 @@ as long as you follow the flow below — no back-fix needed.
 ## The release flow
 
 1. Land every change (including any `package.json` metadata edits) on `main`
-   through a PR, and make sure CI is green on `main`. Optionally, with Docker
-   available, run `npm run smoke:sdist:container`: it builds a clean checkout of
-   `HEAD` in `node:22.12`/`node:22` Linux containers and runs the SDIST smoke
-   (pack, offline install, `tess doctor`, `tessera-mcp`) with the network off.
+   through a PR, and make sure CI is green on `main`. `npm run check` ends in
+   the pack smoke (`npm run smoke:pack`): it packs the package, installs the
+   tarball offline and runs the bins and the bundled demo from that copy.
 2. Give the release its notes: in `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` (the version without the `v`), add a fresh,
    empty `## [Unreleased]` above it, update the link references at the bottom,
@@ -37,11 +36,7 @@ as long as you follow the flow below — no back-fix needed.
    `package-lock.json`, creates the commit, and creates the annotated tag —
    **the tag is created last, after the version commit.** This is exactly the
    ordering that prevents the OPS-6 drift and keeps the lockfile root version
-   in sync (OPS-7). Its `version` lifecycle script
-   (`scripts/sync-version.mjs`) also stamps the new version into the GitLab
-   and Azure templates' default CLI version and stages them, so the version
-   commit ships templates pinned to that exact release (RR-18). `npm run check`
-   fails if they drift (`sync:version -- --check`).
+   in sync (OPS-7).
 
 4. Push the commit and the tag:
 
@@ -54,8 +49,6 @@ as long as you follow the flow below — no back-fix needed.
    - the tag name doesn't match `package.json` version,
    - the version is **0.x** (see below),
    - `CHANGELOG.md` has no section for the version (step 2),
-   - a release (no prerelease part) is not newer than the version npm's
-     `latest` dist-tag names now (see the dist-tag policy below),
    - the `prepublishOnly` gate (`npm run check`: build + lint + format +
      coverage) fails.
 
@@ -75,7 +68,7 @@ input is on by default. A dry run:
   with `npm version --no-git-tag-version` in the runner only and never
   committed or tagged;
 - ends in `npm publish --dry-run --provenance --tag <dist-tag>`, which still
-  runs `prepack` and the `prepublishOnly` gate, publishes nothing and gets no
+  runs the `prepublishOnly` gate, publishes nothing and gets no
   npm token;
 - uploads the publish output, with the tarball listing, as the
   `npm-publish-dry-run` artifact;
@@ -91,7 +84,7 @@ only one pending run per group, so a third run started while one is pending
 replaces that pending run. Only `vMAJOR.MINOR.PATCH[…]` tags start a run
 (`v[0-9]*.[0-9]*.[0-9]*`); a floating major tag such as `v1` does not.
 
-## Dist-tag policy: prereleases on `next`, releases on `latest` (OPS-16)
+## Prereleases publish under the `next` dist-tag
 
 The publish step always passes `--tag`. A version with a prerelease part
 (`1.0.0-rc.1`, `1.1.0-beta.0`) is published under `next`; any other version
@@ -100,43 +93,13 @@ up a release candidate; testers install it with `servicenow-preflight@next` or
 the exact version. When the final release is published, `latest` moves to it;
 `next` keeps pointing at the last prerelease until the next one is cut.
 
-`latest` only moves forward. Before publishing a release, the workflow reads
-the current `latest` from the registry and refuses a version that is not newer
-(publishing `1.0.1` after `1.1.0` would move every plain install back to
-`1.0.1`). It also stops when it cannot read `latest`. A prerelease skips this
-check, since it never touches `latest`. A fix for an older line needs its own
-dist-tag and release path; this workflow does not publish one.
-
-### The 1.0.0 release-candidate train
-
-`main` reaches 1.0.0 through release candidates on `next`, not through 0.x
-releases (see the next section):
-
-1. Cut `1.0.0-rc.1` with the normal flow above: a
-   `## [1.0.0-rc.1] - <date>` CHANGELOG section, then
-   `npm version 1.0.0-rc.1` and `git push --follow-tags`. Rehearse it first
-   with a dry run (`-f version=1.0.0-rc.1`).
-2. Check the registry: `npm view servicenow-preflight dist-tags` must show
-   `next: '1.0.0-rc.1'` with `latest` unchanged (`0.5.0`). The GitHub Release
-   is marked as a prerelease.
-3. Each further candidate repeats step 1 with
-   `npm version prerelease --preid rc` (`1.0.0-rc.2`, …) and its own
-   CHANGELOG section.
-4. The final release is `npm version 1.0.0` with a `## [1.0.0]` section; it
-   goes to `latest`, which the guard accepts because `1.0.0` is newer than
-   `0.5.0`.
-
-If a candidate is bad, cut the next one; npm versions cannot be reused.
-`npm deprecate servicenow-preflight@1.0.0-rc.N "<reason>"` warns anyone who
-installs it.
-
 ## `main` is the 1.0.0 train — no 0.x releases from it
 
-`prepack` stages the Tessera runtime into every package packed from `main`, so
-any release cut from `main` ships the `tess` and `tessera-mcp` bins. ADR-001
-promises that 0.x keeps shipping the preflight checks unchanged and that
-Tessera ships only at v1.0.0, after a GO review. The `Release` workflow
-therefore refuses every 0.x version.
+`main` carries the 1.0 changes, which ADR-001 promised 0.x would not ship, so
+the `Release` workflow refuses every 0.x version. Until RR-B1 this also kept
+Tessera out of 0.x; since the OD-2 freeze the package ships no Tessera at all
+(no `tess` / `tessera-mcp` bins, no `prepack` staging), and the pack smoke
+fails a tarball that carries any.
 
 If a 0.x fix is ever needed, cut a maintenance branch from the `v0.5.0` tag and
 give it its own release path. The current workflow cannot publish it as is:
@@ -176,15 +139,12 @@ gh attestation verify servicenow-preflight-1.0.0.cdx.json -R IvanBBaev/serviceno
 
 **Why the SBOM is not `npm sbom` (ADD-20).** `npm sbom` describes a project
 from its lockfile or `node_modules`, not a tarball. The root package has no
-runtime dependencies, so its `npm sbom` would list nothing, while the tarball
-ships the staged Tessera closure under `build/tessera/node_modules/`
-(`scripts/stage-tessera.mjs`) that no root lockfile lists; `npm sbom` in `tessera/` would list
-packages that are never staged (`@tessera/store`, `@tessera/fake-instance`).
-`release-sbom.mjs` reads the tarball instead: one component per
-`node_modules/<name>/package.json` in it, its licence when one is declared,
-and the dependency graph resolved the way Node resolves it. Today that is the
-staged `@tessera/*` packages (private, `0.0.0`, no licence field) and one
-third-party package, `acorn` (MIT). The script refuses, rather than writes a
+runtime dependencies, so its `npm sbom` would describe the dev toolchain or
+nothing, never the tarball. `release-sbom.mjs` reads the tarball instead: the
+root package plus one component per `node_modules/<name>/package.json` in it,
+its licence when one is declared, and the dependency graph resolved the way
+Node resolves it. Since RR-B1 the tarball nests no packages, so the SBOM lists
+the root package alone. The script refuses, rather than writes a
 partial SBOM, when the package itself declares runtime dependencies or a
 shipped package depends on something the tarball does not contain. Run it on
 any tarball: `npm pack && node scripts/release-sbom.mjs <file>.tgz`.
@@ -197,9 +157,7 @@ page; the job does not set it.
 `package.json` `files` includes `src` on purpose: the root build emits
 `sourceMap` and `declarationMap`, and both point back into `../src/`. Without
 the sources, stack traces map to nothing and "go to definition" from the
-`.d.ts` files dead-ends. The staged Tessera closure under `build/tessera/` is
-different: `stage-tessera.mjs` copies no source maps, so it ships no Tessera
-sources. Dropping `src` would mean turning both map options off in
+`.d.ts` files dead-ends. Dropping `src` would mean turning both map options off in
 `tsconfig.json` in the same change.
 
 ## Supply-chain guarantees in the pipeline

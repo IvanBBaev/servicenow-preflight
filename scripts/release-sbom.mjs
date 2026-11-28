@@ -5,14 +5,11 @@
 // Release.
 //
 // Why not `npm sbom`: it describes a project from its lockfile or its
-// node_modules, not a tarball. Here that is wrong both ways. The root package
-// has no runtime dependencies, so its `npm sbom` is a single component, while
-// the tarball also ships a staged runtime closure under
-// `build/tessera/node_modules/` (scripts/stage-tessera.mjs) that no lockfile
-// of this package lists. And `npm sbom` in tessera/ lists every workspace,
-// including packages that are never staged (`@tessera/store`,
-// `@tessera/fake-instance`). Reading the tarball lists what ships, nothing
-// else.
+// node_modules, not a tarball, so it can list what never ships (the dev
+// toolchain) and miss what does (a package bundled under some
+// `node_modules/` that no lockfile lists). Reading the tarball lists what
+// ships, nothing else. Since RR-B1 (Tessera no longer staged) the package
+// tarball nests no packages, so its SBOM is the root component alone.
 //
 // The document:
 //   - metadata.component: the package (name, version, licence, purl, and the

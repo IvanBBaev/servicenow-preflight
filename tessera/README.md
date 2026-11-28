@@ -1,12 +1,11 @@
-# Tessera (in development)
+# Tessera (frozen)
 
-AI-driven test framework for ServiceNow — the codebase that
-`servicenow-preflight` v1.0.0 is planned to become. This directory is a
-**self-contained npm workspace**: it installs, builds, and tests independently
-of the package in the repository root. It ships inside that package: the root
-`prepack` (`scripts/stage-tessera.mjs`) stages the runtime closure of these
-packages into `build/tessera/`, which backs the root `tess` and `tessera-mcp`
-bins.
+AI-driven test framework for ServiceNow. This directory is a **self-contained
+npm workspace**: it installs, builds, and tests independently of the package in
+the repository root. It is **frozen** (owner decision OD-2, 2026-10-30) and
+**not shipped**: the `servicenow-preflight` npm package no longer stages it or
+carries the `tess` / `tessera-mcp` bins (RR-B1). It is planned to move to its
+own repository.
 
 ## Packages
 

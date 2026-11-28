@@ -32,9 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADD-20) — after a real publish, a new `github-release` job in `release.yml`
   downloads the tarball npm serves, refuses it unless its sha512 equals the
   registry's `dist.integrity`, writes a CycloneDX 1.5 SBOM of it
-  (`scripts/release-sbom.mjs`: one component per package the tarball ships,
-  i.e. the staged Tessera closure and `acorn`, with licences and the
-  dependency graph), attests both with `actions/attest-build-provenance` and
+  (`scripts/release-sbom.mjs`: the package plus one component per package
+  nested in the tarball, with licences and the dependency graph), attests both with `actions/attest-build-provenance` and
   creates the release for the tag with the version's `CHANGELOG.md` section as
   its notes (`scripts/release-notes.mjs`), a prerelease marked as one. The
   publish job now refuses a version with no `CHANGELOG.md` section before
@@ -413,36 +412,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`CODE_OF_CONDUCT.md`** — the Contributor Covenant 2.1, verbatim; conduct
   reports go to the maintainer via GitHub (no e-mail address). Linked from the
   README next to `SECURITY.md` and `CONTRIBUTING.md`.
-- **Tessera reviewed-body binding for `run --live`** — a promoted unit
-  spec's `.manifest.json` entry now carries
-  `"review": { "bodySha256": "<hex>", "reviewer": "<id>" }`, written by the
-  new `tess review --tests-root <dir> --spec <id>... --reviewer <id>`. The
-  digest is the lowercase hex SHA-256 of the body's UTF-8 text with CRLF
-  line endings folded to LF (no other newline, BOM, whitespace or Unicode
-  normalisation), and `--reviewer` is
-  required and never defaulted from git config or `$USER`. `tess review`
-  holds each body to the TM-3 gate first and records nothing if one fails
-  (exit `4`). `tess run --live` refuses (exit `4`, `REFUSED (TM-5 review)`,
-  nothing projected or written) any unit spec with no record, a malformed
-  record or a body whose digest no longer matches. Manifests written before
-  this change therefore fail closed for `run --live` only; every other
-  command still reads them. `@tessera/specs` gains `SpecReviewRecord` and
-  `SpecInventory.reviews`.
-- **Tessera egress policy on the CLI** — `tess generate --provider anthropic`
-  now requires an `egress` section in `tessera.config.json` with
-  `"consent": true` (the JSON literal; a string or number is a validation
-  error) and an explicit `allow` list; `deny` and `baseUrlOverride` are
-  optional and unknown keys are refused with their path. No policy, no
-  consent or a malformed section exits `2` with an actionable message.
-  `--egress-dry-run` prints the redacted prompt plus a per-class redaction
-  count manifest (never values) and exits without calling the provider. A
-  non-default `--base-url` runs only when `egress.baseUrlOverride` names that
-  exact origin, and the override is logged on stderr. `@tessera/config` gains
-  `ResolveInput.sections` for raw, secret-scanned, file-only sections.
-  Every config-resolving `tess` command declares the shared `egress`
-  section, so a `tessera.config.json` holding a policy no longer makes
-  `coverage`, `impact`, `resolve`, `doctor` or `preflight` fail with an
-  unknown key; they ignore it, and only `generate` validates it.
 - **Generated site check catalogue** — `npm run gen:site`
   (`scripts/gen-site.mjs`) writes `site/checks.generated.js` from the
   registry, and the docs board reads it (plus the check count) instead of a hand-kept copy;
@@ -507,16 +476,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and, under `--all`, the instance, followed by the plain summary line; inside a
   GitHub job they become run and PR annotations with no upload step. Exported as
   `formatGitHubAnnotations` / `formatGitHubAnnotationsAll`.
-- **Tessera (preview)** ships inside the package: a ServiceNow test framework
-  that this package grows into at v1.0.0. Two new binaries: `tess` (doctor,
-  preflight, resolve, impact, coverage, generate, `run --live`, status, confirm,
-  cleanup, benchmark) and `tessera-mcp` (a stdio MCP server with 13
-  `preflight_*` tools). The runtime closure of the internal `@tessera/*`
-  workspace packages is staged into `build/tessera/` on `prepack`; it adds no
-  npm dependencies. The `servicenow-preflight` / `snpf` binaries, the checks and
-  the library API are unchanged. The live pipeline is not yet verified end to
-  end against a real instance, so commands and flags may still change before
-  1.0.
 
 - Three new default-suite checks: `default-set-leakage` (captured work stranded
   in a "Default"-flagged update set for the target scope), `remote-set-preview`
@@ -641,9 +600,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `engines.node` moves from `>=20` to `>=22.12`. The launcher refuses an
   older runtime (Node 20, and 22.0–22.11) with exit `3` and names the floor;
   `doctor`'s runtime row warns below it. CI tests the floor exactly
-  (`22.12`) and the current 22 instead of 20 and 22, and
-  `scripts/sdist-container.mjs` defaults to the same pair (and now takes a
-  `major.minor` version). Branch protection must require `build (22.12)` and
+  (`22.12`) and the current 22 instead of 20 and 22. Branch protection must require `build (22.12)` and
   `build (22)` instead of `build (20)` and `build (22)`.
 - **The GitLab and Azure templates pin the CLI version** (RR-18, OPS-27 /
   SEC-8 / CUS-6) — `SNPF_VERSION` (GitLab) and the `version` parameter
@@ -827,17 +784,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RegistryNotFoundError`, "is not a regular file (named by --registry)" — for
   `run`, `sync` and `drift`. It previously surfaced as a raw `EISDIR` read
   error with exit 1; scripts that keyed on exit 1 for this case must expect 2.
-- Packing (`prepack` / `npm run stage:tessera`): the Tessera staging marker now
-  lives inside `build/tessera/` as a digest of the staged tree (kept out of the
-  tarball by a nested `.npmignore`), so wiping `node_modules` no longer makes
-  the next pack refuse its own output. A non-empty `build/tessera/` whose
-  content does not match its marker — foreign or edited files, or a tampered,
-  partial or older marker — is still refused; `npm run build` clears it.
 - README restructured quickstart-first; documentation site data refreshed.
 - The published package now ships source maps and an `exports`-map default plus
   a `./package.json` subpath.
 - All GitHub Actions are pinned to full commit SHAs; the release workflow gained
   a tag-ancestry guard and a `release` environment.
+
+### Removed
+
+- **Tessera is off the release train** (RR-B1, owner decision OD-2: Tessera
+  is frozen) — the package no longer declares the `tess` and `tessera-mcp`
+  bins, no longer stages the `@tessera/*` runtime into `build/tessera/`
+  (`prepack` and `scripts/stage-tessera.mjs` are gone, with the SDIST smoke
+  scripts `smoke:sdist` / `smoke:sdist:container`), and the release workflow
+  no longer installs, gates or packs `tessera/`. The tarball is the preflight
+  CLI and library only, with no vendored third-party code; the pack smoke
+  fails a tarball that ships any Tessera file or declares any bin other than
+  `snpf` and `servicenow-preflight`. The 0.x refusal stays: `main` is still
+  the 1.0.0 train. **Migration:** no published version ever shipped Tessera
+  (0.5.0 did not), so installs from npm need no change. If you ran `tess` or
+  `tessera-mcp` from a packed `main` build, run them from the frozen
+  workspace instead: `cd tessera && npm ci && npm run build`, then
+  `node packages/cli/bin/tess.mjs` or `node packages/mcp/bin/tessera-mcp.mjs`.
+  The workspace is planned to move to its own repository.
 
 ### Fixed
 
@@ -1659,16 +1628,6 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
   (promotion order, manifest staleness, version parity) are now summarised by
   the same rule as `runPreflight`: an unrecognised status counts as a failure
   instead of a pass, so it can no longer yield `ok: true` on the promote gate.
-- **Tessera review digests survive a CRLF checkout** (PA-10) — `tess review`
-  and `tess run --live` now read a unit spec through one canonical form,
-  `canonicalSpecBody` (exported from `@tessera/cli`), which folds every run
-  of CRs ending in an LF to one LF and touches nothing else. The folded text
-  is what the TM-3 gate inspects, what the digest covers and what the ATF
-  step executes, so a body reviewed on an LF checkout still matches on a
-  `core.autocrlf` checkout and the digest still covers exactly what runs. A
-  lone CR, a BOM, trailing whitespace and the Unicode form still change the
-  digest. Reviews recorded before this change over a body that contained
-  CRLF no longer match and must be recorded again.
 - Test suite is hermetic against the host's proxy environment: every test
   process preloads `test/setup/hermetic-env.js`, which scrubs `SNPF_PROXY`,
   `HTTPS_PROXY`, `NO_PROXY` and their variants, so a machine exporting them no
@@ -1771,74 +1730,10 @@ validate` follows the same rule. JSON configs are unaffected, and a
   malformed `instanceUrl` passed to `createSnClient` is an `SnError` instead of
   a `TypeError`.
 
-- **Tessera TM-3 gate validates and caps declared Script Include targets**
-  (`@tessera/generate`, PA-10) — a spec's `sys_script_include` target names
-  come from the manifest and become constructible classes in the AST
-  allowlist. Each name must now be a plain ASCII JavaScript identifier of at
-  most `MAX_TARGET_CLASS_NAME_CHARS` (100) characters that is not an ES5
-  reserved word, and a spec may declare at most `MAX_TARGET_CLASS_NAMES` (16)
-  distinct targets. Either breach refuses the whole body fail-closed
-  (`ast-target-name-invalid`, `ast-too-many-targets`), so `run --live` and
-  `tess review` refuse the spec. Before, a malformed name was silently ignored
-  and the count was unbounded. Findings never quote the name. Both constants
-  are exported.
-- Tessera's Anthropic adapter pins its base URL (AIS-5): `baseUrl` must be an
-  `https:` origin with no userinfo, path, query or fragment, and it must be
-  `https://api.anthropic.com` unless the caller passes
-  `allowBaseUrlOverride: true`. A refused value is never quoted back. The
-  check is exported as `resolveAnthropicBaseUrl`. A response body that is not
-  JSON now faults without a `cause`, so the parser's error, which quotes the
-  body, cannot reach a log.
-- **Tessera TM-3 gate: AST allowlist layer** (`@tessera/generate`, PA-10) —
-  `inspectAtfServerScript` / `createAtfServerScriptGate` hold an ATF server
-  script to two layers: an ES5 parse (acorn 8.18.0) checked against a data
-  allowlist (layer 1), then the existing lexical deny-list (layer 2); both must
-  pass. Layer 1 fails closed on an unparseable body, a call or construction
-  outside the allowlist, a computed member, `eval` / `Function` / `with` /
-  `this` / `arguments`, a non-ASCII identifier, an aliased function value, a
-  non-literal table name and any redeclared allowlisted name. Allowed:
-  GlideRecord / GlideAggregate reads, the ATF assertion helpers, `gs.info` /
-  `gs.debug`, and construction of the caller-declared Script Include targets.
-  DML, `setWorkflow` / `autoSysFields`, other Script Includes,
-  `GlideSysAttachment`, `RESTMessageV2`, `GlideHTTPRequest` and
-  `gs.eventQueue` are refused. Findings reuse the lexical gate's
-  `{rule, category, line, detail}` shape and never echo the source. The
-  bundled Tessera tree now vendors `acorn` at exactly 8.18.0; the staging
-  script refuses any other third-party package, a range, a different installed
-  version or a vendored package with dependencies of its own.
-- **`tess run --live` requires both TM-3 layers** (PA-10) — every repo `unit`
-  spec body must clear the AST allowlist and the lexical deny-list before
-  anything is projected; the spec's declared `sys_script_include` targets are
-  the only classes it may construct besides the read-only Glide ones. A body
-  that spelled nothing on the deny-list (an undenied write method, a
-  homoglyph, another Script Include) now refuses the run with exit 4.
 - The encoded-query builder rejects operator injection and validates the field
   and value charset; scope is resolved once per run.
 - The Table API client detects response security-trimming via `X-Total-Count`
   and treats it as a signal rather than an empty-but-clean result.
-- **Tessera brands instance names at ingestion** (AIS-4) — every artifact
-  name a resolver or an impact lookup reads off the instance, and every
-  model-authored `targets[].name` the provider parses, is now an
-  `Untrusted<string>` (`InstanceArtifactRef`). Each use unwraps it behind a
-  named, allow-listed boundary; every terminal print site escapes it with
-  `escapeForTerminal` (now exported from `@tessera/types`), and the JSON
-  outputs (`tess resolve/impact/coverage --json`, TestSpecs, the proposed
-  manifest) carry the plain wire string. The proposed-manifest writer refuses
-  a target whose name is not branded.
-- **Tessera generation faults carry no `cause`** (AIS-5) — a failed request
-  to the Anthropic Messages API and a provider failure wrapped by the
-  generator no longer attach the upstream error as `cause`, so a URL with a
-  query string or quoted response text cannot reach a log that walks the
-  cause chain. The message names only the upstream error's class and code
-  (for example `(TypeError, UND_ERR_SOCKET)`), each matched against a closed
-  identifier shape.
-- **Tessera's template provider keeps a blank `promptHash` pin, now
-  documented** (AIS-6) — the field is the hash of the frozen instruction
-  channel and the template sends none, so any other value would be refused by
-  the benchmark's drift check. A template run's manifest provenance records
-  the rendered prompt's full hash, never the provider's blank pin (now
-  tested). `tess benchmark --provider anthropic` wires no egress policy, so it
-  fails closed with `EgressRefusedError` before any request is sent.
 
 ## [0.5.0] - 2026-07-04
 

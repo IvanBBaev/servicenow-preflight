@@ -56,12 +56,6 @@ jobs:
           node-version: 22
           registry-url: "https://registry.npmjs.org"
           cache: npm
-          # Delegated decision 2026-09-28 (wave 13): the job runs `npm ci` in
-          # both the root and tessera/, so the cache key covers both lockfiles
-          # (a tessera-only lockfile change must not restore a stale cache).
-          cache-dependency-path: |
-            package-lock.json
-            tessera/package-lock.json
       # OPS-14: a dry run may rehearse another version (e.g. the rc while main
       # still says 0.5.0); a real manual publish takes no version and must run
       # on a version tag, so it meets the same guards as a tag push.
@@ -120,29 +114,10 @@ jobs:
       # It does NOT isolate the dev toolchain (tsc/eslint/prettier/tests still
       # run below, as they must for the gate); full isolation would need a
       # separate unprivileged job handing an artifact over. `npm publish` itself
-      # keeps lifecycle scripts: prepublishOnly (the gate) and prepack (staging).
+      # keeps its lifecycle script: prepublishOnly (the gate, `npm run check`,
+      # which ends in the pack smoke).
       - run: npm ci --ignore-scripts
       - run: npm run build
-      # ADR-001 Option B: `prepack` (scripts/stage-tessera.mjs) stages the
-      # Tessera runtime closure into build/tessera and refuses an unbuilt or
-      # absent workspace, so tessera/ must be installed and built before publish.
-      # Delegated decision 2026-09-26 (W6b review): fail-closed — no
-      # hashFiles('tessera/package.json') skip. The published package ships the
-      # `tess`/`tessera-mcp` bins, so a release without tessera/ must fail here.
-      # `npm run check` is the full Tessera gate (build + lint + format:check +
-      # test, under scripts/build-lock.mjs), and it leaves every
-      # packages/*/build in place for staging.
-      - name: Tessera workspace gate
-        working-directory: tessera
-        run: |
-          npm ci --ignore-scripts
-          npm run check
-      # Delegated decision 2026-09-26 (W6b review): the SDIST smoke gates the
-      # release too — pack the root package exactly as publish would, install
-      # it offline into a fresh prefix and run all three bins from that copy.
-      # It never publishes, and it restores build/tessera as it found it.
-      - name: SDIST smoke (packed tarball, offline install)
-        run: npm run smoke:sdist
       # Guard against publishing a version that doesn't match the tag.
       # A dry run has no tag; it checks package.json's version (OPS-14).
       - name: Verify tag matches package.json version
@@ -154,18 +129,17 @@ jobs:
             echo "::error::Tag v$TAG does not match package.json version $PKG"
             exit 1
           fi
-      # Delegated decision 2026-10-22 (ADR-001 follow-up 1): `prepack` stages
-      # Tessera into ANY publish from main, so a 0.x tag cut from main would
-      # ship `tess`/`tessera-mcp` while ADR-001 promises 0.x keeps shipping
-      # preflight checks unchanged. main is the 1.0.0 train; this workflow
-      # refuses every 0.x version. A 0.x patch needs a maintenance branch cut
-      # from the v0.5.0 tag and its own release path (see docs/RELEASING.md).
+      # Delegated decision 2026-10-22 (ADR-001 follow-up 1), kept by RR-B1:
+      # main is the 1.0.0 train and this workflow refuses every 0.x version. A
+      # 0.x patch needs a maintenance branch cut from the v0.5.0 tag and its own
+      # release path (see docs/RELEASING.md). Tessera no longer ships (OD-2
+      # freeze), but main still carries 1.0 changes that 0.x promised not to.
       - name: Refuse a 0.x version from the 1.0.0 train
         run: |
           PKG="$(node -p "require('./package.json').version")"
           case "$PKG" in
             0.*)
-              echo "::error::Version $PKG is 0.x — main ships Tessera, which ADR-001 holds back until v1.0.0. Refusing to publish."
+              echo "::error::Version $PKG is 0.x — main is the 1.0.0 train; cut a 0.x patch from a maintenance branch. Refusing to publish."
               exit 1
               ;;
           esac
@@ -224,8 +198,8 @@ jobs:
       # REL-6: the dist-tag is always explicit. A prerelease (any version with a
       # `-` before any `+build` part, e.g. 1.0.0-rc.1) goes to `next`; without `--tag` npm would move
       # `latest` to it and every plain `npm install` would get the rc.
-      # OPS-14: a dry run adds `--dry-run` (prepack and prepublishOnly still
-      # run) and gets no token; the output, with the tarball listing, is kept
+      # OPS-14: a dry run adds `--dry-run` (the prepublishOnly gate still
+      # runs) and gets no token; the output, with the tarball listing, is kept
       # in $RUNNER_TEMP/npm-publish.log (outside the checkout) for the
       # artifact step below.
       - name: Publish to npm
@@ -324,7 +298,7 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Downloaded $FILE, integrity $INTEGRITY"
       # ADD-20: the SBOM lists what the tarball ships, read from the tarball
-      # (the root package and the staged Tessera closure; see the script).
+      # (the root package and any package nested under node_modules/).
       - name: Generate the CycloneDX SBOM
         run: |
           node scripts/release-sbom.mjs "$TARBALL" > "$SBOM"

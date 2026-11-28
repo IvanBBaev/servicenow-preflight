@@ -2,19 +2,23 @@
 // Pack-and-install smoke for the core package (A-14): "does the tarball npm
 // would publish install and work for a consumer?" Part of `npm run check`.
 //
-// The heavier SDIST smoke (scripts/sdist-smoke.mjs) also covers the Tessera
-// bins and needs a Tessera build; this one needs only the root build/ and runs
-// in a few seconds, so every gate run covers the published shape.
+// It needs only the root build/ and runs in a few seconds, so every gate run
+// covers the published shape. The package has no pack lifecycle scripts
+// (RR-B1 removed the Tessera `prepack` staging), so `--ignore-scripts` packs
+// exactly what `npm publish` would.
 //
 // Steps:
-//   1. `npm pack --ignore-scripts` into a temp dir (no Tessera staging; the
-//      root `files` list decides the tarball contents).
+//   1. `npm pack --ignore-scripts` into a temp dir (the root `files` list
+//      decides the tarball contents).
 //   2. Install that tarball into a fresh consumer project offline, with an
 //      empty cache and HOME and a registry on a closed port. The package has
 //      zero runtime dependencies, so the install must not need the network.
 //   3. From the consumer only:
 //        - the tarball ships build/index.js, build/index.d.ts, the schemas and
 //          the bin launcher, and no test/, docs/ or build staging leftovers;
+//        - it ships no Tessera (RR-B1, OD-2 freeze): no tessera/ or
+//          build/tessera/ tree, no `tess*` launcher, and the packed manifest
+//          declares only the `snpf` and `servicenow-preflight` bins;
 //        - `import("servicenow-preflight")` exposes `runPreflight` and
 //          `defaultChecks`, every code subpath export imports and is
 //          non-empty, and the `./schemas/*` subpath exports resolve;
@@ -49,6 +53,10 @@ const KEEP = process.argv.includes("--keep");
 const TIMEOUT_MS = 120_000;
 /** The size budget of the bundled demo recording (RR-35). */
 const DEMO_MAX_BYTES = 500 * 1024;
+/** The only bins the package may declare (RR-B1: no `tess` / `tessera-mcp`). */
+const BINS = ["servicenow-preflight", "snpf"];
+/** A Tessera path anywhere in the tarball (RR-B1). */
+const TESSERA_PATH = /(^|\/)tess(era)?([-_./]|$)/i;
 
 class SmokeFailure extends Error {}
 
@@ -168,6 +176,11 @@ async function main() {
     }
     const stray = files.filter((f) => /^(test|docs|coverage|\.build-)/.test(f));
     assert(stray.length === 0, `tarball ships ${stray.slice(0, 5).join(", ")}`);
+    const tessera = files.filter((f) => TESSERA_PATH.test(f));
+    assert(
+      tessera.length === 0,
+      `tarball ships Tessera: ${tessera.slice(0, 5).join(", ")}`,
+    );
     const demoBytes = info.files
       .filter((f) => f.path.startsWith("recordings/"))
       .reduce((sum, f) => sum + f.size, 0);
@@ -190,6 +203,19 @@ async function main() {
     assert(install.code === 0, `offline install failed\n${describe(install)}`);
     checks.push("offline install");
 
+    const packed = JSON.parse(
+      readFileSync(
+        join(consumer, "node_modules", "servicenow-preflight", "package.json"),
+        "utf8",
+      ),
+    );
+    const declared = Object.keys(packed.bin ?? {}).sort();
+    assert(
+      JSON.stringify(declared) === JSON.stringify(BINS),
+      `the packed manifest declares bins ${declared.join(", ")}`,
+    );
+    checks.push("no Tessera files or bins");
+
     writeFileSync(join(consumer, "probe.mjs"), CONSUMER_PROBE);
     const probe = run(
       process.execPath,
@@ -208,7 +234,12 @@ async function main() {
 
     const binDir = join(consumer, "node_modules", ".bin");
     const bins = readdirSync(binDir);
-    for (const bin of ["snpf", "servicenow-preflight"]) {
+    const tessBins = bins.filter((b) => /^tess/i.test(b));
+    assert(
+      tessBins.length === 0,
+      `Tessera bins linked: ${tessBins.join(", ")}`,
+    );
+    for (const bin of BINS) {
       assert(
         bins.some((b) => b === bin || b === `${bin}.cmd`),
         `bin ${bin} not linked`,
