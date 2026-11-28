@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { POSIX_MODES } from "./helpers/platform.js";
 
 import { createRecorder } from "../build/fixtures/record.js";
 import { replayTransport } from "../build/fixtures/replay.js";
@@ -259,7 +260,7 @@ test("RR-71: booleans pass the secret guard, real secrets still do not", async (
 
 test(
   "CFG-6: a recording is 0700 / 0600",
-  { skip: process.platform === "win32" && "POSIX modes" },
+  { skip: !POSIX_MODES && "POSIX modes" },
   async () => {
     const root = tempDir();
     const dir = join(root, "rec");

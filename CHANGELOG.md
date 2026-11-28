@@ -615,6 +615,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CI covers Node 24, Windows and macOS** (RR-41, OPS-23 / CUS-7) — the
+  Linux gate adds Node 24 to its matrix (`build (22.12)`, `build (22)`,
+  `build (24)`), and a new `smoke` job runs `npm ci`, the test suite
+  (which builds first) and the pack smoke on `windows-latest` and
+  `macos-latest` with Node 22; lint and format stay on the Linux gate. The
+  root `test`, `test:coverage` and `verify` scripts find the suites with
+  a quoted `node --test` glob instead of a POSIX `$(find …)`, so they run
+  under cmd.exe. Tests that assert POSIX file modes skip only that assertion
+  on Windows; the SIGINT exit-130 tests and the tests that run the release
+  workflow's bash steps skip there. The README gains a "Requirements"
+  section naming the tested platforms. Branch protection can require
+  `build (24)`, `smoke (windows-latest)` and `smoke (macos-latest)` once
+  they have run green.
+
 - **The release workflow never moves `latest` backwards** (RR-17, OPS-16) —
   before publishing a release (a version with no prerelease part), a new
   `release.yml` step reads the package's `latest` dist-tag from the registry

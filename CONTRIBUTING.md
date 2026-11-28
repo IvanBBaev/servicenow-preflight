@@ -16,7 +16,7 @@ issues. Everyone taking part is expected to follow the
 
 ## Setup
 
-Node **>= 22.12** (development uses 22, see `.nvmrc`; CI tests the 22.12 floor and current 22).
+Node **>= 22.12** (development uses 22, see `.nvmrc`; CI runs the full gate on Linux with 22.12, 22 and 24, and a build/test/pack smoke on Windows and macOS with 22).
 
 ```bash
 npm install

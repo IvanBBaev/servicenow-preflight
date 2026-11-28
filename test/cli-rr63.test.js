@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { POSIX_SIGNALS } from "./helpers/platform.js";
 
 const BIN = fileURLToPath(
   new URL("../bin/servicenow-preflight.cjs", import.meta.url),
@@ -360,49 +361,53 @@ test("CLI-18: --all turns one instance's runtime error into an error row and kee
   assert.equal(doc.runs.find((r) => r.instance === "dev").report.ok, true);
 });
 
-test("CLI-18: a SIGINT whose run then throws still exits 130", async () => {
-  const dir = tempDir();
-  mkdirSync(join(dir, "baseline-dir"));
-  // A fetch that waits until the run is aborted, and announces the call.
-  const preload = join(tempDir(), "abortable-fetch.mjs");
-  writeFileSync(
-    preload,
-    [
-      "const keep = setInterval(() => {}, 1000);",
-      'process.once("SIGINT", () => clearInterval(keep));',
-      "globalThis.fetch = (_url, init) => {",
-      '  process.stderr.write("FETCH\\n");',
-      "  return new Promise((_resolve, reject) => {",
-      "    const signal = init && init.signal;",
-      "    if (signal) signal.addEventListener('abort', () => reject(signal.reason));",
-      "  });",
-      "};",
-      "",
-    ].join("\n"),
-  );
-  const child = spawn(
-    process.execPath,
-    [
-      "--import",
+test(
+  "CLI-18: a SIGINT whose run then throws still exits 130",
+  { skip: !POSIX_SIGNALS && "Windows has no catchable SIGINT for a child" },
+  async () => {
+    const dir = tempDir();
+    mkdirSync(join(dir, "baseline-dir"));
+    // A fetch that waits until the run is aborted, and announces the call.
+    const preload = join(tempDir(), "abortable-fetch.mjs");
+    writeFileSync(
       preload,
-      BIN,
-      "--instance",
-      URL_OK,
-      "--only",
-      "connectivity-auth",
-      "--write-baseline=baseline-dir",
-      "--force",
-    ],
-    { cwd: dir, env: cleanEnv({ SNPF_USER: "u", SNPF_PASS: "p" }) },
-  );
-  let stderr = "";
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk) => {
-    stderr += chunk;
-    if (chunk.includes("FETCH")) child.kill("SIGINT");
-  });
-  child.stdout.resume();
-  const status = await new Promise((resolve) => child.on("close", resolve));
-  assert.equal(status, 130, stderr);
-  assert.match(stderr, /baseline-dir/);
-});
+      [
+        "const keep = setInterval(() => {}, 1000);",
+        'process.once("SIGINT", () => clearInterval(keep));',
+        "globalThis.fetch = (_url, init) => {",
+        '  process.stderr.write("FETCH\\n");',
+        "  return new Promise((_resolve, reject) => {",
+        "    const signal = init && init.signal;",
+        "    if (signal) signal.addEventListener('abort', () => reject(signal.reason));",
+        "  });",
+        "};",
+        "",
+      ].join("\n"),
+    );
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        preload,
+        BIN,
+        "--instance",
+        URL_OK,
+        "--only",
+        "connectivity-auth",
+        "--write-baseline=baseline-dir",
+        "--force",
+      ],
+      { cwd: dir, env: cleanEnv({ SNPF_USER: "u", SNPF_PASS: "p" }) },
+    );
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+      if (chunk.includes("FETCH")) child.kill("SIGINT");
+    });
+    child.stdout.resume();
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    assert.equal(status, 130, stderr);
+    assert.match(stderr, /baseline-dir/);
+  },
+);

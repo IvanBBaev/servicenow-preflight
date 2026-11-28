@@ -25,6 +25,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RELEASE_SHELL } from "./helpers/platform.js";
 import { gzipSync } from "node:zlib";
 
 import {
@@ -43,7 +44,11 @@ const RELEASE = ".github/workflows/release.yml";
 const NOTES = join(ROOT, "scripts", "release-notes.mjs");
 const SBOM = join(ROOT, "scripts", "release-sbom.mjs");
 const noBash = spawnSync("bash", ["-c", "exit 0"]).status !== 0;
-const skip = noBash ? "bash is not available" : false;
+const skip = !RELEASE_SHELL
+  ? "the release shell runs on Linux runners only"
+  : noBash
+    ? "bash is not available"
+    : false;
 
 function scratch(t) {
   const dir = mkdtempSync(join(tmpdir(), "snpf-rr16-"));

@@ -10,7 +10,6 @@ import {
   rmSync,
   chmodSync,
   lstatSync,
-  statSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,6 +27,7 @@ import {
 import { UsageError } from "../build/config.js";
 import { applyFailOn, assertBaselineTarget } from "../build/baseline.js";
 import { reportOf } from "./helpers/json-report.js";
+import { assertMode } from "./helpers/platform.js";
 
 const BIN = fileURLToPath(
   new URL("../bin/servicenow-preflight.cjs", import.meta.url),
@@ -284,7 +284,7 @@ test("writeBaseline --force writes atomically: keeps 0600, never writes through 
     chmodSync(path, 0o600);
     writeBaseline(path, b, { force: true });
     assert.deepEqual(readBaseline(path), b);
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    assertMode(path, 0o600);
 
     const victim = join(dir, "victim.txt");
     writeFileSync(victim, "untouched\n");

@@ -36,8 +36,14 @@ It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
 
 ## Quick start
 
-**Requires Node.js >= 22.12** (CI tests the 22.12 floor and current 22). Zero runtime
-dependencies — one package built on Node's global `fetch`.
+### Requirements
+
+- **Node.js >= 22.12.** Zero runtime dependencies — one package built on Node's
+  global `fetch`.
+- **Tested platforms:** Linux runs the full gate (build, lint, format, tests,
+  coverage, pack smoke) on Node 22.12, 22 and 24; Windows and macOS run the
+  build, the test suite and the pack smoke on Node 22. A few tests assert POSIX
+  file modes or signal handling and skip that part on Windows.
 
 Try it first with no instance, config or credentials: `npx servicenow-preflight demo`
 replays the default checks against bundled synthetic sample data and shows a

@@ -11,7 +11,6 @@ import {
   readdirSync,
   rmSync,
   existsSync,
-  statSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +22,7 @@ import { formatJUnit } from "../build/report/junit.js";
 import { formatSarif } from "../build/report/sarif.js";
 import { createFakeSnClient } from "../build/http/fake.js";
 import { reportOf } from "./helpers/json-report.js";
+import { POSIX_SIGNALS, assertMode } from "./helpers/platform.js";
 
 // Absolute path to the CommonJS launcher (the real process entry).
 const BIN = fileURLToPath(
@@ -1411,43 +1411,47 @@ test("CLI SNPF_CHECK_TIMEOUT sets the per-check budget", async () => {
   }
 });
 
-test("CLI exits 130 on SIGINT and still prints the partial report", async () => {
-  const instance = await startHangingInstance();
-  const cleanEnv = { ...process.env };
-  for (const key of Object.keys(cleanEnv)) {
-    if (key.startsWith("SNPF_")) delete cleanEnv[key];
-  }
-  const child = spawn(
-    process.execPath,
-    [
-      BIN,
-      "--instance",
-      instance.url,
-      "--only",
-      "connectivity-auth",
-      "--format",
-      "json",
-    ],
-    { cwd: tmpdir(), env: { ...cleanEnv, SNPF_USER: "u", SNPF_PASS: "p" } },
-  );
-  let stdout = "";
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk) => (stdout += chunk));
-  try {
-    await instance.requested();
-    child.kill("SIGINT");
-    const [status] = await once(child, "close");
-    assert.equal(status, 130);
-    const row = reportOf(stdout).results.find(
-      (r) => r.name === "connectivity-auth",
+test(
+  "CLI exits 130 on SIGINT and still prints the partial report",
+  { skip: !POSIX_SIGNALS && "Windows has no catchable SIGINT for a child" },
+  async () => {
+    const instance = await startHangingInstance();
+    const cleanEnv = { ...process.env };
+    for (const key of Object.keys(cleanEnv)) {
+      if (key.startsWith("SNPF_")) delete cleanEnv[key];
+    }
+    const child = spawn(
+      process.execPath,
+      [
+        BIN,
+        "--instance",
+        instance.url,
+        "--only",
+        "connectivity-auth",
+        "--format",
+        "json",
+      ],
+      { cwd: tmpdir(), env: { ...cleanEnv, SNPF_USER: "u", SNPF_PASS: "p" } },
     );
-    assert.equal(row.status, "fail");
-    assert.match(row.message, /Run aborted while this check was running/);
-  } finally {
-    child.kill("SIGKILL");
-    await instance.stop();
-  }
-});
+    let stdout = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    try {
+      await instance.requested();
+      child.kill("SIGINT");
+      const [status] = await once(child, "close");
+      assert.equal(status, 130);
+      const row = reportOf(stdout).results.find(
+        (r) => r.name === "connectivity-auth",
+      );
+      assert.equal(row.status, "fail");
+      assert.match(row.message, /Run aborted while this check was running/);
+    } finally {
+      child.kill("SIGKILL");
+      await instance.stop();
+    }
+  },
+);
 
 // F-X-2: the CLI shares identical reads between checks; --no-cache /
 // SNPF_CACHE=0 restore one fetch per read without changing the report.
@@ -1692,7 +1696,7 @@ test("CLI --trace writes a 0600 NDJSON trace from run.start to run.end", async (
     );
     assert.ok(res.status === 0 || res.status === 1, res.stderr);
     const file = join(dir, "trace.ndjson");
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertMode(file, 0o600);
     const text = readFileSync(file, "utf8");
     const events = text
       .trimEnd()
@@ -1722,7 +1726,7 @@ test("CLI reads SNPF_TRACE and narrows an existing trace file to 0600", async ()
       cwd: dir,
       env: { ...CREDS, SNPF_TRACE: "env.ndjson" },
     });
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assertMode(file, 0o600);
     const first = readFileSync(file, "utf8").split("\n", 1)[0];
     assert.equal(JSON.parse(first).type, "run.start");
   } finally {

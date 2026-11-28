@@ -24,12 +24,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RELEASE_SHELL } from "./helpers/platform.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
 const SCAN = join(ROOT, "ci", "certification", "scan.sh");
 const noBash = spawnSync("bash", ["-c", "exit 0"]).status !== 0;
-const skip = noBash ? "bash is not available" : false;
+const skip = !RELEASE_SHELL
+  ? "the release shell runs on Linux runners only"
+  : noBash
+    ? "bash is not available"
+    : false;
 
 function scratch(t) {
   const dir = mkdtempSync(join(tmpdir(), "snpf-rr69-"));

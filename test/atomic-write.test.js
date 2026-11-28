@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { writeAtomic } from "../build/atomic-write.js";
+import { assertMode } from "./helpers/platform.js";
 
 /** Make a fresh temp dir; caller removes it. */
 function tempDir() {
@@ -47,7 +47,7 @@ test("writeAtomic keeps an existing file's permission bits (CFG-7)", () => {
     chmodSync(target, 0o600);
     writeAtomic(target, "new\n");
     assert.equal(readFileSync(target, "utf8"), "new\n");
-    assert.equal(statSync(target).mode & 0o777, 0o600);
+    assertMode(target, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

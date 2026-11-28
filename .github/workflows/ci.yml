@@ -24,9 +24,10 @@ jobs:
       # cancelling the other, so both results are always visible.
       fail-fast: false
       matrix:
-        # Cover the engines floor (22.12, OD-8) exactly and the current 22.x
-        # dev/CI baseline. Required checks: `build (22.12)`, `build (22)`.
-        node-version: ["22.12", 22]
+        # Cover the engines floor (22.12, OD-8) exactly, the current 22.x
+        # dev/CI baseline and the active LTS (24, RR-41). Required checks:
+        # `build (22.12)`, `build (22)`, `build (24)`.
+        node-version: ["22.12", 22, 24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -37,3 +38,25 @@ jobs:
       # `check` = build + lint + format:check + coverage; running it here makes
       # the c8 thresholds in .c8rc.json a hard CI gate, not just a local one.
       - run: npm run check
+
+  # RR-41 (OPS-23, CUS-7): the CLI is used on Windows and macOS agents, so
+  # build, test and pack-smoke it there. Lint and format stay on the full gate
+  # above (they are platform-independent and line endings differ on Windows).
+  # Required checks once green: `smoke (windows-latest)`,
+  # `smoke (macos-latest)`.
+  smoke:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # `npm test` builds first (pretest).
+      - run: npm test
+      - run: npm run smoke:pack
