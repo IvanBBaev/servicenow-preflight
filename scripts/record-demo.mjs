@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * RR-35 (DX-6): re-record `recordings/demo/`, the bundled recording that
- * `servicenow-preflight demo` replays. It runs the CLI with `--record` against
+ * `holdshort demo` replays. It runs the CLI with `--record` against
  * a loopback stub serving a small, fully synthetic scoped app (`x_demo_app`):
  * every name, id and script below is made up for the demo, and no value is
  * secret-shaped. The app is built so the default checks report a realistic

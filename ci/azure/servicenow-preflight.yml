@@ -1,4 +1,4 @@
-# servicenow-preflight step template for Azure Pipelines. Reference it from
+# holdshort step template for Azure Pipelines. Reference it from
 # your pipeline (with this repo as a `resources.repositories` entry, or a copy):
 #
 #   steps:
@@ -36,10 +36,10 @@ steps:
       versionSpec: ${{ parameters.nodeVersion }}
   - script: >-
       npx --yes --registry=${{ parameters.registry }}
-      servicenow-preflight@${{ parameters.version }} ${{ parameters.args }}
+      holdshort@${{ parameters.version }} ${{ parameters.args }}
       --output junit=$(Agent.TempDirectory)/snpf-junit.xml
       --output json=$(Build.ArtifactStagingDirectory)/snpf.json
-    displayName: servicenow-preflight
+    displayName: holdshort
     env:
       SNPF_INSTANCE: $(SNPF_INSTANCE)
       SNPF_USER: $(SNPF_USER)
@@ -49,9 +49,9 @@ steps:
     inputs:
       testResultsFormat: JUnit
       testResultsFiles: $(Agent.TempDirectory)/snpf-junit.xml
-      testRunTitle: servicenow-preflight
+      testRunTitle: holdshort
   - task: PublishPipelineArtifact@1
     condition: always()
     inputs:
       targetPath: $(Build.ArtifactStagingDirectory)/snpf.json
-      artifact: servicenow-preflight
+      artifact: holdshort

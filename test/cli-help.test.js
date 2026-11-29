@@ -70,7 +70,7 @@ test("every subcommand has its own help via --help, -h and help <cmd>", () => {
     const [help] = outputs;
     assert.equal(outputs[1], help, `${cmd} -h`);
     assert.equal(outputs[2], help, `help ${cmd}`);
-    assert.match(help, new RegExp(`^Usage: servicenow-preflight ${cmd}\\b`));
+    assert.match(help, new RegExp(`^Usage: holdshort ${cmd}\\b`));
     assert.match(help, /\nExamples:\n/, cmd);
     assert.match(help, /-h, --help/, cmd);
     assertShape(help, cmd);

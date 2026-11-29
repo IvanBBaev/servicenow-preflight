@@ -1,4 +1,4 @@
-# servicenow-preflight for GitLab CI. Include it from your .gitlab-ci.yml:
+# holdshort for GitLab CI. Include it from your .gitlab-ci.yml:
 #
 #   include:
 #     - remote: "https://raw.githubusercontent.com/IvanBBaev/servicenow-preflight/<tag>/ci/gitlab/servicenow-preflight.gitlab-ci.yml"
@@ -15,13 +15,13 @@ variables:
   SNPF_NPM_REGISTRY: https://registry.npmjs.org/
   SNPF_ARGS: run
 
-servicenow-preflight:
+holdshort:
   stage: test
   image: node:22
   script:
     - >-
       npx --yes --registry="${SNPF_NPM_REGISTRY}"
-      servicenow-preflight@${SNPF_VERSION} ${SNPF_ARGS}
+      holdshort@${SNPF_VERSION} ${SNPF_ARGS}
       --output junit=snpf-junit.xml
       --output json=snpf.json
       --output markdown=snpf.md

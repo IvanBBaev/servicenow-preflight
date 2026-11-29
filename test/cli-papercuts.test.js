@@ -38,7 +38,7 @@ function cli(args, setup) {
   }
 }
 
-const INIT_HINT = /servicenow-preflight init --multi --instance <url>/;
+const INIT_HINT = /holdshort init --multi --instance <url>/;
 
 test("DX-10: drift without a registry names init, not a sync that cannot work", () => {
   const res = cli(["drift", "dev", "prod"]);
@@ -107,7 +107,7 @@ test("DX-12: a replay miss names the recording, not an unreachable instance", ()
   const res = cli(["run", "--replay", REPLAY, "--scope", "x_rr42_missing"]);
   assert.doesNotMatch(res.out, /Could not reach/);
   assert.match(res.out, /Replay miss: the recording in .* has no response for/);
-  assert.match(res.out, /Re-record it: servicenow-preflight run --record /);
+  assert.match(res.out, /Re-record it: holdshort run --record /);
 });
 
 test("DX-13: a bare --timeout number shows duration examples and the unit rule", () => {

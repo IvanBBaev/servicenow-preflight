@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight init` (F-X-13): scaffold a config, an optional
+ * `holdshort init` (F-X-13): scaffold a config, an optional
  * registry, a CI pipeline and `.gitignore` entries. {@link planInit} is pure;
  * {@link applyInit} writes the plan. Credentials are never written: `init`
  * only prints the environment variable names to set.
@@ -202,7 +202,7 @@ const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 function ciTag(version: string): string {
   if (RELEASE_VERSION.test(version)) return version;
   throw new UsageError(
-    `init cannot pin the CI pipeline: this build's version ${JSON.stringify(version)} is not a release (x.y.z). Install a released servicenow-preflight, or pass --ci none.`,
+    `init cannot pin the CI pipeline: this build's version ${JSON.stringify(version)} is not a release (x.y.z). Install a released holdshort, or pass --ci none.`,
   );
 }
 
@@ -255,7 +255,7 @@ function ciFile(
           "include:",
           `  - remote: "https://raw.githubusercontent.com/IvanBBaev/servicenow-preflight/v${tag}/ci/gitlab/servicenow-preflight.gitlab-ci.yml"`,
           "",
-          "servicenow-preflight:",
+          "holdshort:",
           "  variables:",
           `    SNPF_VERSION: "${tag}"`,
           `    SNPF_ARGS: "${args}"`,
@@ -284,7 +284,7 @@ function ciFile(
           "    inputs:",
           '      versionSpec: "22"',
           "  - script: >-",
-          `      npx --yes servicenow-preflight@${tag} ${args}`,
+          `      npx --yes holdshort@${tag} ${args}`,
           "      --output junit=$(Agent.TempDirectory)/snpf-junit.xml",
           "    displayName: ServiceNow preflight",
           "    env:",

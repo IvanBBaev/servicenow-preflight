@@ -29,12 +29,12 @@ export const SCHEMAS = [
   {
     file: "report.v1.json",
     root: "ReportEnvelope",
-    title: "servicenow-preflight JSON report (v1)",
+    title: "holdshort JSON report (v1)",
   },
   {
     file: "finding.v1.json",
     root: "Finding",
-    title: "servicenow-preflight finding (v1)",
+    title: "holdshort finding (v1)",
   },
 ];
 

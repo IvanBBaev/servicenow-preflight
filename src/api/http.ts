@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/http` — the ServiceNow REST client, its typed errors,
+ * `holdshort/http` — the ServiceNow REST client, its typed errors,
  * encoded-query helpers and the connection settings resolved from the
  * environment.
  *

@@ -265,7 +265,7 @@ export async function loadManifest(
   if (version !== undefined && version !== MANIFEST_VERSION) {
     throw new UsageError(
       `State manifest ${path} has version ${JSON.stringify(version)}; ` +
-        `this servicenow-preflight supports version ${MANIFEST_VERSION} — ` +
+        `this holdshort supports version ${MANIFEST_VERSION} — ` +
         `upgrade the tool.`,
     );
   }

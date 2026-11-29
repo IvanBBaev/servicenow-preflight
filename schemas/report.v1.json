@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ivanbbaev.github.io/servicenow-preflight/schemas/report.v1.json",
-  "title": "servicenow-preflight JSON report (v1)",
+  "title": "holdshort JSON report (v1)",
   "description": "The top-level JSON report document.",
   "type": "object",
   "properties": {
@@ -12,7 +12,7 @@
       "type": "object",
       "properties": {
         "name": {
-          "const": "servicenow-preflight"
+          "const": "holdshort"
         },
         "version": {
           "type": "string"

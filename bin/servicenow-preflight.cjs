@@ -13,7 +13,7 @@ var major = parseInt(parts[0], 10);
 var minor = parseInt(parts[1], 10);
 if (!(major > 22 || (major === 22 && minor >= 12))) {
   console.error(
-    "servicenow-preflight requires Node.js >= 22.12, but this is " +
+    "holdshort requires Node.js >= 22.12, but this is " +
       process.versions.node +
       ".\nUse a newer runtime, e.g.: nvm install 22 && nvm use 22",
   );
@@ -22,7 +22,7 @@ if (!(major > 22 || (major === 22 && minor >= 12))) {
 
 import("../build/cli.js").catch(function (err) {
   var message = err && err.message ? err.message : String(err);
-  console.error("servicenow-preflight failed to start: " + message);
+  console.error("holdshort failed to start: " + message);
   if (process.env.SNPF_DEBUG && err && err.stack) {
     console.error(err.stack);
   } else {

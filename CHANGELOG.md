@@ -574,6 +574,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING: the package is now `holdshort`** (RR-N1, OD-1) — "Holdshort —
+  preflight checks for ServiceNow". Install `holdshort` instead of
+  `servicenow-preflight` and import from `holdshort` (and `holdshort/checks`,
+  `/http`, `/report`, `/state`, `/testing`, `/internal`, `/schemas/*`). A new
+  `holdshort` bin ships; the `servicenow-preflight` and `snpf` bins stay
+  through 1.x, and the `SNPF_*` variables keep their names. The tool name in
+  reports changes with it: JSON `tool.name` (the report schema's `const`), the
+  SARIF driver, the JUnit suite and class names and the Markdown heading now
+  say `holdshort`, so GitHub code scanning treats the first upload under the
+  new name as a new tool. The Action's `name` and its default
+  `sarif-category` are `holdshort`, it runs `holdshort@<version>` (an explicit
+  `version: 0.5.0` input no longer resolves), and the GitLab job, the Azure
+  step, test-run and artifact names, `init`'s generated pipelines, CLI
+  messages and help text follow. Unchanged: the GitHub repository and Pages
+  URLs (so the schema `$id`s), the CI template file names and the
+  `bin/servicenow-preflight.cjs` launcher path. Recordings made before the
+  rename (tool name `servicenow-preflight`) still replay. The deprecated
+  `servicenow-preflight` alias package is an owner step at release time;
+  `docs/RELEASING.md` has the plan.
 - **CI covers Node 24, Windows and macOS** (RR-41, OPS-23 / CUS-7) — the
   Linux gate adds Node 24 to its matrix (`build (22.12)`, `build (22)`,
   `build (24)`), and a new `smoke` job runs `npm ci`, the test suite

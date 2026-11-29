@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-servicenow-preflight only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **51 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **51 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -12,7 +12,7 @@ servicenow-preflight only **reads** through the Table API, except `atf-run`, whi
 3. **Write safety net:** also grant `snc_read_only`, which refuses every write even if another role allows it — except on the account that runs `atf-run`: running a suite writes ATF result records.
 4. **`atf-run` only:** the account also needs `sn_cicd.sys_ci_automation` (CI/CD REST API, plugin `com.glide.continuousdelivery`) and permission to run the suites.
 5. **Basic auth:** when the instance restricts basic-auth API access, the account needs `snc_basic_auth_api_access` or the Web service access only flag.
-6. **Verify:** run `servicenow-preflight doctor` as that account. `doctor-table-access` probes every table the selected checks read and fails on an HTTP 403 or an ACL-trimmed table, naming the checks that would error or judge a partial view. Drop a check you do not grant with `--skip` (or config `select`).
+6. **Verify:** run `holdshort doctor` as that account. `doctor-table-access` probes every table the selected checks read and fails on an HTTP 403 or an ACL-trimmed table, naming the checks that would error or judge a partial view. Drop a check you do not grant with `--skip` (or config `select`).
 
 Shortcut: the out-of-box roles in the table below held a read ACL on each table on one instance. Combining them works, but most are `*_admin` roles that also grant writes — pair them with `snc_read_only`, and check them on your release.
 

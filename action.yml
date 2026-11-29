@@ -1,4 +1,4 @@
-name: servicenow-preflight
+name: holdshort
 description: >-
   Run ServiceNow pre-deployment preflight checks, upload SARIF to code
   scanning and write a step summary.
@@ -13,7 +13,7 @@ branding:
 inputs:
   version:
     description: >-
-      servicenow-preflight version to run (an npm version or tag, or a local
+      holdshort version to run (an npm version or tag, or a local
       package path). Default: the version of the action's own tag (vX.Y.Z);
       for any other ref (a commit SHA, a major tag such as `v1`, a branch) the
       version in the action's own `package.json`. Never `latest` unless you
@@ -59,7 +59,7 @@ inputs:
   sarif-category:
     description: Code scanning category for the SARIF upload.
     required: false
-    default: servicenow-preflight
+    default: holdshort
   summary:
     description: Write the Markdown report to the job's step summary.
     required: false
@@ -155,7 +155,7 @@ runs:
               version="$(node -p 'require(require("path").join(process.env.SNPF_ACTION_PATH, "package.json")).version' 2>/dev/null)"
             fi
             if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Cannot pin the servicenow-preflight version for action ref '$SNPF_ACTION_REF': no valid version in the action's package.json. Set the 'version' input."
+              echo "::error::Cannot pin the holdshort version for action ref '$SNPF_ACTION_REF': no valid version in the action's package.json. Set the 'version' input."
               echo "exit-code=2" >> "$GITHUB_OUTPUT"
               exit 2
             fi
@@ -163,7 +163,7 @@ runs:
         fi
         case "$version" in
           .* | /*) package="$version" ;;
-          *) package="servicenow-preflight@$version" ;;
+          *) package="holdshort@$version" ;;
         esac
 
         read -r -a cli <<< "$SNPF_ACTION_ARGS"
@@ -184,7 +184,7 @@ runs:
           cli+=(--output "sarif=$sarif")
         fi
 
-        npx --yes --registry="$SNPF_ACTION_REGISTRY" --package "$package" servicenow-preflight "${cli[@]}"
+        npx --yes --registry="$SNPF_ACTION_REGISTRY" --package "$package" holdshort "${cli[@]}"
         code=$?
         {
           echo "exit-code=$code"

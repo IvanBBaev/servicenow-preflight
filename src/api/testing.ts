@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/testing` — test doubles for checks: the in-memory
+ * `holdshort/testing` — test doubles for checks: the in-memory
  * {@link createFakeSnClient} and the record/replay client.
  *
  * @packageDocumentation

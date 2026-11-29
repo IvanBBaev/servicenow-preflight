@@ -153,7 +153,7 @@ export function buildConfigSchema(checks: readonly Check[]): ObjectSchema {
     },
     {
       extraKeys: ["$schema"],
-      description: "servicenow-preflight config file.",
+      description: "holdshort config file.",
     },
   );
 }
@@ -175,7 +175,7 @@ export function renderConfigSchema(checks: readonly Check[]): JsonSchema {
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: CONFIG_SCHEMA_ID,
-    title: "servicenow-preflight config",
+    title: "holdshort config",
     ...buildConfigSchema(checks).toJsonSchema(),
   };
 }

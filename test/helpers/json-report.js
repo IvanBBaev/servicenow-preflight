@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 export function reportOf(stdout) {
   const envelope = JSON.parse(stdout);
   assert.equal(envelope.schemaVersion, 1);
-  assert.equal(envelope.tool.name, "servicenow-preflight");
+  assert.equal(envelope.tool.name, "holdshort");
   assert.equal(envelope.runs.length, 1);
   return envelope.runs[0].report;
 }

@@ -7,12 +7,12 @@
  * {@link defaultChecks}, or pass your own {@link CheckSelection}. Its
  * `report.ok` is the raw check verdict. The gate a CI job acts on (severity
  * policy, baseline, `failOn`) is {@link runGate}, or {@link evaluate} over a
- * report you already have; the bundled CLI (`servicenow-preflight` / `snpf`)
+ * report you already have; the bundled CLI (`holdshort` / `snpf`)
  * decides every run through the same {@link evaluate}.
  *
  * The package root is a curated core: running checks, building a client,
  * loading config and writing a check. Everything else lives on a subpath —
- * `servicenow-preflight/checks`, `/http`, `/report`, `/state`, `/testing`, and
+ * `holdshort/checks`, `/http`, `/report`, `/state`, `/testing`, and
  * `/internal` (no semver promise).
  *
  * @packageDocumentation

@@ -29,7 +29,7 @@ export function replayTransport(dir: string): Transport {
     } catch {
       return Promise.reject(
         new SnReplayMissError(
-          `Replay miss: the recording in ${dir} has no response for ${describeKey(key)}. Re-record it: servicenow-preflight run --record ${dir} --instance <url>`,
+          `Replay miss: the recording in ${dir} has no response for ${describeKey(key)}. Re-record it: holdshort run --record ${dir} --instance <url>`,
         ),
       );
     }

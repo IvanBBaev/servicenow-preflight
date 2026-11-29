@@ -27,7 +27,7 @@ function levelOf(status: Exclude<CheckStatus, "pass">): SarifLevel {
 
 /** The run-anchored physical location every result carries. */
 const RUN_LOCATION = {
-  physicalLocation: { artifactLocation: { uri: "servicenow-preflight" } },
+  physicalLocation: { artifactLocation: { uri: "holdshort" } },
 } as const;
 
 /** One SARIF `result` as this reporter emits it. */
@@ -164,7 +164,7 @@ function ruleFor(id: string, check: Check | undefined): SarifRule {
  * Format a {@link PreflightReport} as a SARIF 2.1.0 JSON string (for
  * code-scanning / GitHub Advanced Security ingestion).
  *
- * The log contains a single run whose tool driver is `servicenow-preflight`.
+ * The log contains a single run whose tool driver is `holdshort`.
  * Every non-pass row yields results (`pass` rows are omitted): one per
  * non-pass finding when the row carries `findings[]` — with
  * `partialFingerprints["findingId/v1"]` from `finding.id` and a
@@ -220,7 +220,7 @@ export function formatSarif(
       {
         tool: {
           driver: {
-            name: "servicenow-preflight",
+            name: "holdshort",
             rules,
           },
         },

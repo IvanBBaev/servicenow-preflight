@@ -248,7 +248,7 @@ test("drift errors (exit 1) with sync guidance when the src manifest is missing"
     const res = runCli(["drift", "staging", "prod"], { cwd: dir });
     assert.equal(res.status, 2);
     assert.match(res.stderr, /No manifest for "staging"/);
-    assert.match(res.stderr, /servicenow-preflight sync staging/);
+    assert.match(res.stderr, /holdshort sync staging/);
     // The message only — no stack trace echoed to the user.
     assert.doesNotMatch(res.stderr, /at .*\.js:\d+/);
     assert.equal(res.stdout, "");
@@ -269,7 +269,7 @@ test("drift errors (exit 1) with sync guidance when the dst manifest is missing"
     const res = runCli(["drift", "staging", "prod"], { cwd: dir });
     assert.equal(res.status, 2);
     assert.match(res.stderr, /No manifest for "prod"/);
-    assert.match(res.stderr, /servicenow-preflight sync prod/);
+    assert.match(res.stderr, /holdshort sync prod/);
     assert.doesNotMatch(res.stderr, /at .*\.js:\d+/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -355,7 +355,7 @@ test("--help lists both the sync and drift subcommands and exits 0", () => {
 test("sync --help and drift --help document their own flags and exit 0", () => {
   const sync = runCli(["sync", "--help"]);
   assert.equal(sync.status, 0, sync.stderr);
-  assert.match(sync.stdout, /servicenow-preflight sync <env>/);
+  assert.match(sync.stdout, /holdshort sync <env>/);
   assert.match(sync.stdout, /--with-last-run/);
   assert.match(sync.stdout, /--registry/);
   assert.match(sync.stdout.replace(/\s+/g, " "), /a given path must exist/);
@@ -363,7 +363,7 @@ test("sync --help and drift --help document their own flags and exit 0", () => {
   assert.match(sync.stdout, /--allow-empty/);
   const drift = runCli(["drift", "--help"]);
   assert.equal(drift.status, 0, drift.stderr);
-  assert.match(drift.stdout, /servicenow-preflight drift <src> <dst>/);
+  assert.match(drift.stdout, /holdshort drift <src> <dst>/);
   assert.match(drift.stdout, /--registry/);
   // The manifest-age gate is documented, with its duration syntax.
   assert.match(drift.stdout, /--max-age/);
@@ -637,7 +637,7 @@ test("sync without an instance name errors cleanly and exits 2", () => {
     const res = runCli(["sync"], { cwd: dir });
     assert.equal(res.status, 2);
     assert.match(res.stderr, /sync needs an instance name/);
-    assert.match(res.stderr, /servicenow-preflight sync <env>/);
+    assert.match(res.stderr, /holdshort sync <env>/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

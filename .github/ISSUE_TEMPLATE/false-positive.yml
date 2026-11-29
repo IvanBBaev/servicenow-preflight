@@ -28,8 +28,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: servicenow-preflight version
-      description: Output of `servicenow-preflight --version`.
+      label: holdshort version
+      description: Output of `holdshort --version`.
     validations:
       required: true
   - type: input

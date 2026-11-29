@@ -85,7 +85,7 @@ test("explain of an unknown check exits 2 with suggestions", () => {
   assert.equal(res.status, 2);
   assert.match(
     res.stderr,
-    /Unknown check "table-crud"\. Run "servicenow-preflight list"\. Did you mean: table-crud-acl\?/,
+    /Unknown check "table-crud"\. Run "holdshort list"\. Did you mean: table-crud-acl\?/,
   );
   const none = runCli(["explain", "nope"]);
   assert.equal(none.status, 2);

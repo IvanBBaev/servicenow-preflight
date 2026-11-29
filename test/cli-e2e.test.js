@@ -130,7 +130,7 @@ test("CLI --format junit emits a well-formed JUnit document", () => {
   ]);
   assert.equal(res.status, 0);
   assert.match(res.stdout, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
-  assert.match(res.stdout, /<testsuite name="servicenow-preflight"/);
+  assert.match(res.stdout, /<testsuite name="holdshort"/);
   assert.match(res.stdout, /name="instance-url-configured"/);
 });
 
@@ -146,7 +146,7 @@ test("CLI --format sarif emits a valid SARIF 2.1.0 log", () => {
   assert.equal(res.status, 0);
   const log = JSON.parse(res.stdout);
   assert.equal(log.version, "2.1.0");
-  assert.equal(log.runs[0].tool.driver.name, "servicenow-preflight");
+  assert.equal(log.runs[0].tool.driver.name, "holdshort");
 });
 
 test("CLI --format markdown emits a Markdown table", () => {
@@ -159,7 +159,7 @@ test("CLI --format markdown emits a Markdown table", () => {
     "markdown",
   ]);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /^### servicenow-preflight — preflight — ✅ passed/);
+  assert.match(res.stdout, /^### holdshort — preflight — ✅ passed/);
   assert.match(res.stdout, /\| ✅ \| `instance-url-configured` \|/);
 });
 
@@ -281,7 +281,7 @@ test("runPreflight + fake client feeds a reporter end-to-end", async () => {
   );
 
   const junit = formatJUnit(report);
-  assert.match(junit, /<testsuite name="servicenow-preflight"/);
+  assert.match(junit, /<testsuite name="holdshort"/);
   assert.match(junit, /tests="\d+"/);
 
   const sarif = JSON.parse(formatSarif(report));
@@ -382,8 +382,8 @@ test("CLI run --all --format markdown renders a roll-up and a block per instance
     );
     assert.equal(res.status, 0, res.stderr);
     assert.match(res.stdout, /^\*\*dev\*\* ✅ · \*\*prod\*\* ✅\n/);
-    assert.match(res.stdout, /^### servicenow-preflight — dev — ✅ passed$/m);
-    assert.match(res.stdout, /^### servicenow-preflight — prod — ✅ passed$/m);
+    assert.match(res.stdout, /^### holdshort — dev — ✅ passed$/m);
+    assert.match(res.stdout, /^### holdshort — prod — ✅ passed$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -399,7 +399,7 @@ test("CLI run <env> --format markdown names the instance in the heading", () => 
       { cwd: dir },
     );
     assert.equal(res.status, 0, res.stderr);
-    assert.match(res.stdout, /^### servicenow-preflight — dev — ✅ passed/);
+    assert.match(res.stdout, /^### holdshort — dev — ✅ passed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -2188,7 +2188,7 @@ test("F-X-8: an env value differing from the config file warns once on stderr; s
     assert.equal(lines.length, 1, res.stderr);
     assert.match(
       lines[0],
-      /^servicenow-preflight: config warning: SNPF_INSTANCE \(env\) differs from instanceUrl in preflight\.config\.json;/,
+      /^holdshort: config warning: SNPF_INSTANCE \(env\) differs from instanceUrl in preflight\.config\.json;/,
     );
     assert.doesNotMatch(
       res.stderr,

@@ -37,7 +37,7 @@ function tree(t, version) {
   }
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ name: "servicenow-preflight", version }),
+    JSON.stringify({ name: "holdshort", version }),
   );
   return dir;
 }

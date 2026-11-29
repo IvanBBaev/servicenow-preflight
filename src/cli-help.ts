@@ -1,7 +1,7 @@
 /**
  * RR-33 (DX-5): the CLI's help text, one source for every subcommand.
  *
- * `servicenow-preflight --help` prints a short global overview; `<command>
+ * `holdshort --help` prints a short global overview; `<command>
  * --help`, `<command> -h` and `help <command>` print that command's usage,
  * its options, the environment it reads, examples and exit codes. The longer
  * reference blocks (authentication variables, exit codes) are help topics:
@@ -52,7 +52,7 @@ export interface FlagHelp {
   readonly commands: readonly Subcommand[];
 }
 
-const BIN = "servicenow-preflight";
+const BIN = "holdshort";
 const DOCS = "https://ivanbbaev.github.io/servicenow-preflight/";
 /** Width the help is wrapped to, and the column descriptions start at. */
 const WIDTH = 80;

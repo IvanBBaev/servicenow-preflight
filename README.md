@@ -1,10 +1,10 @@
-# servicenow-preflight
+# Holdshort — preflight checks for ServiceNow
 
 <!-- badges:start -->
 
-|                                        [![npm version](https://img.shields.io/npm/v/servicenow-preflight?style=flat-square&logo=npm&logoColor=white&label=npm)](https://www.npmjs.com/package/servicenow-preflight)                                        |                   [![npm downloads](https://img.shields.io/npm/dm/servicenow-preflight?style=flat-square&logo=npm&logoColor=white&label=downloads)](https://www.npmjs.com/package/servicenow-preflight)                   | [![node](https://img.shields.io/node/v/servicenow-preflight?style=flat-square&logo=nodedotjs&logoColor=white&label=node)](https://www.npmjs.com/package/servicenow-preflight) |                            [![license](https://img.shields.io/npm/l/servicenow-preflight?style=flat-square&color=blue&label=license)](LICENSE)                            |
-| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
-| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/servicenow-preflight/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/servicenow-preflight/actions/workflows/ci.yml) | [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/servicenow-preflight?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/servicenow-preflight/commits/main) |             [![Known Vulnerabilities](https://snyk.io/test/npm/servicenow-preflight/badge.svg?style=flat-square)](https://snyk.io/test/npm/servicenow-preflight)              | [![built with TypeScript](https://img.shields.io/badge/built%20with-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org) |
+|                                                   [![npm version](https://img.shields.io/npm/v/holdshort?style=flat-square&logo=npm&logoColor=white&label=npm)](https://www.npmjs.com/package/holdshort)                                                   |                              [![npm downloads](https://img.shields.io/npm/dm/holdshort?style=flat-square&logo=npm&logoColor=white&label=downloads)](https://www.npmjs.com/package/holdshort)                              | [![node](https://img.shields.io/node/v/holdshort?style=flat-square&logo=nodedotjs&logoColor=white&label=node)](https://www.npmjs.com/package/holdshort) |                                 [![license](https://img.shields.io/npm/l/holdshort?style=flat-square&color=blue&label=license)](LICENSE)                                  |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
+| [![CI](https://img.shields.io/github/actions/workflow/status/IvanBBaev/servicenow-preflight/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/IvanBBaev/servicenow-preflight/actions/workflows/ci.yml) | [![last commit](https://img.shields.io/github/last-commit/IvanBBaev/servicenow-preflight?style=flat-square&logo=git&logoColor=white&label=last%20commit)](https://github.com/IvanBBaev/servicenow-preflight/commits/main) |             [![Known Vulnerabilities](https://snyk.io/test/npm/holdshort/badge.svg?style=flat-square)](https://snyk.io/test/npm/holdshort)              | [![built with TypeScript](https://img.shields.io/badge/built%20with-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org) |
 
 <!-- badges:end -->
 
@@ -16,6 +16,10 @@ what quietly breaks a deploy: an update set that isn't really complete, failing
 ATF tests, a missing plugin dependency, untranslated strings, a wide-open ACL.
 It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
 **library** you can embed.
+
+> **Renamed:** this package was published as `servicenow-preflight` up to
+> 0.5.0. From 1.0 it is `holdshort`; the `servicenow-preflight` and `snpf`
+> commands keep working through 1.x, and so do the `SNPF_*` variables.
 
 > Independent, community-built project. Not affiliated with, endorsed by, or
 > sponsored by ServiceNow, Inc.
@@ -44,7 +48,7 @@ It ships as both a **CLI** you drop into a CI gate and a small, dependency-free
   build, the test suite and the pack smoke on Node 22. A few tests assert POSIX
   file modes or signal handling and skip that part on Windows.
 
-Try it first with no instance, config or credentials: `npx servicenow-preflight demo`
+Try it first with no instance, config or credentials: `npx holdshort demo`
 replays the default checks against bundled synthetic sample data and shows a
 report with a few staged failures (it always exits 0).
 
@@ -54,7 +58,7 @@ export SNPF_INSTANCE=https://dev12345.service-now.com
 export SNPF_USER=admin
 export SNPF_PASS='***'
 
-npx servicenow-preflight        # run the default suite (short alias: snpf)
+npx holdshort        # run the default suite (short alias: snpf)
 ```
 
 ```text
@@ -75,10 +79,11 @@ npx servicenow-preflight        # run the default suite (short alias: snpf)
 Most checks read only your app's records, so point the run at your app's scope:
 
 ```bash
-npx servicenow-preflight --scope x_acme_app   # or SNPF_SCOPE=x_acme_app, or "scope" in the config
+npx holdshort --scope x_acme_app   # or SNPF_SCOPE=x_acme_app, or "scope" in the config
 ```
 
-Two identical binaries ship — `servicenow-preflight` and the alias `snpf`. Out
+Three identical binaries ship — `holdshort`, the short alias `snpf`, and
+`servicenow-preflight` (the pre-1.0 name, kept through 1.x). Out
 of the box only the checks that need no target-specific input do real work; the
 rest turn on once you supply their inputs (a scope, an update set, ATF suite
 ids, required apps) via a [config file](#configuration-file). The CLI **exits
@@ -88,7 +93,7 @@ promote/deploy step.
 ### Scaffold a project: `init`
 
 ```bash
-npx servicenow-preflight init --instance https://dev12345.service-now.com \
+npx holdshort init --instance https://dev12345.service-now.com \
   --scope x_acme_app --ci github
 ```
 
@@ -351,7 +356,7 @@ never leaves the machine. With several instances, one file holds every run.
 
 Library callers get the same events from `node:diagnostics_channel`
 (`TRACE_CHANNELS`), or use `createTracer(write)` and `collectTimings()`
-(all from `servicenow-preflight/report`)
+(all from `holdshort/report`)
 around `runPreflight`. With no subscriber, nothing is built.
 
 ### Record and replay
@@ -365,8 +370,8 @@ or to run the checks in CI without instance access (see
 [Credential-free CI](#credential-free-ci)).
 
 ```sh
-npx servicenow-preflight run --instance https://dev1.service-now.com --record fixtures/dev
-npx servicenow-preflight run --replay fixtures/dev --format json
+npx holdshort run --instance https://dev1.service-now.com --record fixtures/dev
+npx holdshort run --replay fixtures/dev --format json
 ```
 
 A recording is redacted as it is written:
@@ -418,7 +423,7 @@ report notes where it came from — a first line in `pretty` and `markdown`, a
 with `--all`.
 
 Library callers use `createReplayClient(dir)` (from
-`servicenow-preflight/testing`) as `ctx.http`, with
+`holdshort/testing`) as `ctx.http`, with
 `ctx.replay` from `readRecording(dir)` so the credential-gated checks run.
 
 ## Credentials & auth
@@ -561,8 +566,8 @@ your release.
 ### Readiness check: `doctor`
 
 ```bash
-npx servicenow-preflight doctor -i https://dev12345.service-now.com
-npx servicenow-preflight doctor dev --json   # a registry instance
+npx holdshort doctor -i https://dev12345.service-now.com
+npx holdshort doctor dev --json   # a registry instance
 ```
 
 `doctor` answers "can this account run the gate here?" before the first real
@@ -579,7 +584,7 @@ question:
 | `doctor-account`      | the account has `snc_basic_auth_api_access` or is Web Service Access Only                                                                                       |
 | `doctor-table-access` | the account reads every table the selected checks query (`--only` / `--skip` / config `select`); a `403` or trimmed table fails and names the checks it affects |
 | `doctor-cicd`         | the CI/CD API answers with a ServiceNow JSON body (HTTP 200, 400 or 404), only when `atf-run` is selected                                                       |
-| `doctor-runtime`      | Node.js and servicenow-preflight versions                                                                                                                       |
+| `doctor-runtime`      | Node.js and holdshort versions                                                                                                                                  |
 
 Every warning carries the fix. The rows fail closed: a table a selected
 check requires that answers `403`, or that read ACLs trim (no row returned
@@ -704,7 +709,7 @@ JSON Schema (draft 2020-12) for the whole config file from them. Point
 }
 ```
 
-The schema is shipped in the package (`servicenow-preflight/schemas/preflight.config.v1.json`)
+The schema is shipped in the package (`holdshort/schemas/preflight.config.v1.json`)
 and published on the docs site under its `$id`. A check's block under `checks`
 accepts only the options that check declares; checks that take no options
 accept any keys.
@@ -723,7 +728,7 @@ accept any keys.
   `--write` rewrites the file atomically. JSON configs only.
 
 A normal `run` does not fail on these problems in 1.x: it prints each one to
-stderr once as `servicenow-preflight: config warning: …` and carries on.
+stderr once as `holdshort: config warning: …` and carries on.
 
 ### Severity policy
 
@@ -956,7 +961,7 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   `--output <format>=<path>`, like `run`; the threshold comes from the flag
   only. `sync` writes a manifest, not a report, so it refuses both flags
   (exit `2`) instead of ignoring them. From code, `runDrift(opts)`
-  (`servicenow-preflight/state`) returns the same report `drift` prints; pass
+  (`holdshort/state`) returns the same report `drift` prints; pass
   it to `evaluate(report, { failOn })` for the exit decision.
 
 ```bash
@@ -1027,7 +1032,7 @@ gh pr comment "$PR_NUMBER" --body-file preflight.md
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "servicenow-preflight", "version": "0.5.0" },
+  "tool": { "name": "holdshort", "version": "0.5.0" },
   "generatedAt": "2026-10-24T08:00:00.000Z",
   "ok": false,
   "runs": [
@@ -1049,7 +1054,7 @@ prints the same envelope with one run. `schemaVersion` changes only on a
 breaking shape change.
 
 The JSON Schema (draft 2020-12) ships in the package as
-`servicenow-preflight/schemas/report.v1.json` (and `finding.v1.json` for a
+`holdshort/schemas/report.v1.json` (and `finding.v1.json` for a
 single `Finding`) and is published at
 <https://ivanbbaev.github.io/servicenow-preflight/schemas/report.v1.json>. It is
 generated from the TypeScript types (`npm run gen:schema`), and `npm run check`
@@ -1058,7 +1063,7 @@ with `toEnvelope(runs, { version })` and `formatJson(envelope)`.
 
 ## CI integration
 
-`servicenow-preflight` exits non-zero on failure, so a single step gates a
+`holdshort` exits non-zero on failure, so a single step gates a
 pipeline. Exit `1` means a check blocked the release; exit `3` means the tool
 could not run (network, instance outage, unreadable file) — a pipeline can retry
 on `3` and treat only `1` as a blocked change.
@@ -1110,23 +1115,23 @@ to use a mirror. Credentials are never inputs — pass them through `env:`.
 > request cannot change, and grant only the `permissions:` shown above. See the
 > [threat model](SECURITY.md#threat-model).
 
-| Input               | Default                | Meaning                                                 |
-| ------------------- | ---------------------- | ------------------------------------------------------- |
-| `version`           | the action's version   | npm version / tag, or a local package path              |
-| `args`              | `run`                  | subcommand and extra flags, split on spaces             |
-| `instance`          |                        | registry instance (`--env`)                             |
-| `config`            |                        | config file (`--config`)                                |
-| `scope`             |                        | target app scope, name or sys_id (`--scope`)            |
-| `update-set`        |                        | target update set sys_id (`--update-set`)               |
-| `only` / `skip`     |                        | comma-separated check names                             |
-| `fail-on`           | `fail`                 | exit threshold: `fail` or `warn`                        |
-| `sarif`             | `true`                 | upload SARIF (needs `security-events: write`)           |
-| `sarif-category`    | `servicenow-preflight` | code scanning category                                  |
-| `summary`           | `true`                 | write the Markdown report to the step summary           |
-| `replay`            |                        | recording directory (`--replay`); no credentials needed |
-| `registry`          | npmjs                  | npm registry npx resolves the CLI from (your mirror)    |
-| `node-version`      | `22`                   | Node.js to set up                                       |
-| `working-directory` | `.`                    | directory to run in                                     |
+| Input               | Default              | Meaning                                                 |
+| ------------------- | -------------------- | ------------------------------------------------------- |
+| `version`           | the action's version | npm version / tag, or a local package path              |
+| `args`              | `run`                | subcommand and extra flags, split on spaces             |
+| `instance`          |                      | registry instance (`--env`)                             |
+| `config`            |                      | config file (`--config`)                                |
+| `scope`             |                      | target app scope, name or sys_id (`--scope`)            |
+| `update-set`        |                      | target update set sys_id (`--update-set`)               |
+| `only` / `skip`     |                      | comma-separated check names                             |
+| `fail-on`           | `fail`               | exit threshold: `fail` or `warn`                        |
+| `sarif`             | `true`               | upload SARIF (needs `security-events: write`)           |
+| `sarif-category`    | `holdshort`          | code scanning category                                  |
+| `summary`           | `true`               | write the Markdown report to the step summary           |
+| `replay`            |                      | recording directory (`--replay`); no credentials needed |
+| `registry`          | npmjs                | npm registry npx resolves the CLI from (your mirror)    |
+| `node-version`      | `22`                 | Node.js to set up                                       |
+| `working-directory` | `.`                  | directory to run in                                     |
 
 Outputs: `ok`, `pass`, `warn`, `fail` (summed over every instance),
 `sarif-file` and `report-json` (paths under `runner.temp`), and `exit-code`
@@ -1144,7 +1149,7 @@ the `SNPF_*` variables as masked CI/CD variables:
 include:
   - remote: https://raw.githubusercontent.com/IvanBBaev/servicenow-preflight/vX.Y.Z/ci/gitlab/servicenow-preflight.gitlab-ci.yml
 
-servicenow-preflight:
+holdshort:
   variables:
     SNPF_ARGS: run --fail-on warn
 ```
@@ -1179,7 +1184,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes servicenow-preflight@X.Y.Z --format github
+      - run: npx --yes holdshort@X.Y.Z --format github
         env:
           SNPF_INSTANCE: ${{ secrets.SNPF_INSTANCE }}
           SNPF_USER: ${{ secrets.SNPF_USER }}
@@ -1191,7 +1196,7 @@ environment. Pin an exact version in CI (`@X.Y.Z`, not `latest`), so a re-run
 of change N uses the code that gated it. For an integrity check as well, add
 the package as a dev dependency instead: the lockfile records its `integrity`
 hash, `npm ci` verifies it, and `npm audit signatures` checks the registry
-signature and provenance attestation before `npx servicenow-preflight` runs
+signature and provenance attestation before `npx holdshort` runs
 the local copy.
 
 A missing secret fails closed. When the run is under CI and no credentials
@@ -1230,7 +1235,7 @@ outputs (`GITHUB_OUTPUT`), summed over every instance:
 ```yaml
 - id: preflight
   run: >
-    npx servicenow-preflight --format github
+    npx holdshort --format github
     --output sarif=reports/preflight.sarif
     --output junit=reports/junit.xml
 - if: always() && steps.preflight.outputs.warn != '0'
@@ -1244,7 +1249,7 @@ check with no instance secrets at all — useful for forks and for testing your
 own policy, baseline and report wiring:
 
 ```yaml
-- run: npx servicenow-preflight run --replay fixtures/dev --format github
+- run: npx holdshort run --replay fixtures/dev --format github
 ```
 
 Refresh the recording (`--record`) from a job or machine that does have
@@ -1259,20 +1264,20 @@ The package root ([src/index.ts](src/index.ts)) is a curated core: `runPreflight
 (`Check`, `CheckResult`, `PreflightContext`, `PreflightReport`, `SnClient`, …).
 Everything else is on a subpath ([src/api/](src/api/)):
 
-| Import from                     | What                                                                                                                                                                               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `servicenow-preflight/checks`   | Every bundled check, the registry, findings helpers (`MAX_FINDINGS`, `capFindings`), the catalogue, `doctorChecks`, severity policy, incremental selection (`planIncremental`, …). |
-| `servicenow-preflight/http`     | The client, its errors and types, encoded-query helpers (`eq`, `inClause`, `resolveScope`, …), `resolveAuthFromEnv` / `resolveTlsFromEnv`.                                         |
-| `servicenow-preflight/report`   | `toEnvelope` / `formatJson`, JUnit, SARIF, Markdown, GitHub annotations, the baseline, tracing and timings.                                                                        |
-| `servicenow-preflight/state`    | Instance registry, state manifests, `syncManifest`, `runDrift` (the `drift` gate as a report), drift and promotion checks.                                                         |
-| `servicenow-preflight/testing`  | `createFakeSnClient`, `createReplayClient`, `readRecording`.                                                                                                                       |
-| `servicenow-preflight/internal` | Helpers shared by the CLI and the checks. **No semver promise.**                                                                                                                   |
+| Import from          | What                                                                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `holdshort/checks`   | Every bundled check, the registry, findings helpers (`MAX_FINDINGS`, `capFindings`), the catalogue, `doctorChecks`, severity policy, incremental selection (`planIncremental`, …). |
+| `holdshort/http`     | The client, its errors and types, encoded-query helpers (`eq`, `inClause`, `resolveScope`, …), `resolveAuthFromEnv` / `resolveTlsFromEnv`.                                         |
+| `holdshort/report`   | `toEnvelope` / `formatJson`, JUnit, SARIF, Markdown, GitHub annotations, the baseline, tracing and timings.                                                                        |
+| `holdshort/state`    | Instance registry, state manifests, `syncManifest`, `runDrift` (the `drift` gate as a report), drift and promotion checks.                                                         |
+| `holdshort/testing`  | `createFakeSnClient`, `createReplayClient`, `readRecording`.                                                                                                                       |
+| `holdshort/internal` | Helpers shared by the CLI and the checks. **No semver promise.**                                                                                                                   |
 
 The list of every export per entry point is pinned in
 [test/fixtures/public-api.txt](test/fixtures/public-api.txt).
 
 ```ts
-import { runPreflight, createSnClient } from "servicenow-preflight";
+import { runPreflight, createSnClient } from "holdshort";
 
 const http = createSnClient({
   instanceUrl: "https://dev12345.service-now.com",
@@ -1320,11 +1325,11 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
 - **`evaluate(report, opts?)`** → `Verdict`: the same pipeline over a report
   you already have (severity policy, then baseline, then the `failOn`
   threshold). Pure: no file system, network or `process` access.
-  `EvaluateOptions` is on `servicenow-preflight/report`.
+  `EvaluateOptions` is on `holdshort/report`.
 
   ```ts
-  import { runGate } from "servicenow-preflight";
-  import { readBaseline } from "servicenow-preflight/report";
+  import { runGate } from "holdshort";
+  import { readBaseline } from "holdshort/report";
 
   const verdict = await runGate(
     { instanceUrl, http, scope: "x_acme_app" },
@@ -1402,7 +1407,7 @@ maxInFlight?, rps?, cache? }`),
   `properties`; a check without `meta` keeps working everywhere.
 
 Checks _always_ call `ctx.http`, never `fetch` directly, so `createFakeSnClient`
-(an in-memory `SnClient`, from `servicenow-preflight/testing`) unit-tests them with no network — seed table rows and
+(an in-memory `SnClient`, from `holdshort/testing`) unit-tests them with no network — seed table rows and
 CI/CD responses, or force error surfaces with the `fail` fixture. Its `maxRows`
 fixture (default 100000, like the client's) makes an auto-paginated read of a
 larger selection throw `SnTruncationError`, so a check's truncation handling
@@ -1435,7 +1440,7 @@ is optional and omitted when empty, and never changes the row's status.
 
 A non-pass row without findings (a degraded read, a connectivity failure)
 still stands for one finding: **`effectiveFindings(result)`** (from
-`servicenow-preflight/checks`) returns the row's own findings, or for such a
+`holdshort/checks`) returns the row's own findings, or for such a
 row one implicit finding with kind `"row"` whose id depends only on the check
 name, or none for a passing row. The drift gate emits findings too:
 `test-drift` one per missing (`fail`) or extra (`warn`) test with

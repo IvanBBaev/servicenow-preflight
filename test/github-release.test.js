@@ -215,7 +215,7 @@ function tarball(extra = [], root = {}) {
       {
         path: "package/package.json",
         data: pkg({
-          name: "servicenow-preflight",
+          name: "holdshort",
           version: "1.0.0",
           license: "MIT",
           ...root,
@@ -264,7 +264,7 @@ test("release-sbom lists the package and every package shipped inside it", () =>
   );
   assert.equal(doc.metadata.timestamp, "2026-12-01T00:00:00.000Z");
   const main = doc.metadata.component;
-  assert.equal(main.purl, "pkg:npm/servicenow-preflight@1.0.0");
+  assert.equal(main.purl, "pkg:npm/holdshort@1.0.0");
   assert.deepEqual(main.licenses, [{ license: { id: "MIT" } }]);
   assert.deepEqual(main.hashes, [
     {

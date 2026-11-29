@@ -1,4 +1,4 @@
-# Releasing `servicenow-preflight`
+# Releasing `holdshort`
 
 This project publishes to npm from CI when a `vMAJOR.MINOR.PATCH` tag is pushed. The golden
 rule is **tag last**: the tag must point at a commit whose `package.json` (and
@@ -88,8 +88,8 @@ replaces that pending run. Only `vMAJOR.MINOR.PATCH[…]` tags start a run
 
 The publish step always passes `--tag`. A version with a prerelease part
 (`1.0.0-rc.1`, `1.1.0-beta.0`) is published under `next`; any other version
-under `latest`. A plain `npm install servicenow-preflight` therefore never picks
-up a release candidate; testers install it with `servicenow-preflight@next` or
+under `latest`. A plain `npm install holdshort` therefore never picks
+up a release candidate; testers install it with `holdshort@next` or
 the exact version. When the final release is published, `latest` moves to it;
 `next` keeps pointing at the last prerelease until the next one is cut.
 
@@ -104,6 +104,43 @@ fails a tarball that carries any.
 If a 0.x fix is ever needed, cut a maintenance branch from the `v0.5.0` tag and
 give it its own release path. The current workflow cannot publish it as is:
 the ancestry guard requires `main`, and the 0.x guard refuses the version.
+
+## The `servicenow-preflight` → `holdshort` rename (RR-N1, OD-1)
+
+Up to 0.5.0 the package was published as `servicenow-preflight`; from
+`1.0.0-rc.1` it is published as `holdshort`. The GitHub repository, its Pages
+URL (and so the schema `$id`s), the CI template file names, the bin launcher
+file and the `SNPF_*` variables keep their names. The `servicenow-preflight`
+and `snpf` bins stay through 1.x.
+
+npm treats `holdshort` as a new package, so the first release under the new
+name needs these owner steps, in order:
+
+1. **Reserve the name.** `npm login`, then publish the rc itself (or a
+   `0.0.0-reserved` placeholder) as `holdshort`. Until the name exists on npm,
+   the README's npm badges show "not found".
+2. **Trusted Publishing** (see below) is configured for `holdshort`, not for
+   `servicenow-preflight`. Configure it after step 1, because npmjs.com only
+   offers it for an existing package.
+3. **The deprecated alias.** Publish `servicenow-preflight@1.0.0` from a
+   one-off directory outside this repo. Its whole content is:
+   - a `package.json` with `"name": "servicenow-preflight"`,
+     `"version": "1.0.0"`, `"type": "module"`,
+     `"dependencies": { "holdshort": "^1.0.0" }`, the bins `servicenow-preflight` and `snpf` pointing at a two-line
+     `bin.cjs` (`require("holdshort/package.json")` to resolve the path, then
+     `import()` of holdshort's `bin/servicenow-preflight.cjs`), and an
+     `exports` map that forwards `.` and every subpath of holdshort's map;
+   - `index.js` (`export * from "holdshort";`) and one such file per subpath.
+
+   Then `npm deprecate servicenow-preflight "Renamed to holdshort; install holdshort instead."`.
+   The alias is not part of this repo's release workflow and gets no further
+   releases after 1.x.
+
+4. **Marketplace.** The Action's `name:` is now `holdshort`; re-check the
+   Marketplace listing after the first `v1.0.0-rc.1` tag.
+
+An explicit Action input `version: 0.5.0` no longer resolves (the Action now
+runs `holdshort@<version>`); 0.5.0 users pin the old Action ref instead.
 
 ## The GitHub Release, SBOM and attestation (OPS-15)
 
@@ -133,8 +170,8 @@ Verify a release from the outside:
 
 ```sh
 gh release download v1.0.0 -R IvanBBaev/servicenow-preflight
-gh attestation verify servicenow-preflight-1.0.0.tgz -R IvanBBaev/servicenow-preflight
-gh attestation verify servicenow-preflight-1.0.0.cdx.json -R IvanBBaev/servicenow-preflight
+gh attestation verify holdshort-1.0.0.tgz -R IvanBBaev/servicenow-preflight
+gh attestation verify holdshort-1.0.0.cdx.json -R IvanBBaev/servicenow-preflight
 ```
 
 **Why the SBOM is not `npm sbom` (ADD-20).** `npm sbom` describes a project
@@ -182,7 +219,7 @@ The workflow still authenticates with the long-lived `NPM_TOKEN` secret. To
 remove that standing credential:
 
 1. On npmjs.com, configure this repo + `release.yml` as a **Trusted Publisher**
-   for the `servicenow-preflight` package.
+   for the `holdshort` package.
 2. Only **after** step 1 is live, delete the `NODE_AUTH_TOKEN` env from the
    publish step in `release.yml` **and** delete the `NPM_TOKEN` repo secret.
 

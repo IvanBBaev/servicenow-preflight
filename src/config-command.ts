@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight config schema | validate | migrate` (F-X-7). Offline:
+ * `holdshort config schema | validate | migrate` (F-X-7). Offline:
  * no credentials, no `.env`, no network — and no repository code: a
  * `.js`/`.mjs` config is imported only with `--allow-config-code` or
  * `SNPF_ALLOW_CONFIG_CODE=1` (RR-28, SEC-4).
@@ -46,7 +46,7 @@ export async function commandConfig(
   const [action, ...rest] = args.positionals;
   if (action === undefined || rest.length > 0) {
     throw new UsageError(
-      `config takes one action: ${CONFIG_ACTIONS.join(", ")} (e.g. "servicenow-preflight config validate").`,
+      `config takes one action: ${CONFIG_ACTIONS.join(", ")} (e.g. "holdshort config validate").`,
     );
   }
   if (!(CONFIG_ACTIONS as readonly string[]).includes(action)) {

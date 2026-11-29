@@ -40,7 +40,7 @@ test("run --only with an unknown name exits 2 and points at list", () => {
     assert.equal(res.status, 2);
     assert.match(
       res.stderr,
-      /--only names unknown check\(s\): nope\. Run "servicenow-preflight list"\./,
+      /--only names unknown check\(s\): nope\. Run "holdshort list"\./,
     );
     assert.equal(res.stdout, "");
   });
@@ -51,7 +51,7 @@ test("run --skip with an unknown name exits 2", () => {
     const res = runCli(["run", "--skip=nope"], { cwd: dir });
     assert.equal(res.status, 2);
     assert.match(res.stderr, /--skip names unknown check\(s\): nope/);
-    assert.match(res.stderr, /servicenow-preflight list/);
+    assert.match(res.stderr, /holdshort list/);
   });
 });
 

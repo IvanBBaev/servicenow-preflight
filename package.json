@@ -1,7 +1,7 @@
 {
-  "name": "servicenow-preflight",
+  "name": "holdshort",
   "version": "0.5.0",
-  "description": "Pre-deployment preflight checks for ServiceNow — validate a target instance and your changes before you ship.",
+  "description": "Holdshort — pre-deployment preflight checks for ServiceNow: validate a target instance and your changes before you ship.",
   "license": "MIT",
   "author": "Ivan Baev <ivanbbaev@gmail.com>",
   "repository": {
@@ -57,6 +57,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
+    "holdshort": "./bin/servicenow-preflight.cjs",
     "servicenow-preflight": "./bin/servicenow-preflight.cjs",
     "snpf": "./bin/servicenow-preflight.cjs"
   },
@@ -118,6 +119,8 @@
     "typescript-eslint": "^8.72.1"
   },
   "keywords": [
+    "holdshort",
+    "servicenow-preflight",
     "servicenow",
     "service-now",
     "preflight",

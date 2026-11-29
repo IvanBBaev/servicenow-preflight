@@ -27,7 +27,7 @@ export interface ReportRun {
 export interface ReportEnvelope {
   schemaVersion: 1;
   tool: {
-    name: "servicenow-preflight";
+    name: "holdshort";
     version: string;
   };
   /** ISO 8601 timestamp of when the envelope was built. */
@@ -71,7 +71,7 @@ export function toEnvelope(
 ): ReportEnvelope {
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
-    tool: { name: "servicenow-preflight", version: opts.version },
+    tool: { name: "holdshort", version: opts.version },
     generatedAt: (opts.now ?? new Date()).toISOString(),
     ok: runs.every((r) => r.report.ok),
     runs: runs.map((r) => {

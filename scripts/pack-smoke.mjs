@@ -18,11 +18,12 @@
 //          the bin launcher, and no test/, docs/ or build staging leftovers;
 //        - it ships no Tessera (RR-B1, OD-2 freeze): no tessera/ or
 //          build/tessera/ tree, no `tess*` launcher, and the packed manifest
-//          declares only the `snpf` and `servicenow-preflight` bins;
-//        - `import("servicenow-preflight")` exposes `runPreflight` and
+//          declares only the `holdshort`, `snpf` and
+//          `servicenow-preflight` bins (RR-N1: the pre-1.0 name stays a bin);
+//        - `import("holdshort")` exposes `runPreflight` and
 //          `defaultChecks`, every code subpath export imports and is
 //          non-empty, and the `./schemas/*` subpath exports resolve;
-//        - the `snpf` and `servicenow-preflight` bins answer `--version` with
+//        - each of those bins answers `--version` with
 //          the package version and `--help` with exit 0;
 //        - `snpf demo` runs offline against the bundled recording (RR-35),
 //          which stays under DEMO_MAX_BYTES.
@@ -53,8 +54,8 @@ const KEEP = process.argv.includes("--keep");
 const TIMEOUT_MS = 120_000;
 /** The size budget of the bundled demo recording (RR-35). */
 const DEMO_MAX_BYTES = 500 * 1024;
-/** The only bins the package may declare (RR-B1: no `tess` / `tessera-mcp`). */
-const BINS = ["servicenow-preflight", "snpf"];
+/** The only bins the package may declare, sorted (RR-B1: no `tess` / `tessera-mcp`). */
+const BINS = ["holdshort", "servicenow-preflight", "snpf"];
 /** A Tessera path anywhere in the tarball (RR-B1). */
 const TESSERA_PATH = /(^|\/)tess(era)?([-_./]|$)/i;
 
@@ -127,21 +128,21 @@ function isolatedEnv(dir) {
 const CONSUMER_PROBE = `
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const lib = await import("servicenow-preflight");
+const lib = await import("holdshort");
 assert.equal(typeof lib.runPreflight, "function", "runPreflight export");
 assert.ok(Array.isArray(lib.defaultChecks) && lib.defaultChecks.length > 0, "defaultChecks export");
 const pkg = JSON.parse(process.argv[3]);
 for (const sub of Object.keys(pkg.exports)) {
   if (sub === "." || sub.endsWith(".json")) continue;
-  const mod = await import("servicenow-preflight" + sub.slice(1));
+  const mod = await import("holdshort" + sub.slice(1));
   assert.ok(Object.keys(mod).length > 0, sub + " exports nothing");
 }
 const require = createRequire(import.meta.url);
 for (const name of ["report.v1.json", "finding.v1.json", "preflight.config.v1.json"]) {
-  const schema = require("servicenow-preflight/schemas/" + name);
+  const schema = require("holdshort/schemas/" + name);
   assert.equal(typeof schema, "object", name);
 }
-assert.equal(require("servicenow-preflight/package.json").version, process.argv[2]);
+assert.equal(require("holdshort/package.json").version, process.argv[2]);
 console.log("probe ok");
 `;
 
@@ -205,7 +206,7 @@ async function main() {
 
     const packed = JSON.parse(
       readFileSync(
-        join(consumer, "node_modules", "servicenow-preflight", "package.json"),
+        join(consumer, "node_modules", "holdshort", "package.json"),
         "utf8",
       ),
     );
@@ -247,7 +248,7 @@ async function main() {
       const launcher = join(
         consumer,
         "node_modules",
-        "servicenow-preflight",
+        "holdshort",
         PACKAGE.bin[bin],
       );
       const version = run(process.execPath, [launcher, "--version"], {
@@ -268,15 +269,7 @@ async function main() {
 
     const demo = run(
       process.execPath,
-      [
-        join(
-          consumer,
-          "node_modules",
-          "servicenow-preflight",
-          PACKAGE.bin.snpf,
-        ),
-        "demo",
-      ],
+      [join(consumer, "node_modules", "holdshort", PACKAGE.bin.snpf), "demo"],
       { cwd: consumer, env },
     );
     assert(

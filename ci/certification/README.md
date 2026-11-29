@@ -7,7 +7,7 @@ scanner, so an app clears review the first time instead of bouncing on the
 recurring issues.
 
 This directory is a **drop-in kit**: nothing here is wired into
-`servicenow-preflight`'s own CI. Copy the pieces you want into the repo that
+`holdshort`'s own CI. Copy the pieces you want into the repo that
 holds your exported scoped-app artifacts (`*.xml` / `*.js` update-set or
 source-control exports).
 
@@ -65,5 +65,5 @@ certain defect, and a clean run is not a certification guarantee. Metadata-level
 rules — ACL coverage, Coalesce on transform maps, homepage `Order`, Scheduled
 Job **Run as**, mobile menus, the install log — cannot be seen in exported text
 and are **not** covered here. Use an ATF suite, a Platform-IQ / Instance Scan,
-or the live-instance checks in `servicenow-preflight` for those. `CHECKLIST.md`
+or the live-instance checks in `holdshort` for those. `CHECKLIST.md`
 marks which rules the scanner automates and which need a live instance.

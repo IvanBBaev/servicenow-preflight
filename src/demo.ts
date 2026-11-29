@@ -1,5 +1,5 @@
 /**
- * RR-35 (DX-6): `servicenow-preflight demo` — the default checks replayed
+ * RR-35 (DX-6): `holdshort demo` — the default checks replayed
  * offline against `recordings/demo/`, a recording of a small synthetic scoped
  * app shipped in the package. No config, credentials, environment or network
  * is read: the run is the same on every machine. The recording is regenerated
@@ -84,8 +84,8 @@ export function demoFooter(report: PreflightReport): string {
   return [
     "",
     outcome,
-    "Read about a check: servicenow-preflight explain <check>",
-    "Now point it at your instance: servicenow-preflight init",
+    "Read about a check: holdshort explain <check>",
+    "Now point it at your instance: holdshort init",
     "",
   ].join("\n");
 }

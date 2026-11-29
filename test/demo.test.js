@@ -1,4 +1,4 @@
-// RR-35 (DX-6): `servicenow-preflight demo` replays the default checks offline
+// RR-35 (DX-6): `holdshort demo` replays the default checks offline
 // against the bundled recording of a synthetic scoped app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -57,7 +57,7 @@ test("demo: pretty run exits 0 with the banner and a pass/warn/fail mix", () => 
   }
   assert.match(res.stdout, /\d+ passed, \d+ warnings?, 3 failed/);
   assert.match(res.stdout, /the demo always exits 0/);
-  assert.match(res.stdout, /servicenow-preflight init/);
+  assert.match(res.stdout, /holdshort init/);
 });
 
 test("demo: output is the same on every run", () => {

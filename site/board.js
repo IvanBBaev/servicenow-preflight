@@ -1,5 +1,5 @@
 /* ============================================================================
-   servicenow-preflight — split-flap departure board + interactions
+   holdshort — split-flap departure board + interactions
    Vanilla JS, no dependencies. Ported from the design-handoff prototype.
 
    Motion (per handoff): a realistic Solari roll — each tile cycles through a
@@ -35,7 +35,7 @@
   var CHECKS = window.PREFLIGHT_CHECKS;
   if (!Array.isArray(CHECKS) || CHECKS.length === 0) {
     console.error(
-      "servicenow-preflight: window.PREFLIGHT_CHECKS is missing — load checks.generated.js before board.js.",
+      "holdshort: window.PREFLIGHT_CHECKS is missing — load checks.generated.js before board.js.",
     );
     CHECKS = [];
   }

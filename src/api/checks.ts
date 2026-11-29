@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/checks` — the check contract, the bundled checks and
+ * `holdshort/checks` — the check contract, the bundled checks and
  * their registry, findings helpers, the check catalogue, `doctor` readiness
  * checks, severity policy and change-aware (incremental) selection.
  *

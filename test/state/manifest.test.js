@@ -1585,7 +1585,7 @@ test("loadManifest refuses any other version with an upgrade hint", async () => 
         (err) =>
           err.name === "UsageError" &&
           err.message.includes(
-            `has version ${JSON.stringify(version)}; this servicenow-preflight ` +
+            `has version ${JSON.stringify(version)}; this holdshort ` +
               "supports version 1 — upgrade the tool.",
           ),
         `version ${JSON.stringify(version)}`,

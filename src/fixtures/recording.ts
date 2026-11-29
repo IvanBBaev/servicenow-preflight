@@ -13,7 +13,11 @@ export const RECORDING_FORMAT = 1;
 /** The `index.json` of a recording directory. */
 export interface RecordingIndex {
   format: 1;
-  tool: { name: "servicenow-preflight"; version: string };
+  /**
+   * The recorder. Recordings made before the RR-N1 rename carry the old
+   * package name `servicenow-preflight`; replay accepts both.
+   */
+  tool: { name: "holdshort" | "servicenow-preflight"; version: string };
   /** ISO 8601 timestamp of when the recording finished. */
   recordedAt: string;
   /** First 16 hex chars of the SHA-256 of the recorded instance's host. */

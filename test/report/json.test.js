@@ -109,7 +109,7 @@ test("toEnvelope builds the versioned shape for one run", () => {
   assert.equal(REPORT_SCHEMA_VERSION, 1);
   assert.deepEqual(env, {
     schemaVersion: 1,
-    tool: { name: "servicenow-preflight", version: "9.9.9" },
+    tool: { name: "holdshort", version: "9.9.9" },
     generatedAt: "2026-10-24T08:00:00.000Z",
     ok: true,
     runs: [
@@ -192,7 +192,7 @@ test("the validator rejects a malformed envelope", () => {
   const schema = loadSchema("report.v1.json");
   const bad = {
     schemaVersion: 2,
-    tool: { name: "servicenow-preflight" },
+    tool: { name: "holdshort" },
     ok: "yes",
     runs: [{ report: { ok: true, results: [{ name: "a", status: "meh" }] } }],
   };

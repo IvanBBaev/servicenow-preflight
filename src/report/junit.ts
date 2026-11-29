@@ -52,7 +52,7 @@ function renderTestcase(
   switch (renderedStatus(result, opts)) {
     case "fail":
       return (
-        `    <testcase name="${name}" classname="servicenow-preflight">\n` +
+        `    <testcase name="${name}" classname="holdshort">\n` +
         `      <failure message="${message}">${message}</failure>\n` +
         `    </testcase>`
       );
@@ -60,7 +60,7 @@ function renderTestcase(
       // A read that failed verified nothing: JUnit's `<error>` (the test could
       // not run), kept apart from a `<failure>` (the test ran and found a gap).
       return (
-        `    <testcase name="${name}" classname="servicenow-preflight">\n` +
+        `    <testcase name="${name}" classname="holdshort">\n` +
         `      <error message="${message}">${message}</error>\n` +
         `    </testcase>`
       );
@@ -68,12 +68,12 @@ function renderTestcase(
       // A warning is a pass-with-note: the testcase is not a failure, but the
       // note is surfaced on stdout so CI shows it.
       return (
-        `    <testcase name="${name}" classname="servicenow-preflight">\n` +
+        `    <testcase name="${name}" classname="holdshort">\n` +
         `      <system-out>${message}</system-out>\n` +
         `    </testcase>`
       );
     case "pass":
-      return `    <testcase name="${name}" classname="servicenow-preflight" />`;
+      return `    <testcase name="${name}" classname="holdshort" />`;
   }
 }
 
@@ -151,7 +151,7 @@ export function formatJUnit(
 ): string {
   const tests = report.results.length;
   return wrapSuites(
-    renderSuite("servicenow-preflight", report, opts),
+    renderSuite("holdshort", report, opts),
     tests,
     countFailures(report, opts),
     countErrors(report),

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>servicenow-preflight — cleared for departure</title>
+    <title>holdshort — cleared for departure</title>
     <meta
       name="description"
       content="A pre-deployment checklist for ServiceNow. A dependency-free CLI + library that flips through the thirty-seven things that quietly break a deploy, then clears you for takeoff with a single exit code."
@@ -17,7 +17,7 @@
     <meta property="og:type" content="website" />
     <meta
       property="og:title"
-      content="servicenow-preflight — cleared for departure"
+      content="holdshort — cleared for departure"
     />
     <meta
       property="og:description"
@@ -45,11 +45,11 @@
     <!-- ===== TOP BAR ===== -->
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#top" class="brand" aria-label="servicenow-preflight home">
+        <a href="#top" class="brand" aria-label="holdshort home">
           <span class="flap-logo" aria-hidden="true"
             ><span>P</span><span>F</span></span
           >
-          <span class="wordmark">servicenow-preflight</span>
+          <span class="wordmark">holdshort</span>
         </a>
         <span class="topbar-tag">DEPARTURE CONTROL</span>
         <div class="topbar-right">
@@ -115,7 +115,7 @@
           <div class="hero-controls">
             <div class="term" data-term>
               <span class="prompt">$</span>
-              <pre>npx servicenow-preflight</pre>
+              <pre>npx holdshort</pre>
               <button class="copy-btn" data-copy data-label="copy">copy</button>
             </div>
             <div class="scenarios">
@@ -295,12 +295,12 @@
                 style="color: var(--amberdim); font-family: var(--mono)"
                 >$</span
               >
-              <pre>npx servicenow-preflight</pre>
+              <pre>npx holdshort</pre>
               <button class="copy-btn" data-copy data-label="copy">copy</button>
             </div>
             <p class="ticket-note">
-              Two identical binaries — <b>servicenow-preflight</b> and alias
-              <b>snpf</b>.
+              Identical binaries — <b>holdshort</b>, alias <b>snpf</b>, and
+              <b>servicenow-preflight</b> (the pre-1.0 name, kept through 1.x).
             </p>
 
             <div class="steps">
@@ -386,7 +386,7 @@
           SNPF_INSTANCE: ${<span class="tok-key">{ secrets.SNPF_INSTANCE }</span>}
           SNPF_USER: ${<span class="tok-key">{ secrets.SNPF_USER }</span>}
           SNPF_PASS: ${<span class="tok-key">{ secrets.SNPF_PASS }</span>}
-        run: npx servicenow-preflight --format sarif &gt; pf.sarif
+        run: npx holdshort --format sarif &gt; pf.sarif
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with: { sarif_file: pf.sarif }</pre>
@@ -427,7 +427,7 @@
               <button class="copy-btn" data-copy data-label="copy">copy</button>
             </div>
             <pre><span class="tok-key">import</span> { runPreflight, createSnClient }
-  <span class="tok-key">from</span> "servicenow-preflight";
+  <span class="tok-key">from</span> "holdshort";
 
 <span class="tok-key">const</span> http = createSnClient({ instanceUrl, auth });
 <span class="tok-key">const</span> report = <span class="tok-key">await</span> runPreflight({
@@ -465,7 +465,7 @@ report.summary; <span class="tok-com">// { pass, warn, fail, error }</span></pre
           <span class="flap-logo" aria-hidden="true"
             ><span>P</span><span>F</span></span
           >
-          <div class="credit">servicenow-preflight · MIT © Ivan Baev</div>
+          <div class="credit">holdshort · MIT © Ivan Baev</div>
           <span class="disclaimer">Not affiliated with ServiceNow, Inc.</span>
           <a
             href="https://github.com/IvanBBaev/servicenow-preflight"

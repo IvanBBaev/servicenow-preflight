@@ -34,7 +34,7 @@ test("formatMarkdown renders heading, bold summary and a table", () => {
     "dev",
   );
   const lines = md.split("\n");
-  assert.equal(lines[0], "### servicenow-preflight — dev — ❌ failed");
+  assert.equal(lines[0], "### holdshort — dev — ❌ failed");
   assert.equal(lines[2], "**1 passed, 1 warning, 1 failed**");
   assert.ok(md.includes("| | Check | Result |\n|---|---|---|\n"));
   assert.ok(md.includes("| ❌ | `c` | broken |"));
@@ -43,7 +43,7 @@ test("formatMarkdown renders heading, bold summary and a table", () => {
 
 test("formatMarkdown defaults the target to 'preflight' and shows a pass verdict", () => {
   const md = formatMarkdown(summarize([pass("a"), warn("b"), warn("c")]));
-  assert.match(md, /^### servicenow-preflight — preflight — ✅ passed\n/);
+  assert.match(md, /^### holdshort — preflight — ✅ passed\n/);
   assert.match(md, /\*\*1 passed, 2 warnings, 0 failed\*\*/);
 });
 
@@ -143,8 +143,8 @@ test("formatMarkdownAll leads with a roll-up and adds one block per instance", (
   assert.equal(lines[0], "**dev** ✅ · **test** ❌");
   const headings = lines.filter((l) => l.startsWith("### "));
   assert.deepEqual(headings, [
-    "### servicenow-preflight — dev — ✅ passed",
-    "### servicenow-preflight — test — ❌ failed",
+    "### holdshort — dev — ✅ passed",
+    "### holdshort — test — ❌ failed",
   ]);
 });
 

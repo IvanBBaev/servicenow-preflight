@@ -210,7 +210,7 @@ test("run prints config problems as warnings and still runs", () => {
       assert.equal(res.status, 0, res.stderr);
       assert.equal(
         res.stderr,
-        "servicenow-preflight: config warning: options.langauges: unknown key (did you mean languages?)\n",
+        "holdshort: config warning: options.langauges: unknown key (did you mean languages?)\n",
       );
     },
   );

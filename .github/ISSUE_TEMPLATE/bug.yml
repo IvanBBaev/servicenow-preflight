@@ -11,8 +11,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: servicenow-preflight version
-      description: Output of `servicenow-preflight --version` (or `snpf --version`).
+      label: holdshort version
+      description: Output of `holdshort --version` (or `snpf --version`).
       placeholder: "1.0.0"
     validations:
       required: true

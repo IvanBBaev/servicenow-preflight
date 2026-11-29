@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/internal` — helpers the CLI and the bundled checks
+ * `holdshort/internal` — helpers the CLI and the bundled checks
  * share. **No semver promise:** anything here may change or disappear in any
  * release. Import from the package root or a documented subpath instead.
  *

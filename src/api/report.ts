@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/report` — report envelope and output formats (JSON,
+ * `holdshort/report` — report envelope and output formats (JSON,
  * JUnit, SARIF, Markdown, GitHub annotations), the findings baseline, the
  * gate verdict (`evaluate`), and run tracing / timings.
  *

@@ -153,7 +153,7 @@ export function createRecorder(opts: RecorderOptions): Recorder {
     finish(run) {
       const index: RecordingIndex = {
         format: RECORDING_FORMAT,
-        tool: { name: "servicenow-preflight", version: run.version },
+        tool: { name: "holdshort", version: run.version },
         recordedAt: (opts.now?.() ?? new Date()).toISOString(),
         instanceHostSha256: createHash("sha256")
           .update(new URL(origin).host)

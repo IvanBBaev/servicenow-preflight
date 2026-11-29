@@ -79,7 +79,7 @@ test("the plan per CI provider", () => {
   assert.match(gitlab.content, /\/v1\.2\.3\/ci\/gitlab\//);
   assert.match(gitlab.content, /SNPF_VERSION: "1\.2\.3"/);
   const [, azure] = planInit({ ...BASE, ci: "azure" }, "1.2.3");
-  assert.match(azure.content, /npx --yes servicenow-preflight@1\.2\.3 run/);
+  assert.match(azure.content, /npx --yes holdshort@1\.2\.3 run/);
   assert.match(azure.content, /SNPF_PASS: \$\(SNPF_PASS\)/);
 });
 

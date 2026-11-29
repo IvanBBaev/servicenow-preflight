@@ -391,7 +391,7 @@ const DURATION_UNIT_MS: Record<string, number> = {
  * error (`run <env>`, `doctor <env>`, `sync`, `drift`).
  */
 const NO_REGISTRY_HINT =
-  "Create one (.preflight/instances.json) with: servicenow-preflight init --multi --instance <url>.";
+  "Create one (.preflight/instances.json) with: holdshort init --multi --instance <url>.";
 
 /**
  * Parse a duration (`--max-age`, `--timeout`, `--run-timeout`): an integer or
@@ -570,7 +570,7 @@ function parseArgs(argv: string[]): ParsedArgs {
           : [];
       const hint = near.length > 0 ? ` Did you mean: ${near.join(", ")}?` : "";
       throw new UsageError(
-        `Unknown help topic "${rest.join(" ")}".${hint} Use: servicenow-preflight help <command>, with a command of ${SUBCOMMANDS.join(", ")}, or a topic of ${HELP_TOPICS.join(", ")}.`,
+        `Unknown help topic "${rest.join(" ")}".${hint} Use: holdshort help <command>, with a command of ${SUBCOMMANDS.join(", ")}, or a topic of ${HELP_TOPICS.join(", ")}.`,
       );
     }
     args.help = true;
@@ -913,7 +913,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   if (args.instanceUrl?.trim()) {
     const { url, note } = normaliseInstanceUrl(args.instanceUrl, "--instance");
     args.instanceUrl = url;
-    if (note) process.stderr.write(`servicenow-preflight: note: ${note}\n`);
+    if (note) process.stderr.write(`holdshort: note: ${note}\n`);
   }
   return args;
 }
@@ -981,14 +981,14 @@ async function commandInit(args: ParsedArgs, cwd: string): Promise<void> {
       : [
           `  Set your app scope (most checks skip without one): add "scope": "x_your_app" to ${answers.multi ? `${PREFLIGHT_DIR}/${REGISTRY_BASENAME}` : INIT_CONFIG_FILE}, or set SNPF_SCOPE.`,
         ]),
-    "  servicenow-preflight config validate",
-    `  servicenow-preflight doctor${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
-    `  servicenow-preflight run${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
+    "  holdshort config validate",
+    `  holdshort doctor${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
+    `  holdshort run${answers.multi ? ` ${MULTI_INSTANCE}` : ""}`,
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
   if (!args.check) return;
   // F-X-13 / F-X-15: `--check` runs doctor against what was just written.
-  process.stdout.write("\nservicenow-preflight doctor\n");
+  process.stdout.write("\nholdshort doctor\n");
   const run = await doctorRun(
     { ...args, instanceUrl: undefined, configPath: undefined },
     cwd,
@@ -1728,7 +1728,7 @@ const warnedConfigIssues = new Set<string>();
 function warnConfigOnce(line: string): void {
   if (warnedConfigIssues.has(line)) return;
   warnedConfigIssues.add(line);
-  process.stderr.write(`servicenow-preflight: config warning: ${line}\n`);
+  process.stderr.write(`holdshort: config warning: ${line}\n`);
 }
 
 /**
@@ -1771,7 +1771,7 @@ function assertKnownSelection(
       .map(({ n, s }) => `"${n}" → ${s.join(", ")}`);
     const hint = hints.length > 0 ? ` Did you mean: ${hints.join("; ")}?` : "";
     throw new UsageError(
-      `${label} names unknown check(s): ${unknown.join(", ")}. Run "servicenow-preflight list".${hint}`,
+      `${label} names unknown check(s): ${unknown.join(", ")}. Run "holdshort list".${hint}`,
     );
   }
 }
@@ -1907,7 +1907,7 @@ async function runOneInstance(
     const unknown = Object.keys(checkOptions).filter((n) => !known.includes(n));
     if (unknown.length > 0) {
       throw new UsageError(
-        `Config checks names unknown check(s): ${unknown.join(", ")}. Run "servicenow-preflight list".`,
+        `Config checks names unknown check(s): ${unknown.join(", ")}. Run "holdshort list".`,
       );
     }
   }
@@ -2340,7 +2340,7 @@ function deliver(verdict: number, stdout: string, sinks: Sink[]): void {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(
-        `servicenow-preflight: could not write ${sink.label}: ${message}\n`,
+        `holdshort: could not write ${sink.label}: ${message}\n`,
       );
       process.exitCode = Math.max(verdict, 3);
     }
@@ -2446,9 +2446,7 @@ function unwritableReason(target: string): string | undefined {
 async function commandSync(args: ParsedArgs, cwd: string): Promise<void> {
   const env = singleInstanceName("sync", args, "Sync one instance at a time.");
   if (!env) {
-    throw new UsageError(
-      "sync needs an instance name: servicenow-preflight sync <env>.",
-    );
+    throw new UsageError("sync needs an instance name: holdshort sync <env>.");
   }
   const registry = await loadRegistry(cwd, args.registryPath);
   if (!registry) {
@@ -2510,7 +2508,7 @@ function driftPair(args: ParsedArgs): [string, string] {
   const [src, dst] = args.positionals;
   if (!src || !dst) {
     throw new UsageError(
-      "drift needs two instances: servicenow-preflight drift <source> <target>.",
+      "drift needs two instances: holdshort drift <source> <target>.",
     );
   }
   // A third positional was dropped on the floor, so `drift dev staging prod`
@@ -2561,17 +2559,17 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
       .map((n) => JSON.stringify(n))
       .join(" and ");
     throw new UsageError(
-      `No manifest for ${missing}, and no registry to sync one from. ${NO_REGISTRY_HINT} Then: servicenow-preflight sync ${!source ? src : dst}.`,
+      `No manifest for ${missing}, and no registry to sync one from. ${NO_REGISTRY_HINT} Then: holdshort sync ${!source ? src : dst}.`,
     );
   }
   if (!source) {
     throw new UsageError(
-      `No manifest for "${src}"; run: servicenow-preflight sync ${src}.`,
+      `No manifest for "${src}"; run: holdshort sync ${src}.`,
     );
   }
   if (!target) {
     throw new UsageError(
-      `No manifest for "${dst}"; run: servicenow-preflight sync ${dst}.`,
+      `No manifest for "${dst}"; run: holdshort sync ${dst}.`,
     );
   }
   const raw = await runDrift({
@@ -2672,7 +2670,7 @@ function commandExplain(args: ParsedArgs): void {
   const [name, ...rest] = args.positionals;
   if (name === undefined || rest.length > 0) {
     throw new UsageError(
-      'explain takes exactly one check name, e.g. "servicenow-preflight explain table-crud-acl".',
+      'explain takes exactly one check name, e.g. "holdshort explain table-crud-acl".',
     );
   }
   const check = findCheck(name);
@@ -2681,7 +2679,7 @@ function commandExplain(args: ParsedArgs): void {
     const hint =
       suggestions.length > 0 ? ` Did you mean: ${suggestions.join(", ")}?` : "";
     throw new UsageError(
-      `Unknown check "${name}". Run "servicenow-preflight list".${hint}`,
+      `Unknown check "${name}". Run "holdshort list".${hint}`,
     );
   }
   const [d] = describeChecks([check]) as [CheckDescriptor];
@@ -2732,9 +2730,7 @@ const interrupt = new AbortController();
 function guardStdout(): void {
   process.stdout.on("error", (err: NodeJS.ErrnoException) => {
     if (err.code === "EPIPE") return;
-    process.stderr.write(
-      `servicenow-preflight: could not write stdout: ${err.message}\n`,
-    );
+    process.stderr.write(`holdshort: could not write stdout: ${err.message}\n`);
     process.exit(3);
   });
 }

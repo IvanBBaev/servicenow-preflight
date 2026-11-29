@@ -846,7 +846,7 @@ function supportedNode(version: string): boolean {
 function runtimeRow(opts: DoctorOptions): Check {
   return {
     name: NAMES.runtime,
-    description: "The Node.js runtime and servicenow-preflight version.",
+    description: "The Node.js runtime and holdshort version.",
     meta: { severity: "advisory", requires: "ALWAYS" },
     run() {
       const node = opts.nodeVersion ?? process.versions.node;
@@ -854,13 +854,13 @@ function runtimeRow(opts: DoctorOptions): Check {
         return row(
           NAMES.runtime,
           "warn",
-          `Node ${node} is not supported; servicenow-preflight ${opts.version} needs Node 22.12 or newer. Upgrade Node.`,
+          `Node ${node} is not supported; holdshort ${opts.version} needs Node 22.12 or newer. Upgrade Node.`,
         );
       }
       return row(
         NAMES.runtime,
         "pass",
-        `Node ${node}; servicenow-preflight ${opts.version}.`,
+        `Node ${node}; holdshort ${opts.version}.`,
       );
     },
   };

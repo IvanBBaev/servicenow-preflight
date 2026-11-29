@@ -27,7 +27,7 @@ test("formatSarif returns a valid SARIF 2.1.0 log skeleton", () => {
   assert.equal(log.runs.length, 1);
 
   const [run] = log.runs;
-  assert.equal(run.tool.driver.name, "servicenow-preflight");
+  assert.equal(run.tool.driver.name, "holdshort");
   assert.ok(Array.isArray(run.results));
 });
 

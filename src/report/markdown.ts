@@ -6,7 +6,7 @@ import { messageOf } from "./verdict.js";
 /** Options for the Markdown reporter. */
 export interface MarkdownOptions {
   /**
-   * Leading text of each block heading. Defaults to `servicenow-preflight`;
+   * Leading text of each block heading. Defaults to `holdshort`;
    * the instance name and the verdict always follow it.
    */
   title?: string;
@@ -36,7 +36,7 @@ function remediationIndex(
 /** Pass rows beyond this count are folded into a `<details>` element. */
 const PASS_FOLD_THRESHOLD = 5;
 
-const DEFAULT_TITLE = "servicenow-preflight";
+const DEFAULT_TITLE = "holdshort";
 
 /**
  * Make arbitrary text safe inside one GitHub-flavoured Markdown table cell: a

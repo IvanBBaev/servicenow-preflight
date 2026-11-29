@@ -213,7 +213,7 @@ function runAction(
   };
 }
 
-const PKG = { name: "servicenow-preflight", version: "1.4.0" };
+const PKG = { name: "holdshort", version: "1.4.0" };
 
 test("the scope and update-set inputs reach the CLI (RR-32)", { skip }, (t) => {
   const { argv } = runAction(t, {
@@ -257,11 +257,11 @@ test(
 test("a release tag ref runs the tag's version", { skip }, (t) => {
   assert.equal(
     runAction(t, { ref: "v1.2.3", actionPkg: PKG }).pkg,
-    "servicenow-preflight@1.2.3",
+    "holdshort@1.2.3",
   );
   assert.equal(
     runAction(t, { ref: "v1.0.0-rc.1", actionPkg: PKG }).pkg,
-    "servicenow-preflight@1.0.0-rc.1",
+    "holdshort@1.0.0-rc.1",
   );
 });
 
@@ -277,7 +277,7 @@ test(
     ]) {
       const res = runAction(t, { ref, actionPkg: PKG });
       assert.equal(res.status, 0, `${ref}: ${res.stdout}`);
-      assert.equal(res.pkg, "servicenow-preflight@1.4.0", ref);
+      assert.equal(res.pkg, "holdshort@1.4.0", ref);
     }
   },
 );
@@ -289,11 +289,11 @@ test(
     const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
     assert.equal(
       runAction(t, { ref: sha, version: "latest", actionPkg: PKG }).pkg,
-      "servicenow-preflight@latest",
+      "holdshort@latest",
     );
     assert.equal(
       runAction(t, { ref: "v1.2.3", version: "2.0.0", actionPkg: PKG }).pkg,
-      "servicenow-preflight@2.0.0",
+      "holdshort@2.0.0",
     );
     assert.equal(
       runAction(t, { ref: sha, version: "./pkg", actionPkg: PKG }).pkg,
@@ -311,10 +311,7 @@ test(
       const res = runAction(t, { ref: sha, actionPkg });
       assert.equal(res.status, 2, JSON.stringify(actionPkg));
       assert.equal(res.pkg, null, "npx must not run");
-      assert.match(
-        res.stdout,
-        /::error::Cannot pin the servicenow-preflight version/,
-      );
+      assert.match(res.stdout, /::error::Cannot pin the holdshort version/);
       assert.match(res.output, /^exit-code=2$/m);
     }
   },
@@ -391,7 +388,7 @@ function forward(t, version, latest) {
   chmodSync(join(bin, "npm"), 0o755);
   writeFileSync(
     join(dir, "package.json"),
-    JSON.stringify({ name: "servicenow-preflight", version }),
+    JSON.stringify({ name: "holdshort", version }),
   );
   const script = join(dir, "forward.sh");
   writeFileSync(script, run);
@@ -421,7 +418,7 @@ test(
     const first = ok("1.0.0", "0.5.0");
     assert.equal(
       first.argv,
-      ["view", "servicenow-preflight", "dist-tags.latest"].join("\n"),
+      ["view", "holdshort", "dist-tags.latest"].join("\n"),
     );
     ok("1.0.1", "1.0.0");
     ok("1.1.0", "1.0.9");
@@ -649,7 +646,7 @@ test(
     }
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ name: "servicenow-preflight", version: "1.0.0-rc.1" }),
+      JSON.stringify({ name: "holdshort", version: "1.0.0-rc.1" }),
     );
     const script = join(dir, "rehearse.sh");
     writeFileSync(

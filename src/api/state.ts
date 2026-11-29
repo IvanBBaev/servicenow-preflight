@@ -1,5 +1,5 @@
 /**
- * `servicenow-preflight/state` — the multi-instance registry, per-instance
+ * `holdshort/state` — the multi-instance registry, per-instance
  * state manifests, `sync` and the drift / promotion gate (`runDrift`).
  *
  * @packageDocumentation

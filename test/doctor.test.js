@@ -343,7 +343,7 @@ test("doctor reports the runtime and passes non-basic auth rows as not applicabl
   assert.equal(row("doctor-runtime").status, "pass");
   assert.match(
     row("doctor-runtime").message,
-    /Node 22\.12\.0; servicenow-preflight 9\.9\.9/,
+    /Node 22\.12\.0; holdshort 9\.9\.9/,
   );
   assert.equal(row("doctor-basic-auth").status, "pass");
   assert.equal(row("doctor-account").status, "pass");
@@ -577,7 +577,7 @@ test("CLI init --check runs doctor against the scaffolded config", async () => {
     );
     assert.equal(res.status, 0, res.stderr + res.stdout);
     assert.match(res.stdout, /Created preflight\.config\.json/);
-    assert.match(res.stdout, /servicenow-preflight doctor\n/);
+    assert.match(res.stdout, /holdshort doctor\n/);
     assert.match(
       res.stdout,
       /✓ doctor-config: Instance http:\/\/127\.0\.0\.1:\d+ from the config file/,

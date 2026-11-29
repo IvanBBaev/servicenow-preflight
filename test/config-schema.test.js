@@ -39,8 +39,7 @@ test("every check that reads ctx.options declares an options schema", () => {
 test("a well-formed config has no issues", () => {
   assert.deepEqual(
     problems({
-      $schema:
-        "./node_modules/servicenow-preflight/schemas/preflight.config.v1.json",
+      $schema: "./node_modules/holdshort/schemas/preflight.config.v1.json",
       instanceUrl: "https://dev1.service-now.com",
       select: { only: ["atf-run"] },
       options: { languages: "fr,de", atfSuites: ["Smoke"] },
