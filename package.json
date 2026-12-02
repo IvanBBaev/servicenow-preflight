@@ -135,5 +135,11 @@
     "drift",
     "sarif",
     "junit"
-  ]
+  ],
+  "overrides": {
+    "test-exclude": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    }
+  }
 }
