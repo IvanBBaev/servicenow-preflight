@@ -64,8 +64,8 @@ time: inject a clock (the `CLOCK` seam of `src/http/client.ts`, the limiter's
 1. Implement the `Check` interface in `src/checks/` (a `run(ctx)` returning a
    `CheckResult`).
 2. Register it in `defaultChecks` (`src/checks/index.ts`).
-3. Add a test in `test/` and document it in the README's "What it checks"
-   section.
+3. Add a test in `test/`, add its row to [docs/checks.md](docs/checks.md) and
+   its name to the README's "What it checks" table (a test checks both).
 4. Regenerate the site's check catalogue with `npm run build && npm run gen:site`
    (`site/checks.generated.js`); `npm run check` fails while it is stale.
 

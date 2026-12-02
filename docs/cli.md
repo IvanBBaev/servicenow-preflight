@@ -1,0 +1,261 @@
+[Holdshort](../README.md) › CLI reference
+
+# CLI
+
+```bash
+snpf [run] [env] [options]     # run checks (default subcommand)
+snpf sync <env> [options]      # pull ATF metadata → state manifest
+snpf drift <src> <dst>         # compare two instances (promote gate)
+snpf list [--format json]      # the check catalogue: name, severity, rule, description
+snpf explain <check>           # one check: rule, tables, verdicts, remediation
+snpf config schema [--out <file>]  # the config file's JSON Schema
+snpf config validate           # check the config file against it
+snpf config migrate [--write]  # move shared options into per-check blocks
+```
+
+`list` and `explain` read only the built-in catalogue — no config, credentials or
+network. `list` prints one line per check (`test-drift` is marked `(drift only)`);
+`--format json` prints the full catalogue. `explain` shows the check's
+certification rule and its title, the tables it reads, the wording of each
+verdict and what to change on the instance to make it pass. An unknown name is
+exit `2` with up to three close matches (`Did you mean: table-crud-acl?`). Both
+accept only `--format pretty` or `json`. The `config` actions are described in
+[Validating the config](configuration.md#validating-the-config); they need no credentials or
+network either.
+
+Both `--flag value` and `--flag=value` forms are accepted.
+
+| Flag                          | Description                                                                                                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-i`, `--instance <url>`      | Target instance URL (single-instance, no registry); a bare host gets `https://`.                                                                                                 |
+| `-e`, `--env <name>`          | Select a registry instance (same as positional).                                                                                                                                 |
+| `--scope <app>`               | `run`: target app scope (name or sys_id), above the registry entry, the config file and `SNPF_SCOPE`. `init`: the scope written to the config.                                   |
+| `--update-set <sys_id>`       | `run`: target update set, above the config file and `SNPF_UPDATE_SET`.                                                                                                           |
+| `--all`                       | `run`: sweep every instance in the registry.                                                                                                                                     |
+| `--registry <path>`           | Registry file (default `.preflight/instances.json`); see below.                                                                                                                  |
+| `--config <path>`             | Config file (default: auto-discovered).                                                                                                                                          |
+| `--only` / `--skip <csv>`     | Run only / skip these checks (comma-separated names).                                                                                                                            |
+| `--changed-since <dur\|date>` | `run`: only the checks whose tables changed since `<dur>` ago (`24h`, `7d`) or an ISO date; see below.                                                                           |
+| `--with-last-run`             | `sync`: also pull each test's most recent result.                                                                                                                                |
+| `--allow-empty`               | `sync`: commit an empty snapshot over a non-empty manifest (never a proven security-trimmed one).                                                                                |
+| `--allow-no-auth`             | `run`/`sync`: under CI, accept a run with no credentials (anonymous instance); without it that is exit `2`.                                                                      |
+| `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                         |
+| `--allow-config-code`         | Load a `.js`/`.mjs` config file, which runs as code (or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment, never `.env`); without it that is exit `2`.                          |
+| `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
+| `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
+| `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github` (`list`/`explain`: `pretty` or `json`).                                                                       |
+| `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
+| `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                    |
+| `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
+| `--force`                     | `--write-baseline`: overwrite an existing baseline file.                                                                                                                         |
+| `--severity <check>=<level>`  | `run`: report a check's non-pass result as `fail` or `warn`, or skip it (`off`). Repeatable; wins over the config `severity`.                                                    |
+| `--timeout <dur>`             | `run`: fail any check still running after `<dur>` (e.g. `30s`, `500ms`) and move on. Default: none; `SNPF_CHECK_TIMEOUT`.                                                        |
+| `--run-timeout <dur>`         | `run`: stop the run (per instance) after `<dur>`; unfinished checks become `fail` rows.                                                                                          |
+| `--fail-on <level>`           | `run`/`drift`: `fail` (default) exits `1` on a `fail` row only; `warn` also on a `warn` row no baseline accepted. `run` also reads `SNPF_FAIL_ON`; `sync` refuses it (exit `2`). |
+| `--output <format>=<path>`    | `run`/`drift`: also write the report as `<format>` to `<path>` (atomic; folders created). Repeatable; `sync` refuses it (exit `2`).                                              |
+| `--no-summary`                | `run`: inside GitHub Actions, skip the step summary. `SNPF_SUMMARY=0`.                                                                                                           |
+| `--concurrency <n>`           | `run`: most checks running at once, 1–32. Default `4`; `SNPF_CONCURRENCY`.                                                                                                       |
+| `--max-inflight <n>`          | Most requests in flight at once, 1–64. Default `4`; `SNPF_MAX_INFLIGHT`.                                                                                                         |
+| `--rps <n>`                   | Requests started per second, 0.5–100. Default: unlimited; `SNPF_RPS`.                                                                                                            |
+| `--no-cache`                  | `run`: fetch every read, instead of sharing identical reads between checks. Also `SNPF_CACHE=0`.                                                                                 |
+| `--timings`                   | `run`: print per-check time, requests, retries and cache hits to stderr; with `--format json`, a `timings` object per run.                                                       |
+| `--trace <path>`              | `run`: write a local NDJSON trace of the run (mode `0600`). Also `SNPF_TRACE`. See [Diagnostics](#diagnostics).                                                                  |
+| `--record <dir>`              | `run`: also save every response, redacted, to `<dir>` for a later `--replay`. See [Record and replay](#record-and-replay).                                                       |
+| `--record-raw`                | `run`: with `--record`, keep user and group names and emails (secrets are still redacted).                                                                                       |
+| `--replay <dir>`              | `run`: answer every request from a recording — no network, no credentials.                                                                                                       |
+
+Durations take a unit: `ms`, `s`, `m`, `h`, `d` or `w`. `--timeout` and
+`--run-timeout` accept at most `2147483647ms` (about 24.8 days). A timed-out check is
+cancelled — its in-flight requests are aborted — and reported as
+`Check timed out after 30000 ms (--timeout).`; the per-request HTTP timeout
+still applies inside it.
+
+## Scaffold a project: `init`
+
+```bash
+npx holdshort init --instance https://dev12345.service-now.com \
+  --scope x_acme_app --ci github
+```
+
+`init` writes `preflight.config.json` (with a `$schema` reference), the CI
+pipeline for `--ci github|gitlab|azure` (`none` by default; GitHub uses the
+[action](ci.md#github-action)), and appends `.env`, `.preflight/fixtures/` and
+`.preflight/trace*.ndjson` to `.gitignore` (lines already there are kept).
+`--multi` writes `.preflight/instances.json` with one `dev` instance instead
+of putting the URL in the config. `--auth basic|oauth-client|bearer|mtls`
+picks which credential variables it lists and maps in CI.
+
+It **never writes credentials or `.env`**: it prints the variable names to
+set, with placeholders. On a terminal it asks each question (flags are the
+defaults); with `--yes` or without a TTY it uses the flags only and never
+waits for input. An existing file is never overwritten without `--force` —
+`init` exits `2` and names the files, and writes nothing.
+
+Every target is checked before anything is written: a symlink anywhere on a
+target's path is refused even with `--force` (`init` never writes through or
+replaces one, so a shared `.gitignore` link stays as it is), and so is a file
+where a directory must go or a directory where a file must go. If a write
+still fails, the files written so far get their old content back and new
+ones are removed.
+
+The generated pipeline runs on manual dispatch and on pushes to `main`, **not
+on pull requests**: the job holds the instance credentials, and a pull request
+from the same repository could change the config or `.env` the run reads. The
+`pull_request` (Azure `pr`) trigger is there as a comment to enable when every
+PR author is trusted with those credentials. The pipeline pins this build's
+release (`@vX.Y.Z`); a build without a release version (a git checkout) refuses
+`--ci` instead of pinning `main`.
+
+`init --check` runs [`doctor`](auth.md#readiness-check-doctor) against what it just
+wrote (the `dev` instance with `--multi`) once the credentials are in the
+environment; it exits `1` when a doctor row fails.
+
+## Performance
+
+A run executes up to `--concurrency` checks at once (default `4`, or
+`SNPF_CONCURRENCY`); the ATF checks always run alone, one after another,
+once the others are done. The report keeps registry order, so it is the same
+at any concurrency. Requests from every running check share the client's
+in-flight cap below.
+
+`--max-inflight` and `--rps` keep a run from tripping the instance's inbound
+REST rate limit or starving its other integrations. A `429` answer also holds
+back every queued request for its `Retry-After` window. Both are read from the
+instance's env namespace (`SNPF_<ENV>_RPS`) like the credentials; an
+out-of-range value exits `2`.
+
+A run shares identical Table API reads between its checks: the first check to
+ask fetches, and the others reuse the result. The cache lives in memory for
+one run only, failed reads are never cached, and the report is the same with
+or without it. `--no-cache` (or `SNPF_CACHE=0`) turns it off.
+
+`--changed-since` makes an incremental run. It reads the tables changed since
+then from the target update set's `sys_update_xml` rows (child sets included),
+or, without an update set, from the scope's `sys_metadata` rows, and runs only
+the checks whose `tables` (see `explain`) include one of them. A check that
+always runs, declares no tables or reads instance state (update sets,
+retrieved-set previews, ATF results: `update-set-state`, `default-set-leakage`,
+`atf-run`) is always kept, so a check is never dropped for lack of metadata.
+Skipped checks are not rows (as with `--skip`); a stderr line names the kept
+count and the changed tables. With no changes, a
+`preflight:incremental` warn row says so; when nothing is left to run at all,
+that row is a `fail` (exit `1`), since nothing was verified. An update set or
+scope that does not exist (or cannot be read) is not "no changes": every check
+runs and the `preflight:incremental` row fails, naming it. A change read over the row cap, an
+ACL-trimmed change read, or one that returns no rows without an
+`X-Total-Count` header runs every check, and the stderr line names the table.
+Scope mode reads `sys_metadata`, so a change that only deletes records is not
+seen; target an update set when deletions matter. It composes with `--only` / `--skip` and is refused with
+`--write-baseline` (exit 2), since the baseline would be partial. Git refs are
+not supported.
+
+`--instance`, `--only` and `--skip` override the matching config-file values.
+The `scope` a run targets is `--scope`, else the registry entry's `scope`, else
+the config file's `scope` / `SNPF_SCOPE`; the update set is `--update-set`, else
+the config file's `updateSetId` / `SNPF_UPDATE_SET`. Both must be plain
+identifiers (`[A-Za-z0-9_.-]`); anything else exits `2`. Without a scope, the
+checks that read only the app's records skip with a `warn`, and the pretty
+report folds three or more such skips into one line naming the fix.
+
+## Diagnostics
+
+`--timings` answers "which check is slow, and why": after the report it
+prints one table per instance to stderr — wall-clock milliseconds, HTTP
+requests sent, `429` retries and read-cache hits per check, plus a total row.
+With `--format json` the same numbers go into each run's `timings` object
+instead, and stderr stays quiet.
+
+`--trace <path>` (or `SNPF_TRACE`) writes one JSON event per line. A symbolic
+link at the trace path is refused (exit `2`). `SNPF_TRACE` is read from the real
+environment only — a `SNPF_TRACE` in `.env` is ignored with a warning — and must
+name a file inside the working directory; pass `--trace` to write elsewhere:
+
+| Event         | Fields                                                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `run.start`   | `ts`, `version`, `instanceHost`, `checks`, `concurrency`                                                                     |
+| `check.start` | `ts`, `check`                                                                                                                |
+| `http`        | `ts`, `check`, `method`, `table` or `path`, `status`, `ms`, `attempt`, `retryAfterMs`, `cache` (`hit`/`miss`/`off`), `error` |
+| `check.end`   | `ts`, `check`, `status`, `ms`                                                                                                |
+| `run.end`     | `ts`, `ms`, `summary`                                                                                                        |
+
+The trace is allowlisted field by field: it never holds query values, row
+data, headers, credentials or user names. A Table API path keeps only its
+table; a few known shapes keep their template (`/api/sn_cicd/progress/:id`,
+`/api/now/attachment/:id/file`, `/api/now/stats/:table`, `/oauth_token.do`);
+any other path keeps only its namespace when that is `now`, `global` or
+`sn_*` (`/api/now/:path`), and becomes `/api/:path` or `:path` otherwise. The
+file is created with mode `0600` (an existing file is narrowed to it) and
+never leaves the machine. With several instances, one file holds every run.
+
+Library callers get the same events from `node:diagnostics_channel`
+(`TRACE_CHANNELS`), or use `createTracer(write)` and `collectTimings()`
+(all from `holdshort/report`)
+around `runPreflight`. With no subscriber, nothing is built.
+
+## Record and replay
+
+`--record <dir>` runs against the instance as usual and also writes each
+REST response into `<dir>` (one JSON file per distinct request, plus an
+`index.json`). `--replay <dir>` later runs the same checks against that
+directory alone: no network, no `SNPF_*` credentials and no instance URL.
+Use it to reproduce a finding offline, to share a failing run in an issue,
+or to run the checks in CI without instance access (see
+[Credential-free CI](ci.md#credential-free-ci)).
+
+```sh
+npx holdshort run --instance https://dev1.service-now.com --record fixtures/dev
+npx holdshort run --replay fixtures/dev --format json
+```
+
+A recording is redacted as it is written:
+
+- a Table API row keeps only the fields the request asked for;
+- values under secret-looking names (`password`, `userPassword`, `pwd`,
+  `glide.smtp.pwd`, `token`, `secret`, `api_key`, `cookie`, `session_id`,
+  `u_pin`, `x.basic.auth.pass`, …), and a `value` next to such a `name`,
+  become `<redacted>`;
+- secrets anywhere in text are cut out: JWTs, `Authorization` values of any
+  length, `Bearer`/`Basic` credentials, URL userinfo
+  (`https://user:pass@host`), PEM private keys, cloud and GitHub keys, and
+  literals assigned or passed to a secret-looking name in a script
+  (`var userPassword = "…"`, `{\"password\":\"…\"}`,
+  `setBasicAuth("u", "…")`, `gs.setProperty("x.pwd", "…")`,
+  `?apikey=…`);
+- the instance host becomes `instance.invalid`; `index.json` keeps only a
+  hash of it;
+- `sys_user` / `sys_user_group` names, user names and emails become stable
+  pseudonyms (`user-0001`, `user-0001@example.invalid`) — `--record-raw`
+  keeps them. The request key stored with each exchange and the `link`
+  header get the same treatment: a secret-named query parameter becomes
+  `<redacted>`, and emails and the `user_name` / `email` /
+  `sys_created_by` / `sys_updated_by` operands of a `sysparm_query` become
+  pseudonyms;
+- only `content-type`, `x-total-count`, `link` and `retry-after` headers are
+  kept; credentials and OAuth token traffic are never recorded.
+
+After redaction every file is scanned once more; one that still looks like
+it holds a secret is not written and the run fails. The directory is created
+`0700` and each file is written atomically with mode `0600`. Starting a
+recording removes the `index.json` and exchange files an earlier recording
+left in the directory (other files stay), so a re-record never replays a
+stale answer. Replay rejects an exchange file that is not one (no valid HTTP
+status, non-string headers, a different method).
+
+Redaction is best effort: review a recording before you commit it. On the
+first recording into a git work tree, the CLI warns when the directory is not
+ignored and prints a `.gitignore` line for it.
+
+Replay matches requests exactly (method, path, query and body). A request
+the recording does not hold fails its check with
+`No recorded response for GET /api/now/table/…; re-record with --record`,
+so a check that changed what it reads fails closed rather than passing. The
+report notes where it came from — a first line in `pretty` and `markdown`, a
+`::notice::` in `github`, an XML comment in `junit` and a `replay` object
+(`dir`, `recordedAt`) on each run in `json` and `sarif`. `--record` and
+`--replay` take one instance, so they cannot be combined with each other or
+with `--all`.
+
+Library callers use `createReplayClient(dir)` (from
+`holdshort/testing`) as `ctx.http`, with
+`ctx.replay` from `readRecording(dir)` so the credential-gated checks run.

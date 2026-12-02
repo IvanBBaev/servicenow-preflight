@@ -1679,6 +1679,21 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
 
 ### Documentation
 
+- **README is a landing page; the reference moved to `docs/`** (RR-34, DX-7,
+  PO-2) — the README shrinks from about 1,500 lines to under 300: pitch with
+  the Store-certification pre-check up front, install, an offline `demo`
+  sample, a four-step quick start, the check catalogue by area, exit codes and
+  output formats, short CI and library examples, known limits (domain
+  separation, read access, drift scope) and a documentation index. The full
+  text moved verbatim to `docs/checks.md`, `docs/cli.md`, `docs/auth.md`,
+  `docs/configuration.md`, `docs/multi-instance.md`, `docs/reports.md`,
+  `docs/ci.md` and `docs/library.md`. A new test keeps the README at most 300
+  lines, asserts its check count and check table against `defaultChecks`, runs
+  `demo` to confirm the README sample is real output, checks the site's static
+  check count and Node floor, and resolves every relative link and heading
+  anchor in the README, `CONTRIBUTING.md`, `SECURITY.md` and `docs/`. The site
+  now states the real Node floor (22.12, was 20). Contributors document a check
+  on its docs page instead of the README.
 - **Threat model and credential flow** (RR-31, SEC-14) — `SECURITY.md` now
   describes the assets, the trust boundaries (environment vs repository files
   vs instance responses), the attackers considered, where each auth method's
