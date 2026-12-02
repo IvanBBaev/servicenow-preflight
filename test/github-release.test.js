@@ -564,8 +564,12 @@ test("the github-release job runs after a real publish only, with the release pe
 /**
  * Runs the download step with an `npm` stub: `view` prints `integrity`
  * (nothing when it is empty), `pack` writes `bytes` to the destination.
+ * `tested` is the publish job's integrity output (default: `integrity`).
  */
-function download(t, { integrity, bytes = Buffer.from("tarball") }) {
+function download(
+  t,
+  { integrity, bytes = Buffer.from("tarball"), tested = integrity },
+) {
   const dir = scratch(t);
   const env = join(dir, "github.env");
   writeFileSync(join(dir, "bytes"), bytes);
@@ -597,6 +601,7 @@ process.exit(9);
       GITHUB_ENV: env,
       RETRY_SECONDS: "0",
       STUB_INTEGRITY: integrity ?? "",
+      TESTED_INTEGRITY: tested ?? "",
     },
     bin,
   );
@@ -633,6 +638,30 @@ test(
     assert.equal(absent.res.status, 1);
     assert.match(absent.res.stdout, /attempt 10/);
     assert.match(absent.res.stdout, /never appeared on the registry/);
+  },
+);
+
+test(
+  "the release stops when the registry serves other bytes than the publish job tested (RR-15)",
+  { skip },
+  (t) => {
+    const bytes = Buffer.from("the published bytes");
+    const good = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    const other = `sha512-${createHash("sha512").update("other").digest("base64")}`;
+    for (const tested of [other, ""]) {
+      const res = download(t, { integrity: good, bytes, tested });
+      assert.equal(res.res.status, 1, tested);
+      assert.match(
+        res.res.stdout,
+        /is not the tarball the publish job tested/,
+        tested,
+      );
+      assert.doesNotMatch(res.written, /TARBALL=/);
+    }
+    assert.match(
+      job(read(RELEASE), "github-release"),
+      /^\s+TESTED_INTEGRITY: \$\{\{ needs\.publish\.outputs\.integrity \}\}$/m,
+    );
   },
 );
 

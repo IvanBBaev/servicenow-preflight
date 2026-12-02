@@ -7,6 +7,7 @@
  * RR-17 (OPS-16): a release is refused unless it is newer than `latest`.
  * RR-14 (OPS-14): `release.yml` has a manual dry-run rehearsal path, runs one
  * release at a time and ignores floating major tags.
+ * RR-15 (OPS-17): the release packs once, smokes that tarball and publishes it.
  * The workflow shell blocks run for real, with `npx` / `npm` stubbed on PATH.
  */
 import { test } from "node:test";
@@ -21,6 +22,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -327,15 +329,26 @@ function publish(t, version, env = {}) {
   const dir = scratch(t);
   const { bin, log } = stub(dir, "npm");
   writeFileSync(join(dir, "package.json"), JSON.stringify({ version }));
+  const tarball = join(dir, `holdshort-${version}.tgz`);
+  writeFileSync(tarball, "tested bytes");
   const script = join(dir, "publish.sh");
   writeFileSync(script, run);
   const res = spawnSync("bash", ["-e", script], {
     cwd: dir,
-    env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, ...env },
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      HOME: dir,
+      TARBALL: tarball,
+      ...env,
+    },
     encoding: "utf8",
   });
   assert.equal(res.status, 0, res.stderr);
-  return readFileSync(log, "utf8").trim().split("\n");
+  const argv = readFileSync(log, "utf8").trim().split("\n");
+  // RR-15: npm publishes the packed tarball, never the checkout.
+  assert.equal(argv[1], tarball, argv.join(" "));
+  assert.ok(argv.includes("--ignore-scripts"), argv.join(" "));
+  return argv;
 }
 
 test(
@@ -352,6 +365,131 @@ test(
     assert.equal(tagOf(publish(t, "1.0.0+build-7")), "latest");
   },
 );
+
+test(
+  "the publish step refuses to run without a packed tarball (RR-15)",
+  { skip },
+  (t) => {
+    const dir = scratch(t);
+    const { bin, log } = stub(dir, "npm");
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ version: "1.0.0" }),
+    );
+    const script = join(dir, "publish.sh");
+    writeFileSync(
+      script,
+      runBlock(read(".github/workflows/release.yml"), "- name: Publish to npm"),
+    );
+    for (const TARBALL of ["", join(dir, "missing.tgz")]) {
+      const res = spawnSync("bash", ["-e", script], {
+        cwd: dir,
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, TARBALL },
+        encoding: "utf8",
+      });
+      assert.equal(res.status, 1, TARBALL);
+      assert.match(res.stdout, /No packed tarball to publish/);
+      assert.ok(!existsSync(log), "npm must not run");
+    }
+  },
+);
+
+test(
+  "the pack step packs once and exports the tarball and its sha512 (RR-15)",
+  { skip },
+  (t) => {
+    const dir = scratch(t);
+    const bin = join(dir, "bin");
+    mkdirSync(bin, { recursive: true });
+    const log = join(dir, "npm.log");
+    // `npm pack --json --pack-destination <dir>`: write a file, print the JSON.
+    writeFileSync(
+      join(bin, "npm"),
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "$@" >> '${log}'`,
+        'while [ "$1" != "--pack-destination" ]; do shift; done',
+        "printf 'packed bytes' > \"$2/holdshort-1.0.0.tgz\"",
+        `printf '[{"filename":"holdshort-1.0.0.tgz"}]'`,
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "npm"), 0o755);
+    const script = join(dir, "pack.sh");
+    writeFileSync(
+      script,
+      runBlock(read(RELEASE), "- name: Pack the release tarball"),
+    );
+    const env = join(dir, "github.env");
+    const output = join(dir, "github.output");
+    const res = spawnSync("bash", ["-e", script], {
+      cwd: dir,
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        HOME: dir,
+        RUNNER_TEMP: dir,
+        GITHUB_ENV: env,
+        GITHUB_OUTPUT: output,
+      },
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, res.stderr + res.stdout);
+    const argv = readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(argv[0], "pack");
+    assert.ok(argv.includes("--ignore-scripts"), argv.join(" "));
+    const tarball = join(dir, "pack", "holdshort-1.0.0.tgz");
+    assert.equal(readFileSync(env, "utf8"), `TARBALL=${tarball}\n`);
+    const sha = createHash("sha512").update("packed bytes").digest("base64");
+    assert.equal(readFileSync(output, "utf8"), `integrity=sha512-${sha}\n`);
+  },
+);
+
+test("the release runs the gate, then packs, smokes, publishes and uploads one tarball (RR-15)", () => {
+  const text = read(RELEASE);
+  const order = [
+    "Run the gate",
+    "Pack the release tarball",
+    "Smoke the release tarball",
+    "Publish to npm",
+    "Upload the release tarball",
+  ].map((name) => {
+    const at = text.indexOf(`- name: ${name}\n`);
+    assert.ok(at > 0, name);
+    assert.doesNotMatch(step(text, name), /^\s+if:/m, name);
+    return at;
+  });
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+  assert.match(step(text, "Run the gate"), /^\s+run: npm run check$/m);
+  assert.match(
+    step(text, "Smoke the release tarball"),
+    /^\s+run: node scripts\/pack-smoke\.mjs --tarball "\$TARBALL"$/m,
+  );
+  assert.match(step(text, "Pack the release tarball"), /^\s+id: pack$/m);
+  assert.match(
+    text,
+    /^ {6}integrity: \$\{\{ steps\.pack\.outputs\.integrity \}\}$/m,
+  );
+  const upload = step(text, "Upload the release tarball");
+  assert.match(upload, /uses: actions\/upload-artifact@[0-9a-f]{40} # v\d/);
+  assert.match(upload, /path: \$\{\{ runner\.temp \}\}\/pack\/\*\.tgz/);
+  assert.match(upload, /if-no-files-found: error/);
+});
+
+test("pack-smoke --tarball refuses a missing file with exit 2 (RR-15)", (t) => {
+  const dir = scratch(t);
+  for (const args of [["--tarball"], ["--tarball", join(dir, "none.tgz")]]) {
+    const res = spawnSync(
+      process.execPath,
+      [join(ROOT, "scripts", "pack-smoke.mjs"), ...args],
+      { encoding: "utf8" },
+    );
+    assert.equal(res.status, 2, args.join(" "));
+    assert.match(res.stderr, /--tarball needs an existing file/);
+  }
+});
 
 test("the release workflow has exactly one npm publish, and it passes --tag", () => {
   const text = read(".github/workflows/release.yml");

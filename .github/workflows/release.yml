@@ -42,6 +42,10 @@ jobs:
       contents: read
       # Required for npm provenance / OIDC Trusted Publishing (see the publish step).
       id-token: write
+    outputs:
+      # RR-15: the sha512 of the tarball this job tested and published. The
+      # github-release job checks the registry serves exactly these bytes.
+      integrity: ${{ steps.pack.outputs.integrity }}
     env:
       # "true" only for a manual run with dry_run on; a tag push is never a dry run.
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -113,9 +117,9 @@ jobs:
       # keeps a future compromised dependency from running code at install time.
       # It does NOT isolate the dev toolchain (tsc/eslint/prettier/tests still
       # run below, as they must for the gate); full isolation would need a
-      # separate unprivileged job handing an artifact over. `npm publish` itself
-      # keeps its lifecycle script: prepublishOnly (the gate, `npm run check`,
-      # which ends in the pack smoke).
+      # separate unprivileged job handing an artifact over. The gate runs as
+      # its own step below; `npm publish` takes the packed tarball, so no
+      # lifecycle script runs at publish time (RR-15).
       - run: npm ci --ignore-scripts
       - run: npm run build
       # Guard against publishing a version that doesn't match the tag.
@@ -192,19 +196,46 @@ jobs:
             exit 1
           fi
           echo "$PKG is newer than latest ($LATEST)."
-      # `prepublishOnly` runs the full `check` gate (build + lint + format:check + coverage).
+      # The full local gate: build, generated files, lint, format, tests with
+      # coverage and the pack smoke of the checkout. It used to run as
+      # prepublishOnly inside `npm publish`, which then packed the tarball a
+      # second time; now the release packs once below.
+      - name: Run the gate
+        run: npm run check
+      # RR-15 (OPS-17): pack once. The steps below smoke this file, publish this
+      # file and upload this file, so the bytes on npm are the bytes the smoke
+      # tested. --ignore-scripts: the package has no pack lifecycle scripts.
+      - name: Pack the release tarball
+        id: pack
+        run: |
+          set -o pipefail
+          PACK_DIR="$RUNNER_TEMP/pack"
+          mkdir -p "$PACK_DIR"
+          FILE="$(npm pack --ignore-scripts --json --pack-destination "$PACK_DIR" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>process.stdout.write(JSON.parse(s)[0].filename))')"
+          TARBALL="$PACK_DIR/$FILE"
+          INTEGRITY="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$TARBALL")"
+          echo "TARBALL=$TARBALL" >> "$GITHUB_ENV"
+          echo "integrity=$INTEGRITY" >> "$GITHUB_OUTPUT"
+          echo "Packed $FILE, integrity $INTEGRITY"
+      - name: Smoke the release tarball
+        run: node scripts/pack-smoke.mjs --tarball "$TARBALL"
       # `--provenance` requires `id-token: write` (above) and publishes a signed
       # provenance attestation. It works with both a token and OIDC Trusted Publishing.
+      # RR-15: npm publishes the packed file as it is. A tarball has no
+      # lifecycle scripts to run; --ignore-scripts says so explicitly.
       # REL-6: the dist-tag is always explicit. A prerelease (any version with a
       # `-` before any `+build` part, e.g. 1.0.0-rc.1) goes to `next`; without `--tag` npm would move
       # `latest` to it and every plain `npm install` would get the rc.
-      # OPS-14: a dry run adds `--dry-run` (the prepublishOnly gate still
-      # runs) and gets no token; the output, with the tarball listing, is kept
-      # in $RUNNER_TEMP/npm-publish.log (outside the checkout) for the
-      # artifact step below.
+      # OPS-14: a dry run adds `--dry-run` and gets no token; the output, with
+      # the tarball listing, is kept in $RUNNER_TEMP/npm-publish.log (outside
+      # the checkout) for the artifact step below.
       - name: Publish to npm
         run: |
           set -o pipefail
+          if [ ! -f "$TARBALL" ]; then
+            echo "::error::No packed tarball to publish ('$TARBALL')."
+            exit 1
+          fi
           PKG="$(node -p "require('./package.json').version")"
           case "${PKG%%+*}" in
             *-*) DIST_TAG=next ;;
@@ -212,12 +243,12 @@ jobs:
           esac
           if [ "$DRY_RUN" = "true" ]; then
             set -- --dry-run
-            echo "Dry run: packing $PKG for dist-tag $DIST_TAG, publishing nothing"
+            echo "Dry run: checking $TARBALL for dist-tag $DIST_TAG, publishing nothing"
           else
             set --
-            echo "Publishing $PKG with dist-tag $DIST_TAG"
+            echo "Publishing $TARBALL with dist-tag $DIST_TAG"
           fi
-          npm publish --provenance --access public --tag "$DIST_TAG" "$@" 2>&1 | tee "${RUNNER_TEMP:-.}/npm-publish.log"
+          npm publish "$TARBALL" --ignore-scripts --provenance --access public --tag "$DIST_TAG" "$@" 2>&1 | tee "${RUNNER_TEMP:-.}/npm-publish.log"
         env:
           # OIDC Trusted Publishing is the intended long-term auth path. Keep
           # NODE_AUTH_TOKEN until npmjs.com Trusted Publishing is configured for
@@ -225,6 +256,13 @@ jobs:
           # env AND the NPM_TOKEN secret only AFTER Trusted Publishing is live.
           # See docs/RELEASING.md. A dry run never receives the token.
           NODE_AUTH_TOKEN: ${{ env.DRY_RUN != 'true' && secrets.NPM_TOKEN || '' }}
+      # RR-15: the tested-and-published tarball, kept with every run.
+      - name: Upload the release tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/pack/*.tgz
+          if-no-files-found: error
       - name: Upload the dry-run tarball listing
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -238,7 +276,8 @@ jobs:
   # build-provenance attestation over both. A dry run publishes nothing, so it
   # creates no release. The job takes the tarball from the registry, not from
   # a rebuild, so the attested bytes are the bytes npm serves; their sha512 must
-  # equal the registry's dist.integrity. No `environment:` here: the publish
+  # equal the registry's dist.integrity, and that must equal the integrity of
+  # the tarball the publish job tested (RR-15). No `environment:` here: the publish
   # job's approval already covers the release, and nothing in this job reaches
   # npm. It runs no `npm ci` and no project code except the two scripts.
   github-release:
@@ -271,6 +310,8 @@ jobs:
       # dist.integrity (up to about 5 minutes). `npm pack <spec>` downloads the
       # published tarball and runs no lifecycle scripts for a registry spec.
       - name: Download the published tarball
+        env:
+          TESTED_INTEGRITY: ${{ needs.publish.outputs.integrity }}
         run: |
           set -o pipefail
           INTEGRITY=""
@@ -282,6 +323,10 @@ jobs:
           done
           if [ -z "$INTEGRITY" ]; then
             echo "::error::$NAME@$VERSION never appeared on the registry."
+            exit 1
+          fi
+          if [ "$INTEGRITY" != "$TESTED_INTEGRITY" ]; then
+            echo "::error::The registry's $NAME@$VERSION ($INTEGRITY) is not the tarball the publish job tested (${TESTED_INTEGRITY:-none})."
             exit 1
           fi
           mkdir -p "$RELEASE_DIR"

@@ -574,6 +574,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The release publishes exactly the tarball it tested** (RR-15, OPS-17).
+  `release.yml` runs the gate as its own step, packs the tarball once, smokes
+  that file (`scripts/pack-smoke.mjs` takes `--tarball <file>`), publishes
+  that file with `npm publish <file>` and uploads it as the `npm-tarball`
+  artifact. Before, `npm publish` ran the gate as `prepublishOnly` and then
+  packed a second time, so the published bytes were not the bytes the pack
+  smoke had installed. The `github-release` job also refuses a registry
+  tarball whose integrity differs from the tested one. The npm token stays
+  until npm Trusted Publishing is configured.
 - **BREAKING: the package is now `holdshort`** (RR-N1, OD-1) — "Holdshort —
   preflight checks for ServiceNow". Install `holdshort` instead of
   `servicenow-preflight` and import from `holdshort` (and `holdshort/checks`,

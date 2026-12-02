@@ -9,7 +9,10 @@
 //
 // Steps:
 //   1. `npm pack --ignore-scripts` into a temp dir (the root `files` list
-//      decides the tarball contents).
+//      decides the tarball contents) — or, with `--tarball <file>`, take that
+//      tarball as it is. The release workflow packs once and smokes, then
+//      publishes, that very file (RR-15), so the bytes on npm are the bytes
+//      this script tested.
 //   2. Install that tarball into a fresh consumer project offline, with an
 //      empty cache and HOME and a registry on a closed port. The package has
 //      zero runtime dependencies, so the install must not need the network.
@@ -30,8 +33,10 @@
 //   4. Removes the temp dir (unless --keep) and prints one line to stdout:
 //      `PACK_SMOKE_RESULT {json}`.
 //
-// Usage: node scripts/pack-smoke.mjs [--keep]   (run `npm run build` first)
-// Exit: 0 every assertion held; 1 an assertion failed; 2 no build/.
+// Usage: node scripts/pack-smoke.mjs [--keep] [--tarball <file>]
+//   (without --tarball, run `npm run build` first)
+// Exit: 0 every assertion held; 1 an assertion failed; 2 no build/, or a bad
+// or missing --tarball argument.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -46,11 +51,17 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { tarFiles } from "./release-sbom.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PACKAGE = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const IS_WINDOWS = process.platform === "win32";
 const KEEP = process.argv.includes("--keep");
+const TARBALL_FLAG = process.argv.indexOf("--tarball");
+/** `--tarball <file>`: smoke this tarball instead of packing one (RR-15). */
+const TARBALL =
+  TARBALL_FLAG === -1 ? undefined : (process.argv[TARBALL_FLAG + 1] ?? "");
 const TIMEOUT_MS = 120_000;
 /** The size budget of the bundled demo recording (RR-35). */
 const DEMO_MAX_BYTES = 500 * 1024;
@@ -146,8 +157,35 @@ assert.equal(require("holdshort/package.json").version, process.argv[2]);
 console.log("probe ok");
 `;
 
+/**
+ * The files of a given tarball as `{ path, size }`, relative to the package
+ * root, read from the archive itself (npm puts every entry under `package/`).
+ */
+function tarballFiles(tarball) {
+  return tarFiles(gunzipSync(readFileSync(tarball))).map((f) => ({
+    path: f.path.replace(/^package\//, ""),
+    size: f.data.length,
+  }));
+}
+
+/** Packs the checkout into `packDir`; returns the tarball and its files. */
+function packCheckout(packDir, env) {
+  const pack = npm(
+    ["pack", "--ignore-scripts", "--json", "--pack-destination", packDir],
+    { cwd: ROOT, env },
+  );
+  assert(pack.code === 0, `npm pack failed\n${describe(pack)}`);
+  const [info] = JSON.parse(pack.stdout);
+  return { tarball: join(packDir, info.filename), entries: info.files };
+}
+
 async function main() {
-  if (!existsSync(join(ROOT, "build", "index.js"))) {
+  if (TARBALL !== undefined) {
+    if (!TARBALL || TARBALL.startsWith("--") || !existsSync(TARBALL)) {
+      log(`--tarball needs an existing file (got "${TARBALL}")`);
+      return 2;
+    }
+  } else if (!existsSync(join(ROOT, "build", "index.js"))) {
     log("build/ is missing — run `npm run build` first");
     return 2;
   }
@@ -157,13 +195,11 @@ async function main() {
   try {
     const packDir = join(dir, "pack");
     mkdirSync(packDir);
-    const pack = npm(
-      ["pack", "--ignore-scripts", "--json", "--pack-destination", packDir],
-      { cwd: ROOT, env },
-    );
-    assert(pack.code === 0, `npm pack failed\n${describe(pack)}`);
-    const [info] = JSON.parse(pack.stdout);
-    const files = info.files.map((f) => f.path);
+    const { tarball, entries } =
+      TARBALL === undefined
+        ? packCheckout(packDir, env)
+        : { tarball: resolve(TARBALL), entries: tarballFiles(TARBALL) };
+    const files = entries.map((f) => f.path);
     for (const needed of [
       "build/index.js",
       "build/index.d.ts",
@@ -182,14 +218,16 @@ async function main() {
       tessera.length === 0,
       `tarball ships Tessera: ${tessera.slice(0, 5).join(", ")}`,
     );
-    const demoBytes = info.files
+    const demoBytes = entries
       .filter((f) => f.path.startsWith("recordings/"))
       .reduce((sum, f) => sum + f.size, 0);
     assert(
       demoBytes < DEMO_MAX_BYTES,
       `the demo recording is ${demoBytes} bytes (budget ${DEMO_MAX_BYTES})`,
     );
-    checks.push(`tarball (${files.length} files)`);
+    checks.push(
+      `${TARBALL === undefined ? "tarball" : "given tarball"} (${files.length} files)`,
+    );
 
     const consumer = join(dir, "consumer");
     mkdirSync(consumer);
@@ -197,10 +235,10 @@ async function main() {
       join(consumer, "package.json"),
       JSON.stringify({ name: "consumer", private: true, type: "module" }),
     );
-    const install = npm(
-      ["install", "--ignore-scripts", join(packDir, info.filename)],
-      { cwd: consumer, env },
-    );
+    const install = npm(["install", "--ignore-scripts", tarball], {
+      cwd: consumer,
+      env,
+    });
     assert(install.code === 0, `offline install failed\n${describe(install)}`);
     checks.push("offline install");
 

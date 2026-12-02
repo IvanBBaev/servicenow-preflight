@@ -49,8 +49,16 @@ as long as you follow the flow below — no back-fix needed.
    - the tag name doesn't match `package.json` version,
    - the version is **0.x** (see below),
    - `CHANGELOG.md` has no section for the version (step 2),
-   - the `prepublishOnly` gate (`npm run check`: build + lint + format +
-     coverage) fails.
+   - the gate (`npm run check`: build + generated files + lint + format +
+     coverage + pack smoke) fails,
+   - the smoke of the release tarball fails (see below).
+
+   The workflow packs the release tarball **once** (`npm pack`), smokes that
+   file (`node scripts/pack-smoke.mjs --tarball <file>`), publishes that file
+   (`npm publish <file>`) and uploads it as the `npm-tarball` artifact, so the
+   bytes on npm are the bytes the smoke tested (RR-15). Publishing a tarball
+   runs no lifecycle script; the `prepublishOnly` gate in `package.json` only
+   guards a hand-run `npm publish` from a checkout.
 
    After the publish, its `github-release` job creates the GitHub Release (see
    below).
@@ -67,11 +75,11 @@ input is on by default. A dry run:
   still says `0.5.0`, pass a `version` (e.g. `1.0.0-rc.1`), which is applied
   with `npm version --no-git-tag-version` in the runner only and never
   committed or tagged;
-- ends in `npm publish --dry-run --provenance --tag <dist-tag>`, which still
-  runs the `prepublishOnly` gate, publishes nothing and gets no
-  npm token;
-- uploads the publish output, with the tarball listing, as the
-  `npm-publish-dry-run` artifact;
+- runs the gate, packs and smokes the release tarball, and ends in
+  `npm publish <file> --dry-run --provenance --tag <dist-tag>`, which
+  publishes nothing and gets no npm token;
+- uploads the tarball as the `npm-tarball` artifact and the publish output,
+  with the tarball listing, as the `npm-publish-dry-run` artifact;
 - creates no GitHub Release.
 
 A manual run with `dry_run` off is a real publish: it must be started on a
@@ -148,8 +156,9 @@ After a real publish, the `github-release` job of the `Release` workflow:
 
 1. downloads the tarball npm now serves (`npm pack <name>@<version>`, waiting
    up to about 5 minutes for the registry) and stops if its sha512 differs
-   from `npm view <name>@<version> dist.integrity`, so every later step works
-   on the published bytes;
+   from `npm view <name>@<version> dist.integrity`, or if that integrity is
+   not the one of the tarball the publish job tested (RR-15), so every later
+   step works on the published, tested bytes;
 2. writes a CycloneDX 1.5 SBOM of that tarball with
    `scripts/release-sbom.mjs`;
 3. cuts the release notes from the version's `CHANGELOG.md` section with
@@ -212,6 +221,9 @@ the sources, stack traces map to nothing and "go to definition" from the
 - **GitHub-side attestation (OPS-15):** the tarball attached to the GitHub
   Release is the one npm serves (checked against `dist.integrity`), and it and
   its SBOM carry a build-provenance attestation (see above).
+- **Publish what was tested (RR-15, OPS-17):** the publish job packs once and
+  smokes, publishes and uploads that one file; the release job checks the
+  registry serves that file's integrity.
 
 ## Migrating to OIDC Trusted Publishing (OPS-2) — sequenced with npmjs.com
 
