@@ -237,6 +237,13 @@ never logged. Repository files cannot send them to another host, and
 [SECURITY.md](SECURITY.md#threat-model); report a vulnerability as described
 there.
 
+## Project status
+
+A personal project with a single maintainer, kept up in spare time. Fixes ship
+in the latest minor release of the current major version; security reports are
+acknowledged within 7 days, best effort. Where to ask and what to expect:
+[SUPPORT.md](SUPPORT.md).
+
 ## Support
 
 Built and maintained in my own time. If it saves you or your team time, please

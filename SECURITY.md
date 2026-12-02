@@ -8,6 +8,11 @@
 | `main` (the 1.0.0 train, unreleased) | Yes — fixes land here first        |
 | older 0.x                            | No — upgrade to the latest release |
 
+The policy behind the table: fixes go to `main` and ship in the latest minor
+release of the current major version; older minors and majors get no backports.
+From 1.0 that means the latest `1.x` minor. See [SUPPORT.md](SUPPORT.md) for
+where to ask and what to expect.
+
 ## Reporting a vulnerability
 
 Please **do not open a public issue** for a security problem.
@@ -19,9 +24,9 @@ version, the command or API call, what you expected and what happened, and — i
 you can — a minimal reproduction. Never include real instance credentials or
 customer data; use placeholders.
 
-This is a personal project maintained in spare time. You can expect an
-acknowledgement within a week; a fix or a mitigation plan follows once the
-report is confirmed. Credit is given in the advisory unless you ask otherwise.
+This is a personal project with a single maintainer, kept up in spare time.
+You can expect an acknowledgement within 7 days (best effort); a fix or a
+mitigation plan follows once the report is confirmed. Credit is given in the advisory unless you ask otherwise.
 
 ## Scope
 

@@ -27,6 +27,7 @@ const PAGES = [
   "README.md",
   "CONTRIBUTING.md",
   "SECURITY.md",
+  "SUPPORT.md",
   ...readdirSync(join(ROOT, "docs"))
     .filter((f) => f.endsWith(".md"))
     .map((f) => `docs/${f}`),
@@ -175,4 +176,30 @@ test("every relative link and anchor in the docs resolves", () => {
     }
   }
   assert.deepEqual(problems, []);
+});
+
+// RR-43 (CUS-15, OD-13): README, SUPPORT.md and SECURITY.md state the same
+// support policy, so a change to one cannot silently contradict the others.
+test("README, SUPPORT.md and SECURITY.md state one support policy", () => {
+  const pages = {
+    "README.md": README.split(/^## Project status$/m)[1]?.split(/^## /m)[0],
+    "SUPPORT.md": read("SUPPORT.md"),
+    "SECURITY.md": read("SECURITY.md"),
+  };
+  for (const [page, text] of Object.entries(pages)) {
+    assert.ok(text, `${page} lost its support statement`);
+    const flat = text.replace(/\*\*/g, "").replace(/\s+/g, " ");
+    assert.match(
+      flat,
+      /single maintainer/,
+      `${page}: single-maintainer status`,
+    );
+    assert.match(flat, /within 7 days/, `${page}: security response target`);
+    assert.match(
+      flat,
+      /latest minor release of the current major version/,
+      `${page}: supported versions`,
+    );
+  }
+  assert.match(README, /\]\(SUPPORT\.md\)/, "README links SUPPORT.md");
 });

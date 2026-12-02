@@ -1704,6 +1704,14 @@ Patch 1`) instead of reporting it unknown, so `minRelease` is enforced on
 
 ### Documentation
 
+- **Support and security-response statement** (RR-43, CUS-15, OD-13) — a new
+  `SUPPORT.md` says where to ask (the issue forms, Discussions, private
+  vulnerability reporting), what to include in a report and what to expect:
+  fixes ship in the latest minor release of the current major version, security
+  reports are acknowledged within 7 days (best effort), and the project has a
+  single maintainer. `SECURITY.md` states the policy behind its supported-versions
+  table and the README gains a short "Project status" section; a test keeps the
+  three pages in agreement.
 - **README is a landing page; the reference moved to `docs/`** (RR-34, DX-7,
   PO-2) — the README shrinks from about 1,500 lines to under 300: pitch with
   the Store-certification pre-check up front, install, an offline `demo`
