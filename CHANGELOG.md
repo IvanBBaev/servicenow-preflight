@@ -826,6 +826,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workspace instead: `cd tessera && npm ci && npm run build`, then
   `node packages/cli/bin/tess.mjs` or `node packages/mcp/bin/tessera-mcp.mjs`.
   The workspace is planned to move to its own repository.
+- **The Tessera workspace moved out of this repository** (RR-N2) — `tessera/`
+  now lives, with its history, in a separate private repository, so this
+  repository holds only the preflight CLI and library. Its CI workflow
+  (`tessera.yml`), its Dependabot entry, its build-lock ignore rules and its
+  lint / format exclusions are gone, and CONTRIBUTING describes a single gate
+  (`npm run check`). The pack smoke still fails a tarball that ships any
+  Tessera file. Nothing published changes. **Migration:** a `cd tessera`
+  command no longer works in a checkout of `main`.
 
 ### Fixed
 

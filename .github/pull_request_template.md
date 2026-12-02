@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `npm run check` is green (and `(cd tessera && npm run check)` if `tessera/` changed)
+- [ ] `npm run check` is green
 - [ ] Every behaviour change has a test
 - [ ] `CHANGELOG.md` has an entry under `## [Unreleased]` for user-visible changes
 - [ ] A new or changed check is documented on the docs page for its area (`docs/checks.md`, README check table) and `npm run gen:site` was run

@@ -6,8 +6,8 @@ import globals from "globals";
 export default tseslint.config(
   // site/ is a standalone static docs site (browser JS, its own concerns) —
   // not part of the library/CLI source, so keep it off this Node/TS gate.
-  // tessera/ is a self-contained workspace with its own eslint gate; docs/ai/
-  // is local-only (git-excluded) and holds ES5 probe scripts for ServiceNow.
+  // docs/ai/ is local-only (git-excluded) and holds ES5 probe scripts for
+  // ServiceNow.
   {
     ignores: [
       "build/",
@@ -15,7 +15,6 @@ export default tseslint.config(
       "node_modules/",
       "coverage/",
       "site/",
-      "tessera/",
       "docs/ai/",
     ],
   },
