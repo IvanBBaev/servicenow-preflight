@@ -298,13 +298,10 @@ test("eval( inside a string or regex literal is not a finding (F-C-1)", async ()
   assert.equal(result.status, "pass", result.message);
 });
 
-test("the evaluateScript pattern stays linear on an adversarial line (DEL-11)", async () => {
-  // The old alternation `A.*B|B.*A` backtracked quadratically: one long line
-  // repeating a single keyword took seconds per scan (measured ~6 s here).
-  // The budget is CPU time, not wall-clock time, so a loaded host (parallel
-  // gates, VMs) does not fail a scan that is still linear.
-  for (const word of ["evaluateScript ", "GlideScopedEvaluator "]) {
-    const script = word.repeat(30000);
+/** Least CPU time (ms) of `reps` scans of one script; the minimum damps host noise. */
+async function scanCpuMs(script, reps = 3) {
+  let best = Infinity;
+  for (let i = 0; i < reps; i++) {
     const started = process.cpuUsage();
     const result = await run(
       makeHttp({
@@ -312,11 +309,29 @@ test("the evaluateScript pattern stays linear on an adversarial line (DEL-11)", 
       }),
     );
     const used = process.cpuUsage(started);
-    const cpuMs = (used.user + used.system) / 1000;
     assert.equal(result.status, "pass", result.message);
+    best = Math.min(best, (used.user + used.system) / 1000);
+  }
+  return best;
+}
+
+test("the evaluateScript pattern stays linear on an adversarial line (DEL-11)", async () => {
+  // The old alternation `A.*B|B.*A` backtracked quadratically: one long line
+  // repeating a single keyword took seconds per scan (measured ~6 s here).
+  // A fixed CPU budget flaked on a loaded host, so the test checks how the
+  // cost scales instead: 4x the input costs ~4x when linear, ~16x when
+  // quadratic. The cap only catches a scan that hangs outright.
+  for (const word of ["evaluateScript ", "GlideScopedEvaluator "]) {
+    const small = await scanCpuMs(word.repeat(8000));
+    const large = await scanCpuMs(word.repeat(32000));
+    const ratio = large / Math.max(small, 1);
     assert.ok(
-      cpuMs < 1000,
-      `${word.trim()}: scan used ${Math.round(cpuMs)} ms CPU`,
+      ratio < 8,
+      `${word.trim()}: 4x input took ${ratio.toFixed(1)}x CPU (${Math.round(small)} ms -> ${Math.round(large)} ms)`,
+    );
+    assert.ok(
+      large < 10000,
+      `${word.trim()}: scan used ${Math.round(large)} ms CPU`,
     );
   }
   for (const script of [

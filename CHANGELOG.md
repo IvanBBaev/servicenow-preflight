@@ -846,6 +846,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The DEL-11 linearity test no longer flakes on a loaded host** (DEL-11).
+  It asserted a fixed 1 s CPU budget per scan, which a busy machine could
+  exceed. It now scans each adversarial line at two sizes (the least CPU time
+  of three runs each) and requires 4x the input to cost under 8x the CPU:
+  about 4x when linear, about 16x for the old quadratic alternation. A
+  10 s cap still catches a scan that hangs. Against the old regex the test
+  fails (15.5x).
+
 - **`--record` no longer refuses scripted REST operations** (RR-71, SEC-9).
   The recorder's post-redaction secret guard read the boolean field
   `requires_acl_authorization` as an authorization value, so every
