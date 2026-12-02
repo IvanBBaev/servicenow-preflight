@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -683,16 +684,30 @@ test("sync for an unknown instance lists the known instances and exits 2", () =>
   }
 });
 
-test("sync against an unreachable instance fails cleanly without leaking credentials", () => {
+/** A loopback port that was free a moment ago and now has no listener. */
+function closedLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+test("sync against an unreachable instance fails cleanly without leaking credentials", async () => {
   const dir = tempProject();
   try {
-    // A registry pointing at a host that does not resolve. With credentials in
-    // the environment, the sync attempts the network, fails fast on DNS, and
-    // must surface a clean message (exit 3, a runtime error — A-4) that never
-    // echoes the password or a stack trace.
-    writeRegistry(dir, {
-      dev: { url: "https://dev-nonexistent-xyz-abc.service-now.com" },
-    });
+    // A registry pointing at a loopback port with no listener. With credentials
+    // in the environment, the sync attempts the network, the connect is refused
+    // at once, and it must surface a clean message (exit 3, a runtime error —
+    // A-4) that never echoes the password or a stack trace. Loopback keeps the
+    // test off real DNS, whose lookups can stall past the request timeout on a
+    // loaded machine (port 1 is no substitute: undici rejects it as a "bad
+    // port" before any socket opens).
+    const port = await closedLoopbackPort();
+    writeRegistry(dir, { dev: { url: `https://127.0.0.1:${port}` } });
     const secret = "supersecretpw-do-not-leak";
     const res = runCli(["sync", "dev"], {
       cwd: dir,
@@ -702,7 +717,9 @@ test("sync against an unreachable instance fails cleanly without leaking credent
     // A helpful, network-level error — not a crash.
     assert.match(
       res.stderr,
-      /Could not reach ServiceNow|fetch failed|ENOTFOUND|getaddrinfo/i,
+      new RegExp(
+        `Could not reach ServiceNow at https://127\\.0\\.0\\.1:${port}: .*ECONNREFUSED`,
+      ),
     );
     // The credential must appear in neither stream, nor a raw stack trace.
     assert.ok(!res.stderr.includes(secret), "password must not leak to stderr");
