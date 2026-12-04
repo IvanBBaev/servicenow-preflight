@@ -656,6 +656,17 @@ test("release.yml has a manual dry-run trigger, on by default, and a release con
   );
 });
 
+test("only a real publish enters the protected release environment; a dry run rehearses outside it", () => {
+  const text = read(RELEASE);
+  // The `release` environment admits only `v*` tags, so a dry run on `main`
+  // must not enter it. The condition is the DRY_RUN one, so a tag push and a
+  // real manual publish always run in `release`.
+  const lines = text.match(/^ {4}environment: .*$/gm);
+  assert.deepEqual(lines, [
+    "    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'release-rehearsal' || 'release' }}",
+  ]);
+});
+
 test("a dry run skips only the ancestry and tag checks; the 0.x guard and the gate still run", () => {
   const text = read(RELEASE);
   for (const name of [

@@ -80,7 +80,11 @@ input is on by default. A dry run:
   publishes nothing and gets no npm token;
 - uploads the tarball as the `npm-tarball` artifact and the publish output,
   with the tarball listing, as the `npm-publish-dry-run` artifact;
-- creates no GitHub Release.
+- creates no GitHub Release;
+- runs in the `release-rehearsal` deployment environment, not `release`.
+  `release` admits only `v*` tags, so a dry run on `main` could not start in
+  it; `release-rehearsal` needs no protection rules, because a dry run gets no
+  npm token and publishes nothing. GitHub creates it on the first dry run.
 
 A manual run with `dry_run` off is a real publish: it must be started on a
 version tag ref (`--ref v1.0.0`), takes no `version` input and meets every
@@ -211,9 +215,10 @@ the sources, stack traces map to nothing and "go to definition" from the
 - **Ancestry guard (OPS-1):** a `v*` tag on a commit that never reached `main`
   (e.g. pushed with a leaked token straight onto an arbitrary commit) is
   rejected before publish.
-- **`release` environment (OPS-1):** the publish job runs in the `release`
+- **`release` environment (OPS-1):** a real publish runs in the `release`
   deployment environment. Configure required reviewers / wait timers in repo
-  Settings → Environments → `release`.
+  Settings → Environments → `release`, and limit it to `v*` tags. A dry run
+  runs in `release-rehearsal` instead (see "Rehearsing a release").
 - **SHA-pinned actions (OPS-4):** every action is pinned to a full commit SHA
   with a version comment; Dependabot (`.github/dependabot.yml`) bumps the pins.
 - **Provenance (OPS-2):** `npm publish --provenance` publishes a signed build

@@ -35,9 +35,12 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # A protected deployment environment: required reviewers / wait timers are
-    # configured in repo Settings → Environments → "release" (user-assisted).
-    environment: release
+    # A real publish runs in the protected `release` environment: required
+    # reviewers, `v*` tags only (repo Settings → Environments, user-assisted).
+    # A dry run runs in `release-rehearsal`, which has no protection rules: it
+    # starts on a branch such as `main`, which `release` refuses, and it gets
+    # no npm token and publishes nothing.
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && 'release-rehearsal' || 'release' }}
     permissions:
       contents: read
       # Required for npm provenance / OIDC Trusted Publishing (see the publish step).

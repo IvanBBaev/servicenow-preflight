@@ -107,7 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run), never receives the npm token, and uploads the output with the tarball
   listing as the `npm-publish-dry-run` artifact. Its `version` input rehearses
   another version (e.g. `1.0.0-rc.1`) in the runner only. A real manual
-  publish is accepted only on a version tag ref. Release runs share the
+  publish is accepted only on a version tag ref. A dry run runs in the
+  unprotected `release-rehearsal` environment, since the protected `release`
+  environment admits only `v*` tags and refused a dry run on `main`. Release runs share the
   `release` concurrency group, so two tag pushes queue instead of overlapping,
   and the tag filter is `v[0-9]*.[0-9]*.[0-9]*`: a floating `v1` tag no longer
   starts a release run.
