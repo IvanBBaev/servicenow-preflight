@@ -850,6 +850,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A trace file that is a symbolic link is refused on Windows too** (CFG-1).
+  Windows has no `O_NOFOLLOW`, so `--trace` / `SNPF_TRACE` followed a link
+  there; the path is now checked first and a link is exit `2`, as on POSIX.
+  The repository checks out with LF line endings on every platform
+  (`.gitattributes`), so the generated-file and snapshot checks hold on a
+  Windows checkout, and the Windows smoke job is green.
 - **The DEL-11 linearity test no longer flakes on a loaded host** (DEL-11).
   It asserted a fixed 1 s CPU budget per scan, which a busy machine could
   exceed. It now scans each adversarial line at two sizes (the least CPU time

@@ -4,6 +4,7 @@ import {
   constants,
   existsSync,
   fchmodSync,
+  lstatSync,
   openSync,
   readFileSync,
   realpathSync,
@@ -1674,6 +1675,13 @@ function tracePathFor(
  */
 function openTrace(sink: TraceSink, path: string): Tracer {
   if (sink.tracer) return sink.tracer;
+  // Windows has no `O_NOFOLLOW`, so the open below would follow a link there:
+  // check the path first. On POSIX the open itself refuses it, race-free.
+  if (constants.O_NOFOLLOW === undefined && isSymbolicLink(path)) {
+    throw new UsageError(
+      `Cannot write the trace file ${path}: it is a symbolic link`,
+    );
+  }
   let fd: number;
   try {
     fd = openSync(
@@ -1701,6 +1709,15 @@ function openTrace(sink: TraceSink, path: string): Tracer {
     writeSync(fd, line);
   });
   return sink.tracer;
+}
+
+/** Whether `path` is itself a symbolic link (a missing path is not). */
+function isSymbolicLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 function closeTrace(sink: TraceSink): void {

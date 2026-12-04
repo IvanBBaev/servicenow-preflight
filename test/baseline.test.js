@@ -13,7 +13,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -236,11 +236,11 @@ test("baselineFromReport records non-pass rows only", () => {
 test("baselinePath picks the shared or per-instance file", () => {
   assert.equal(
     baselinePath("/repo"),
-    join("/repo", ".preflight", "baseline.json"),
+    resolve("/repo", ".preflight", "baseline.json"),
   );
   assert.equal(
     baselinePath("/repo", "dev"),
-    join("/repo", ".preflight", "baseline.dev.json"),
+    resolve("/repo", ".preflight", "baseline.dev.json"),
   );
 });
 

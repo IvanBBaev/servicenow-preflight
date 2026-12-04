@@ -1,0 +1,4 @@
+# Check every text file out with LF on every platform. The generated files
+# (schemas, docs, site data, CI templates) and the tests that read YAML and
+# snapshots compare bytes, so a CRLF checkout on Windows would drift them all.
+* text=auto eol=lf

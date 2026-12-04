@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { POSIX_SIGNALS } from "./helpers/platform.js";
 
 const BIN = fileURLToPath(
@@ -66,7 +66,8 @@ function blockedPath(dir, name) {
 function hangingFetchPreload() {
   const file = join(tempDir(), "hang-fetch.mjs");
   writeFileSync(file, "globalThis.fetch = () => new Promise(() => {});\n");
-  return file;
+  // `--import` takes a URL: a bare `D:\...` path is not one on Windows.
+  return pathToFileURL(file).href;
 }
 
 // --- CLI-7: report sinks ----------------------------------------------------
