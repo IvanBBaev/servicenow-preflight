@@ -47,10 +47,10 @@ instance, opts)`; in `formatJUnitSuites` / `formatGitHubAnnotationsAll` a
 `NamedReport` may carry its own `failOn`.
 
 ```bash
-snpf --format junit > preflight-junit.xml
-snpf --format sarif > preflight.sarif
-snpf --json | jq '.runs[0].report.summary'
-snpf --format markdown > preflight.md
+holdshort --format junit > preflight-junit.xml
+holdshort --format sarif > preflight.sarif
+holdshort --json | jq '.runs[0].report.summary'
+holdshort --format markdown > preflight.md
 gh pr comment "$PR_NUMBER" --body-file preflight.md
 ```
 
@@ -61,7 +61,7 @@ gh pr comment "$PR_NUMBER" --body-file preflight.md
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "holdshort", "version": "0.5.0" },
+  "tool": { "name": "holdshort", "version": "1.0.0" },
   "generatedAt": "2026-10-24T08:00:00.000Z",
   "ok": false,
   "runs": [

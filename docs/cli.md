@@ -3,15 +3,23 @@
 # CLI
 
 ```bash
-snpf [run] [env] [options]     # run checks (default subcommand)
-snpf sync <env> [options]      # pull ATF metadata → state manifest
-snpf drift <src> <dst>         # compare two instances (promote gate)
-snpf list [--format json]      # the check catalogue: name, severity, rule, description
-snpf explain <check>           # one check: rule, tables, verdicts, remediation
-snpf config schema [--out <file>]  # the config file's JSON Schema
-snpf config validate           # check the config file against it
-snpf config migrate [--write]  # move shared options into per-check blocks
+holdshort [run] [env] [options]     # run checks (default subcommand)
+holdshort demo [--json]             # offline sample run, no instance or credentials
+holdshort sync <env> [options]      # pull ATF metadata → state manifest
+holdshort drift <src> <dst>         # compare two instances (promote gate)
+holdshort list [--format json]      # the check catalogue: name, severity, rule, description
+holdshort explain <check>           # one check: rule, tables, verdicts, remediation
+holdshort config schema [--out <file>]  # the config file's JSON Schema
+holdshort config validate           # check the config file against it
+holdshort config migrate [--write]  # move shared options into per-check blocks
+holdshort init [options]            # scaffold config, registry, CI pipeline, .gitignore
+holdshort doctor [env] [options]    # can this account and transport run the gate here?
+holdshort help [command | auth | exit-codes]  # help for one command or topic
 ```
+
+`snpf` and `servicenow-preflight` are the same binary under its short and
+pre-1.0 names. `<command> --help` prints that command's options, environment,
+examples and exit codes.
 
 `list` and `explain` read only the built-in catalogue — no config, credentials or
 network. `list` prints one line per check (`test-drift` is marked `(drift only)`);
@@ -248,7 +256,7 @@ ignored and prints a `.gitignore` line for it.
 
 Replay matches requests exactly (method, path, query and body). A request
 the recording does not hold fails its check with
-`No recorded response for GET /api/now/table/…; re-record with --record`,
+`Replay miss: the recording in <dir> has no response for GET /api/now/table/…. Re-record it: holdshort run --record <dir> --instance <url>`,
 so a check that changed what it reads fails closed rather than passing. The
 report notes where it came from — a first line in `pretty` and `markdown`, a
 `::notice::` in `github`, an XML comment in `junit` and a `replay` object

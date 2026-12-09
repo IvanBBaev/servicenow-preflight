@@ -252,13 +252,13 @@
               <div class="head">
                 <span class="num">0</span><span class="code">CLEARED</span>
               </div>
-              <p>Run completed, no check returned fail.</p>
+              <p>Run completed, no check failed or errored.</p>
             </div>
             <div class="exit-card fail">
               <div class="head">
                 <span class="num">1</span><span class="code">BLOCKED</span>
               </div>
-              <p>A check returned fail, or a selection matched zero checks.</p>
+              <p>A check failed or errored, or a selection matched zero checks.</p>
             </div>
             <div class="exit-card warn">
               <div class="head">
@@ -321,7 +321,7 @@
                   <span class="t">DEPART</span>
                 </div>
                 <div class="code-box" data-term>
-                  <pre><span class="tok-str">$</span> snpf
+                  <pre><span class="tok-str">$</span> holdshort
 <span class="tok-str">✓</span> 4 cleared
 <span class="tok-key">!</span> 11 on hold
 <b style="color: var(--ink)">EXIT 0 — CLEARED</b></pre>
@@ -353,7 +353,7 @@
         </div>
 
         <div class="cli-table">
-          <div class="cap">CLI · snpf [cmd] [options]</div>
+          <div class="cap">CLI · holdshort [cmd] [options]</div>
           <div class="cli-rows" data-cli></div>
         </div>
       </section>

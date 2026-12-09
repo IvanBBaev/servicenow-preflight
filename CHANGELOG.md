@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Docs match the CLI after the rename** (RC-2) — the CLI reference lists
+  `demo`, `init`, `doctor` and `help`, and quotes the replay-miss message the
+  CLI actually prints; examples use `holdshort` rather than the `snpf` alias;
+  the action's comment names `SNPF_OAUTH_CLIENT_ID` (there is no
+  `SNPF_CLIENT_ID`); the JSON example no longer shows a `0.5.0` holdshort; the
+  site counts an `error` row as failing the run. New tests fail when the docs
+  name a flag or `SNPF_*` variable the CLI does not have, or show an example
+  under an alias.
+
 ## [1.0.0-rc.1] - 2026-12-04
 
 ### Added

@@ -16,6 +16,7 @@ import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defaultChecks } from "../build/index.js";
+import { longFlags } from "../build/cli-help.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -202,4 +203,84 @@ test("README, SUPPORT.md and SECURITY.md state one support policy", () => {
     );
   }
   assert.match(README, /\]\(SUPPORT\.md\)/, "README links SUPPORT.md");
+});
+
+// RC-2: after the rename the docs drifted from the CLI (a variable name that
+// is never read, a replay-miss message the CLI no longer prints, examples
+// under the alias). These keep the reference pages honest mechanically.
+
+/** Pages that document the CLI (RELEASING.md is about npm/gh, not holdshort). */
+const CLI_PAGES = PAGES.filter(
+  (p) => p !== "docs/RELEASING.md" && p !== "CONTRIBUTING.md",
+);
+
+test("every --flag the docs show is a real CLI option", () => {
+  // Global options outside FLAG_HELP, other tools' flags in examples, and the
+  // `--flag value` placeholder.
+  const known = new Set([
+    ...longFlags(),
+    "--help",
+    "--version",
+    "--flag",
+    "--save-dev",
+    "--global",
+    "--body-file",
+  ]);
+  const unknown = [];
+  for (const page of CLI_PAGES) {
+    for (const [flag] of read(page).matchAll(/(?<![\w-])--[a-z][a-z0-9-]*/g)) {
+      if (!known.has(flag)) unknown.push(`${page}: ${flag}`);
+    }
+  }
+  assert.deepEqual(unknown, []);
+});
+
+test("every SNPF_* variable the docs name is one the code reads", () => {
+  const sources = [
+    ...readdirSync(join(ROOT, "build"), { recursive: true })
+      .filter((f) => f.endsWith(".js"))
+      .map((f) => read(`build/${f}`)),
+    ...readdirSync(join(ROOT, "ci"), { recursive: true })
+      .filter((f) => /\.ya?ml$/.test(f))
+      .map((f) => read(`ci/${f}`)),
+    // action.yml's own variables, not its comments.
+    read("action.yml").replace(/^\s*#.*$/gm, ""),
+  ].join("\n");
+  const real = new Set(sources.match(/SNPF_[A-Z0-9_]*[A-Z0-9]/g));
+  const unknown = [];
+  for (const page of [...CLI_PAGES, "action.yml"]) {
+    // A name followed by `<`, `*` or a trailing `_` is a pattern
+    // (`SNPF_<ENV>_RPS`, `SNPF_MTLS_*`, `SNPF_PROD_`), not a variable.
+    for (const [name] of read(page).matchAll(
+      /SNPF_[A-Z0-9_]*[A-Z0-9](?![A-Z0-9_]*[<*])/g,
+    )) {
+      // `SNPF_PROD_PROXY`: an instance namespace over a real variable.
+      const unscoped = name.replace(/^SNPF_[A-Z0-9]+_/, "SNPF_");
+      if (!real.has(name) && !real.has(unscoped)) {
+        unknown.push(`${page}: ${name}`);
+      }
+    }
+  }
+  assert.deepEqual(unknown, []);
+});
+
+test("docs examples use the holdshort name, not an alias", () => {
+  const stale = [];
+  for (const page of CLI_PAGES) {
+    for (const [line] of read(page).matchAll(
+      /^(?:snpf|servicenow-preflight) .*$/gm,
+    )) {
+      stale.push(`${page}: ${line}`);
+    }
+  }
+  assert.deepEqual(stale, []);
+});
+
+test("docs quote the replay-miss message the CLI prints", () => {
+  const cli = read("docs/cli.md").replace(/\s+/g, " ");
+  assert.match(cli, /`Replay miss: the recording in <dir> has no response for/);
+  assert.match(
+    read("build/fixtures/replay.js"),
+    /Replay miss: the recording in \$\{dir\} has no response for/,
+  );
 });

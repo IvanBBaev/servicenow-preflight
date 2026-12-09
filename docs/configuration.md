@@ -69,13 +69,13 @@ and published on the docs site under its `$id`. A check's block under `checks`
 accepts only the options that check declares; checks that take no options
 accept any keys.
 
-- `snpf config schema` prints the schema (`--out <file>` writes it instead).
-- `snpf config validate` checks the discovered (or `--config`) file and lists
+- `holdshort config schema` prints the schema (`--out <file>` writes it instead).
+- `holdshort config validate` checks the discovered (or `--config`) file and lists
   every problem with its path and a did-you-mean hint, for example
   `options.langauges: unknown key (did you mean languages?)`. Exit `0` when
   valid, `2` otherwise. It also applies the load-time guards (such as safe
   `scope` names) without reading the environment or `.env`.
-- `snpf config migrate` shows, as a unified diff, the config with each shared
+- `holdshort config migrate` shows, as a unified diff, the config with each shared
   `options` key moved into the `checks` block of every check that declares it
   (an existing per-check value wins). Only checks the config's `select` keeps
   receive options; keys no selected check declares stay in `options` and are
@@ -111,7 +111,7 @@ reported, without skipping the check:
   before any network call. A check excluded by `--only` still counts as known.
 - `--severity <check>=<level>` on the command line (repeatable) wins over the
   config entry for the same check, e.g.
-  `snpf run --severity table-namespace=fail`.
+  `holdshort run --severity table-namespace=fail`.
 - The policy is applied before the [baseline](#baseline-accepted-findings):
   the policy states intent, the baseline accepts the resulting state.
 
@@ -136,8 +136,8 @@ A brownfield app is often red on the first run. Instead of skipping whole
 checks, record today's findings once and accept them:
 
 ```bash
-snpf run --write-baseline        # writes .preflight/baseline.json (refuses to overwrite without --force)
-snpf run --baseline              # applies it on every later run
+holdshort run --write-baseline   # writes .preflight/baseline.json (refuses to overwrite without --force)
+holdshort run --baseline         # applies it on every later run
 ```
 
 Commit `.preflight/baseline.json` and fill in `reason` (and optionally
@@ -173,7 +173,7 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
 - An entry past its `expires` date (a date-only value lasts through that day,
   UTC) is ignored — the finding fails again — and a `baseline` warning row
   names it. Entries for checks that did not run are ignored.
-- A registry instance (`snpf run dev`, `--all`) uses
+- A registry instance (`holdshort run dev`, `--all`) uses
   `.preflight/baseline.<env>.json` when present, else the shared file;
   `--write-baseline` writes the per-instance file. An explicit path applies to
   every instance (`--write-baseline=<path>` is refused with `--all`).
@@ -187,4 +187,4 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
 - A missing or malformed baseline file is a usage error (exit 2). `--baseline`
   and `--write-baseline` cannot be combined. The optional path needs the `=`
   form (`--baseline=<path>`); a following token is never taken as the path, so
-  `snpf run --baseline dev` applies the default baseline to instance `dev`.
+  `holdshort run --baseline dev` applies the default baseline to instance `dev`.

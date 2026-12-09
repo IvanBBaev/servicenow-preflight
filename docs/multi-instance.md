@@ -131,8 +131,8 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   it to `evaluate(report, { failOn })` for the exit decision.
 
 ```bash
-snpf sync staging                 # commit the two manifests, then gate the promote
-snpf sync prod
-snpf drift staging prod           # exit 1 if staging has active tests prod lacks
-snpf run prod                     # only if the gate passes
+holdshort sync staging            # commit the two manifests, then gate the promote
+holdshort sync prod
+holdshort drift staging prod      # exit 1 if staging has active tests prod lacks
+holdshort run prod                # only if the gate passes
 ```
