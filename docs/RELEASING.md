@@ -144,7 +144,13 @@ name needs these owner steps, in order:
      `exports` map that forwards `.` and every subpath of holdshort's map;
    - `index.js` (`export * from "holdshort";`) and one such file per subpath.
 
-   Then `npm deprecate servicenow-preflight "Renamed to holdshort; install holdshort instead."`.
+   The alias keeps the two bins so that `npx servicenow-preflight` and existing
+   global installs go on working after an upgrade. The cost is that `holdshort`
+   ships the same two bins, so npm refuses (`EEXIST`) to install both packages
+   globally; the README's install section tells users to uninstall the old one
+   first, and the deprecation message says the same.
+
+   Then `npm deprecate servicenow-preflight "Renamed to holdshort: npm uninstall -g servicenow-preflight && npm install -g holdshort"`.
    The alias is not part of this repo's release workflow and gets no further
    releases after 1.x.
 

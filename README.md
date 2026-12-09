@@ -41,7 +41,10 @@ npm install --save-dev holdshort   # or: npm install --global holdshort
 ```
 
 Three identical binaries ship: `holdshort`, the short alias `snpf`, and
-`servicenow-preflight` (the pre-1.0 name, kept through 1.x). Linux runs the full
+`servicenow-preflight` (the pre-1.0 name, kept through 1.x). A global install of
+the old package owns those two commands, so remove it first:
+`npm uninstall --global servicenow-preflight && npm install --global holdshort`.
+Linux runs the full
 gate on Node 22.12, 22 and 24; Windows and macOS run the build, the tests and
 the pack smoke on Node 22.
 
