@@ -346,8 +346,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary: "Run the checks against an instance and print a report.",
     env: "SNPF_INSTANCE, SNPF_SCOPE, SNPF_UPDATE_SET, SNPF_PRECEDENCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
     examples: [
-      "snpf run -i https://dev12345.service-now.com --scope x_acme_app",
-      "snpf run prod --format sarif --output junit=preflight.xml",
+      "holdshort run -i https://dev12345.service-now.com --scope x_acme_app",
+      "holdshort run prod --format sarif --output junit=preflight.xml",
     ],
     exit: "0 pass, 1 a check failed, 2 usage error, 3 runtime error, 130 Ctrl-C",
     seeAlso: "doctor, list, explain, help auth",
@@ -356,7 +356,7 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     usage: ["demo [--format pretty|json]"],
     summary:
       "Run the default checks offline against a bundled recording of a synthetic scoped app (x_demo_app): a sample report with staged failures. No instance, config, credentials or network.",
-    examples: ["snpf demo", "snpf demo --json"],
+    examples: ["holdshort demo", "holdshort demo --json"],
     exit: "0 the demo ran (its staged failures do not set the exit; a real run would exit 1), 2 usage error, 3 the bundled recording is missing or incomplete",
     seeAlso: "run, explain, init",
   },
@@ -365,7 +365,7 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary:
       "Pull a registry instance's ATF metadata into its state manifest, for drift.",
     env: "SNPF_<ENV>_* (else SNPF_*) credentials, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; see help auth.",
-    examples: ["snpf sync dev", "snpf sync test --with-last-run"],
+    examples: ["holdshort sync dev", "holdshort sync test --with-last-run"],
     exit: "0 synced, 2 usage or config error (no registry, unknown env), 3 runtime error",
     seeAlso: "drift, help auth",
   },
@@ -374,8 +374,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary:
       "Compare two synced manifests: the promote gate from <src> to <dst>. Reads local manifests only; no network.",
     examples: [
-      "snpf drift dev test",
-      "snpf drift test prod --max-age 7d --require-passing-runs",
+      "holdshort drift dev test",
+      "holdshort drift test prod --max-age 7d --require-passing-runs",
     ],
     exit: "0 gate passed, 1 gate blocked or a manifest too old, 2 usage error or manifest never synced",
     seeAlso: "sync",
@@ -384,7 +384,7 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     usage: ["list [--format pretty|json]"],
     summary:
       "List every check: name, severity, rule and description. No credentials or network.",
-    examples: ["snpf list", "snpf list --json"],
+    examples: ["holdshort list", "holdshort list --json"],
     exit: "0 listed, 2 usage error",
     seeAlso: "explain",
   },
@@ -393,8 +393,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary:
       "Show one check's rule, tables, verdicts and remediation. No credentials or network.",
     examples: [
-      "snpf explain table-crud-acl",
-      "snpf explain secret-in-scripts --json",
+      "holdshort explain table-crud-acl",
+      "holdshort explain secret-in-scripts --json",
     ],
     exit: "0 explained, 2 unknown check or usage error",
     seeAlso: "list",
@@ -408,8 +408,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary:
       "schema prints the config JSON Schema; validate reports every config problem; migrate moves shared options into per-check entries (a diff, or a rewrite with --write). No credentials or network.",
     examples: [
-      "snpf config validate --config preflight.config.json",
-      "snpf config schema --out preflight.schema.json",
+      "holdshort config validate --config preflight.config.json",
+      "holdshort config schema --out preflight.schema.json",
     ],
     exit: "0 ok, 2 a config problem or usage error, 3 runtime error",
     seeAlso: "init, doctor",
@@ -419,8 +419,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     summary:
       "Scaffold the config, registry, CI pipeline and .gitignore. Prompts on a TTY unless --yes; never writes credentials. Without --check, no network.",
     examples: [
-      "snpf init",
-      "snpf init --yes --ci github --auth oauth-client --check",
+      "holdshort init",
+      "holdshort init --yes --ci github --auth oauth-client --check",
     ],
     exit: "0 scaffolded, 1 the --check doctor failed, 2 usage error or a file exists",
     seeAlso: "doctor, config",
@@ -431,8 +431,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
       "Read-only readiness report: config sources, DNS/proxy, auth, basic-auth restriction, account role, table read access, CI/CD API and runtime.",
     env: "SNPF_INSTANCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
     examples: [
-      "snpf doctor -i https://dev12345.service-now.com",
-      "snpf doctor prod --json",
+      "holdshort doctor -i https://dev12345.service-now.com",
+      "holdshort doctor prod --json",
     ],
     exit: "0 ready, 1 a doctor row failed, 2 usage or config error, 3 runtime error",
     seeAlso: "init, run, help auth",
@@ -624,10 +624,10 @@ export function globalHelp(): string {
     ...globals.flatMap(flagRow),
     "",
     "Examples:",
-    "  snpf demo",
-    "  snpf run -i https://dev12345.service-now.com",
-    "  snpf sync test && snpf drift test prod",
-    "  snpf doctor prod",
+    "  holdshort demo",
+    "  holdshort run -i https://dev12345.service-now.com",
+    "  holdshort sync test && holdshort drift test prod",
+    "  holdshort doctor prod",
     "",
     "More help:",
     `  ${BIN} <command> --help   Options, environment and examples`,

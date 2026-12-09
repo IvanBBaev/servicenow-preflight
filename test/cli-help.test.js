@@ -84,6 +84,24 @@ test("every subcommand has its own help via --help, -h and help <cmd>", () => {
   }
 });
 
+test("RC-8: help examples use the primary command name, not an alias", () => {
+  const texts = [
+    ["global", runCli(["--help"]).stdout],
+    ...SUBCOMMANDS.map((cmd) => [cmd, runCli([cmd, "--help"]).stdout]),
+  ];
+  for (const [label, text] of texts) {
+    const examples = text.split("\nExamples:\n")[1];
+    assert.ok(examples, `${label}: no Examples section`);
+    for (const line of examples.split("\n\n")[0].split("\n")) {
+      assert.doesNotMatch(
+        line.trim(),
+        /^(snpf|servicenow-preflight)\b|&& (snpf|servicenow-preflight)\b/,
+        `${label}: ${line}`,
+      );
+    }
+  }
+});
+
 test("no command lists the same flag twice", () => {
   for (const cmd of SUBCOMMANDS) {
     const flags = flagsFor(cmd).flatMap((row) => longFlags(row.flags));

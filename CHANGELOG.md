@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A mistyped command that resolves to no instance (`holdshort dmeo`, `holdshort lst`) now ends its error with `Did you mean: demo?`, both with no registry and with a registry that lacks the name. Short words get a suggestion only for one edit or swapped letters, so an instance name such as `dev` gets none.
 - The global `--help` names both installed aliases, `snpf` and `servicenow-preflight`.
 - The release workflow no longer refuses the first stable release of a package that is not on npm yet: the `latest` dist-tag guard treats the registry's E404 as a first publish. Any other failed registry read still stops the release.
+- Per-command `--help` examples and the global help examples use `holdshort` rather than the `snpf` alias (RC-8). The pipelines `init --ci github|azure` writes now say the commented PR trigger runs with the credentials mapped in `env:` below it (they said "above").
 
 ## [1.0.0-rc.1] - 2026-12-04
 

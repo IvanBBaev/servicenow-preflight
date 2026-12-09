@@ -77,6 +77,21 @@ test("CFG-8: the Azure pipeline has no PR trigger by default", () => {
   assert.match(yml, /^trigger:\n {2}branches:\n {4}include:\n {6}- main$/m);
 });
 
+test("RC-8: the commented PR trigger points at the env: mapping below it", () => {
+  for (const [ci, marker] of [
+    ["github", "# pull_request: runs with"],
+    ["azure", "# pr: runs with"],
+  ]) {
+    const yml = ciContent(ci);
+    const comment = yml.indexOf(marker);
+    assert.ok(comment >= 0, `${ci}: no commented PR trigger`);
+    assert.doesNotMatch(yml, /secrets above|variables above/, ci);
+    assert.match(yml.slice(comment), /env: below/, ci);
+    // The credentials really are mapped after the comment.
+    assert.ok(yml.indexOf("env:", comment) > comment, `${ci}: env: below`);
+  }
+});
+
 test("CFG-8: a build without a release version refuses to scaffold CI", () => {
   for (const ci of CIS) {
     for (const version of ["unknown", "main", "1.2", "1.2.3\nx: y"]) {
