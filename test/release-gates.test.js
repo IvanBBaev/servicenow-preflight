@@ -504,7 +504,8 @@ test("the release workflow has exactly one npm publish, and it passes --tag", ()
 
 /**
  * Runs the "Keep the latest dist-tag moving forward" step for `version`
- * against a registry whose `latest` is `latest` (`null`: the read fails).
+ * against a registry whose `latest` is `latest` (`null`: the read fails;
+ * `404`: the package is not on the registry).
  */
 function forward(t, version, latest) {
   const run = runBlock(
@@ -518,7 +519,9 @@ function forward(t, version, latest) {
   const answer =
     latest === null
       ? "echo 'npm error code ETIMEDOUT' >&2\nexit 1"
-      : `printf '%s\\n' '${latest}'`;
+      : latest === 404
+        ? "echo 'npm error code E404' >&2\necho 'npm error 404 Not Found' >&2\nexit 1"
+        : `printf '%s\\n' '${latest}'`;
   writeFileSync(
     join(bin, "npm"),
     `#!/bin/sh\nprintf '%s\\n' "$@" > '${log}'\n${answer}\n`,
@@ -578,6 +581,24 @@ test(
       assert.equal(res.argv, null, `${rc} read the registry`);
       assert.match(res.stdout, /prerelease: it goes to next/);
     }
+  },
+);
+
+test(
+  "RC-3: the first release of a package not yet on npm passes the latest guard",
+  { skip },
+  (t) => {
+    const first = forward(t, "1.0.0", 404);
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    assert.match(
+      first.stdout,
+      /not on the registry yet: 1\.0\.0 is its first release/,
+    );
+    // Any other failed read still stops the release.
+    const down = forward(t, "1.0.0", null);
+    assert.equal(down.status, 1);
+    assert.match(down.stdout, /Could not read the latest dist-tag/);
+    assert.match(down.stderr, /ETIMEDOUT/);
   },
 );
 

@@ -172,7 +172,9 @@ jobs:
       # publishing 1.0.1 after 1.1.0 would move every plain `npm install`
       # back to 1.0.1. An older line needs its own dist-tag and release path.
       # The registry read is anonymous; when it fails, the step fails rather
-      # than guess (the package exists on npm, so there is always a `latest`).
+      # than guess. One answer is not a failure: E404, the package is not on
+      # npm yet (the first holdshort release after the RR-N1 rename), so there
+      # is no `latest` to move backwards.
       - name: Keep the latest dist-tag moving forward
         run: |
           read -r NAME PKG < <(node -p "const p = require('./package.json'); p.name + ' ' + p.version")
@@ -182,7 +184,17 @@ jobs:
               exit 0
               ;;
           esac
-          if ! LATEST="$(npm view "$NAME" dist-tags.latest)" || [ -z "$LATEST" ]; then
+          VIEW_ERR="$(mktemp)"
+          if ! LATEST="$(npm view "$NAME" dist-tags.latest 2> "$VIEW_ERR")"; then
+            if grep -q "code E404" "$VIEW_ERR"; then
+              echo "$NAME is not on the registry yet: $PKG is its first release and becomes latest."
+              exit 0
+            fi
+            cat "$VIEW_ERR" >&2
+            echo "::error::Could not read the latest dist-tag of $NAME from the registry."
+            exit 1
+          fi
+          if [ -z "$LATEST" ]; then
             echo "::error::Could not read the latest dist-tag of $NAME from the registry."
             exit 1
           fi
