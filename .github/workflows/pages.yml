@@ -8,11 +8,10 @@ on:
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
-# Allow the workflow to publish to GitHub Pages.
+# Least privilege: read-only by default; only the deploy job gets the Pages
+# write and OIDC token permissions it needs (RC-7).
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time; don't cancel an in-progress publish.
 concurrency:
@@ -22,6 +21,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

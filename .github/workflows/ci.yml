@@ -37,7 +37,16 @@ jobs:
       - run: npm ci
       # `check` = build + lint + format:check + coverage; running it here makes
       # the c8 thresholds in .c8rc.json a hard CI gate, not just a local one.
-      - run: npm run check
+      # The 22.12 floor leg runs `check:floor` (the same gate without lint and
+      # format:check): eslint 10 supports ^20.19 || ^22.13 || >=24, so it does
+      # not run on 22.12. Lint and format are platform- and Node-independent
+      # and stay on the 22 and 24 legs (RC-7).
+      - name: Full gate
+        if: matrix.node-version != '22.12'
+        run: npm run check
+      - name: Gate without lint and format (engines floor)
+        if: matrix.node-version == '22.12'
+        run: npm run check:floor
 
   # RR-41 (OPS-23, CUS-7): the CLI is used on Windows and macOS agents, so
   # build, test and pack-smoke it there. Lint and format stay on the full gate
