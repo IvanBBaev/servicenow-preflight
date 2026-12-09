@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   site counts an `error` row as failing the run. New tests fail when the docs
   name a flag or `SNPF_*` variable the CLI does not have, or show an example
   under an alias.
+- A mistyped command that resolves to no instance (`holdshort dmeo`, `holdshort lst`) now ends its error with `Did you mean: demo?`, both with no registry and with a registry that lacks the name. Short words get a suggestion only for one edit or swapped letters, so an instance name such as `dev` gets none.
+- The global `--help` names both installed aliases, `snpf` and `servicenow-preflight`.
 
 ## [1.0.0-rc.1] - 2026-12-04
 

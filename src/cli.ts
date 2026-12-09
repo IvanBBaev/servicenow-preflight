@@ -131,6 +131,7 @@ import {
 import {
   closestNames,
   describeChecks,
+  editDistance,
   findCheck,
   RULE_TITLES,
   type CheckDescriptor,
@@ -1380,6 +1381,32 @@ function assertNotCommandTypo(
   );
 }
 
+/**
+ * RC-3: the `Did you mean` tail for a bare first word that resolves to no
+ * instance — no registry, or a registry without that name. Such a word cannot
+ * run anything, so even a short one (`dmeo`, `lst`) may be a command typo; the
+ * suggestion only adds to the error, it never changes what runs.
+ */
+function commandHint(
+  args: ParsedArgs,
+  env: string,
+  registry: InstanceRegistry | undefined,
+): string {
+  if (args.env !== undefined || args.positionals[0] !== env) return "";
+  if (registry && instanceNames(registry).includes(env)) return "";
+  // A short word stays a likely instance name (`dev` is not `demo`): only one
+  // edit or a swap of letters (`lst`, `dmeo`) counts as a command typo.
+  const word = env.toLowerCase();
+  const sorted = (w: string): string => [...w].sort().join("");
+  const near = closestNames(env, SUBCOMMANDS).filter(
+    (c) =>
+      word.length >= 5 ||
+      editDistance(word, c) <= 1 ||
+      sorted(word) === sorted(c),
+  );
+  return near.length > 0 ? ` Did you mean: ${near.join(", ")}?` : "";
+}
+
 /** `Did you mean` text for an unknown option, or "" when nothing is close. */
 function optionHint(arg: string, command: Subcommand): string {
   const name = arg.split("=", 1)[0] ?? arg;
@@ -1440,9 +1467,16 @@ function resolveRunTargets(
   );
   if (env) {
     assertNotCommandTypo(args, env, registry);
+    const hint = commandHint(args, env, registry);
     if (!registry) {
       throw new UsageError(
-        `No registry found; cannot resolve instance "${env}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
+        `No registry found; cannot resolve instance "${env}". ${NO_REGISTRY_HINT} Or pass --instance <url>.${hint}`,
+      );
+    }
+    if (hint) {
+      const known = instanceNames(registry).join(", ") || "(none)";
+      throw new UsageError(
+        `Unknown instance "${env}". Known instances: ${known}.${hint}`,
       );
     }
     if (args.instanceUrl) {

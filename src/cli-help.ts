@@ -614,7 +614,8 @@ export function globalHelp(): string {
   const out: string[] = [
     `${BIN} — pre-deployment checks for ServiceNow`,
     "",
-    `Usage: ${BIN} <command> [options]    (also installed as snpf)`,
+    `Usage: ${BIN} <command> [options]`,
+    "Also installed as snpf and servicenow-preflight (the pre-rename name).",
     "",
     "Commands:",
     ...commands.map(([c, d]) => `  ${c.padEnd(DESC_COLUMN - 2)}${d}`),

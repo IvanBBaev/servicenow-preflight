@@ -95,6 +95,50 @@ test("DX-11: a registry instance that looks like a typo still runs as an instanc
   assert.doesNotMatch(res.out, /Unknown command/);
 });
 
+test("RC-3: a short command typo with no registry still gets a did-you-mean", () => {
+  for (const [word, command] of [
+    ["dmeo", "demo"],
+    ["lst", "list"],
+  ]) {
+    const res = cli([word]);
+    assert.equal(res.status, 2, word);
+    assert.match(res.out, /cannot resolve instance/, word);
+    assert.match(res.out, new RegExp(`Did you mean: ${command}\\?`), word);
+  }
+  // A plain instance name gets no command suggestion.
+  assert.doesNotMatch(cli(["dev"]).out, /Did you mean/);
+});
+
+test("RC-3: a word that is no registry instance either gets a did-you-mean", () => {
+  const res = cli(["lst"], (cwd) => {
+    mkdirSync(join(cwd, ".preflight"));
+    writeFileSync(
+      join(cwd, ".preflight", "instances.json"),
+      JSON.stringify({
+        version: 1,
+        instances: {
+          dev: {
+            url: "https://dev1.service-now.com",
+            stage: "dev",
+            promotesTo: null,
+          },
+        },
+      }),
+    );
+  });
+  assert.equal(res.status, 2);
+  assert.match(
+    res.out,
+    /Unknown instance "lst"\. Known instances: dev\. Did you mean: list\?/,
+  );
+});
+
+test("RC-3: the global help names both installed aliases", () => {
+  const res = cli(["--help"]);
+  assert.equal(res.status, 0);
+  assert.match(res.out, /Also installed as snpf and servicenow-preflight/);
+});
+
 test("DX-11: an unknown option suggests the closest known one", () => {
   const res = cli(["--formt", "json"]);
   assert.equal(res.status, 2);
