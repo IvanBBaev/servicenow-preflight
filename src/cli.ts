@@ -91,6 +91,13 @@ import {
 import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
 import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
 import {
+  readReleaseSeal,
+  unsealedRelease,
+  verifySeal,
+  withSeal,
+} from "./seal.js";
+import { readSealedRun, SealReportError } from "./seal-report.js";
+import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
 } from "./report/azure.js";
@@ -111,6 +118,7 @@ import {
 import { formatSarif } from "./report/sarif.js";
 import {
   formatJson,
+  reportUrl,
   toEnvelope,
   type ReportEnvelope,
   type ReportRun,
@@ -176,6 +184,7 @@ import type {
   CheckStatus,
   PreflightContext,
   PreflightReport,
+  ReleaseSeal,
   ReplayInfo,
 } from "./types.js";
 
@@ -210,6 +219,7 @@ const FORMATS: readonly OutputFormat[] = [
  */
 const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--out",
+  "--report",
   "--scope",
   "--update-set",
   "--ci",
@@ -241,6 +251,7 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
  */
 const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
   "--instance",
+  "--report",
   "--env",
   "--config",
   "--scope",
@@ -330,6 +341,8 @@ interface ParsedArgs {
   force: boolean;
   /** `config schema`: write the schema to this file. */
   out?: string;
+  /** `verify`: the JSON report whose seal is checked (N-23). */
+  reportPath?: string;
   /** `config migrate`: rewrite the config file in place. */
   write: boolean;
   /**
@@ -721,6 +734,9 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--out":
         args.out = takeValue(arg);
         break;
+      case "--report":
+        args.reportPath = takeValue(arg);
+        break;
       case "--write":
         args.write = true;
         break;
@@ -841,6 +857,8 @@ function parseArgs(argv: string[]): ParsedArgs {
           args.env = arg.slice("--env=".length);
         } else if (arg?.startsWith("--config=")) {
           args.configPath = arg.slice("--config=".length);
+        } else if (arg?.startsWith("--report=")) {
+          args.reportPath = arg.slice("--report=".length);
         } else if (arg?.startsWith("--registry=")) {
           args.registryPath = arg.slice("--registry=".length);
         } else if (arg?.startsWith("--only=")) {
@@ -1737,6 +1755,8 @@ interface TraceSink {
   path?: string;
   fd?: number;
   tracer?: Tracer;
+  /** Events seen before the run starts, written right after `run.start`. */
+  held?: string[];
 }
 
 /**
@@ -1825,7 +1845,14 @@ function openTrace(sink: TraceSink, path: string): Tracer {
   sink.path = path;
   sink.fd = fd;
   sink.tracer = createTracer((line) => {
-    writeSync(fd, line);
+    if (!sink.held) {
+      writeSync(fd, line);
+    } else if (line.startsWith('{"type":"run.start"')) {
+      writeSync(fd, line);
+      releaseHeld(sink);
+    } else {
+      sink.held.push(line);
+    }
   });
   return sink.tracer;
 }
@@ -1839,7 +1866,16 @@ function isSymbolicLink(path: string): boolean {
   }
 }
 
+/** Write the held events; also on close, when no run ever started. */
+function releaseHeld(sink: TraceSink): void {
+  const held = sink.held ?? [];
+  sink.held = undefined;
+  if (sink.fd === undefined) return;
+  for (const line of held) writeSync(sink.fd, line);
+}
+
 function closeTrace(sink: TraceSink): void {
+  releaseHeld(sink);
   sink.tracer?.close();
   if (sink.fd !== undefined) closeSync(sink.fd);
   sink.tracer = undefined;
@@ -2181,6 +2217,18 @@ async function runOneInstance(
       instanceHost: instanceHost(instanceUrl),
     });
   }
+  // N-23: the release is sealed before the checks read it, so a change made
+  // while they run also fails `verify`. The seal never adds a row or changes
+  // the verdict. Its requests stay in the trace, after `run.start`.
+  if (trace.tracer) trace.held = [];
+  const sealed = replay
+    ? unsealedRelease(
+        ctx,
+        "the run was replayed from a recording, so no instance was sealed",
+      )
+    : !instanceUrl?.trim()
+      ? unsealedRelease(ctx, "no instance URL resolved")
+      : await readReleaseSeal(ctx);
   const collector = args.timings ? collectTimings() : undefined;
   let timings: RunTimings | undefined;
   let raw: PreflightReport;
@@ -2214,7 +2262,13 @@ async function runOneInstance(
   const noInstance = !replay && !instanceUrl?.trim();
   const instanceRow = noInstance ? missingInstanceRow(raw, policy) : undefined;
   if (instanceRow) raw = summarizeResults([...raw.results, instanceRow]);
-  raw = withCoverage(raw, coverage);
+  const seal = interrupt.signal.aborted
+    ? unsealedRelease(
+        ctx,
+        "the run was interrupted, so the release was not gated in full",
+      )
+    : sealed;
+  raw = withSeal(withCoverage(raw, coverage), seal);
   const failOn: FailOn =
     args.failOn ?? loaded.failOn ?? loaded.config.failOn ?? "fail";
   const extra = {
@@ -2766,6 +2820,176 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
   writeFailOnNote([{ report }]);
 }
 
+/**
+ * `verify` takes the target and the instance only: refuse the run, sync and
+ * drift options it would otherwise ignore, so a typed option never looks
+ * applied.
+ */
+function assertVerifyArgs(args: ParsedArgs): void {
+  if (args.reportPath === undefined) {
+    throw new UsageError(
+      "verify needs the gate's JSON report: holdshort verify [env] --report <file>.",
+    );
+  }
+  if (args.all) {
+    throw new UsageError(
+      "verify checks one instance; drop --all and name the instance: holdshort verify <env> --report <file>, once per instance.",
+    );
+  }
+  if (args.format !== "pretty") {
+    throw new UsageError(
+      "verify prints one line and takes no --format: its exit code is the verdict.",
+    );
+  }
+  const ignored: [boolean, string][] = [
+    [args.only !== undefined || args.skip !== undefined, "--only / --skip"],
+    [args.replayDir !== undefined, "--replay"],
+    [args.recordDir !== undefined || args.recordRaw, "--record"],
+    [args.tracePath !== undefined, "--trace"],
+    [args.timings, "--timings"],
+    [
+      args.timeoutMs !== undefined || args.runTimeoutMs !== undefined,
+      "--timeout / --run-timeout",
+    ],
+    [args.concurrency !== undefined, "--concurrency"],
+    [args.noCache, "--no-cache"],
+    [args.noSummary, "--no-summary"],
+    [args.force, "--force"],
+    [args.withLastRun || args.allowEmpty, "--with-last-run / --allow-empty"],
+    [
+      args.maxAgeMs !== undefined ||
+        args.allowStageSkip ||
+        args.requirePassingRuns,
+      "--max-age / --allow-stage-skip / --require-passing-runs",
+    ],
+  ];
+  const given = ignored.filter(([set]) => set).map(([, flag]) => flag);
+  if (given.length > 0) {
+    throw new UsageError(
+      `${given.join(", ")} ${given.length === 1 ? "does" : "do"} not apply to verify: it reads the sealed release again and compares.`,
+    );
+  }
+}
+
+/** "12 records in 2 update sets" for a seal's counts. */
+function sealCounts(seal: ReleaseSeal): string {
+  const records = `${String(seal.records)} record${seal.records === 1 ? "" : "s"}`;
+  if (seal.sets === undefined) return records;
+  return `${records} in ${String(seal.sets)} update set${seal.sets === 1 ? "" : "s"}`;
+}
+
+/**
+ * `verify [env] --report <file>` (N-23): read the release a run sealed again
+ * and compare. Only the run's instance origin, its target and its seal come
+ * from the report (untrusted input); the instance and the credentials come
+ * from `--instance`, the registry, the config file or the environment, as for
+ * `run`, and an instance other than the report's is refused before any
+ * request. Exit 0 match, 1 changed, 2 no complete seal / unusable report /
+ * usage error, 3 the release cannot be read in full now.
+ */
+async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
+  assertVerifyArgs(args);
+  const name = singleInstanceName(
+    "verify",
+    args,
+    "Verify one instance at a time.",
+  );
+  let sealed;
+  try {
+    sealed = readSealedRun(resolve(cwd, args.reportPath ?? ""), name);
+  } catch (err) {
+    if (err instanceof SealReportError) throw new UsageError(err.message);
+    throw err;
+  }
+  let target: RunTarget = {};
+  if (name !== undefined) {
+    const registry = await loadRegistry(cwd, args.registryPath);
+    if (!registry) {
+      throw new UsageError(
+        `No registry found; cannot resolve instance "${name}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
+      );
+    }
+    if (args.instanceUrl) {
+      throw new UsageError(
+        `--instance conflicts with the registry instance "${name}"; pass one or the other.`,
+      );
+    }
+    const inst = resolveInstance(registry, name);
+    target = { name, instanceUrl: inst.url, envPrefix: inst.envPrefix };
+  }
+  const loaded = await loadConfig(cwd, {
+    configPath: args.configPath,
+    envPrefix: target.envPrefix,
+    onWarning: warnConfigOnce,
+    ...configCodeOpt(args),
+  });
+  const instanceUrl =
+    args.instanceUrl ?? target.instanceUrl ?? loaded.config.instanceUrl;
+  if (!instanceUrl?.trim()) {
+    throw new UsageError(
+      "verify needs the instance to read: pass --instance <url>, name a registry instance, or set SNPF_INSTANCE or instanceUrl in the config file. The URL in the report is never used.",
+    );
+  }
+  // The report only names the instance; it never chooses it. Compared
+  // before any request, so no credentials go anywhere the config did not say.
+  const configured = reportUrl(instanceUrl);
+  if (configured === undefined || configured !== sealed.url) {
+    throw new UsageError(
+      `The report was written for another instance than the configured one (${configured ?? "an invalid URL"}). Verify against the instance the gate ran on.`,
+    );
+  }
+  assertCredentialsUnderCi(loaded, instanceUrl, args, target.envPrefix);
+  assertCredentialTarget(loaded, instanceUrl, {
+    registry: args.instanceUrl === undefined && !!target.instanceUrl,
+    envPrefix: target.envPrefix,
+  });
+  const http = buildClient(
+    {
+      instanceUrl,
+      ...(loaded.auth ? { auth: loaded.auth } : {}),
+      ...(loaded.tls ? { tls: loaded.tls } : {}),
+      ...(loaded.config.proxy ? { proxy: loaded.config.proxy } : {}),
+      ...(loaded.config.noProxy ? { noProxy: loaded.config.noProxy } : {}),
+      env: loaded.env,
+      ...requestLimits(args, loaded.limits),
+      cache: false,
+    },
+    args,
+    loaded,
+  );
+  const ctx: PreflightContext = {
+    instanceUrl,
+    auth: loaded.auth,
+    tls: loaded.tls,
+    http,
+    ...(target.name ? { instance: target.name } : {}),
+  };
+  const verdict = await verifySeal(ctx, sealed.seal);
+  const what = `${sealed.seal.source} ${sealed.seal.target}`;
+  switch (verdict.status) {
+    case "match":
+      process.exitCode = 0;
+      process.stdout.write(
+        `Seal verified: ${what} is unchanged since the gate (${sealCounts(verdict.current)}).\n`,
+      );
+      return;
+    case "mismatch":
+      process.exitCode = 1;
+      process.stdout.write(
+        `Seal mismatch: ${what} changed after the gate (sealed ${sealCounts(verdict.sealed)}, now ${sealCounts(verdict.current)}). Run the gate again before deploying it.\n`,
+      );
+      return;
+    case "unsealed":
+      throw new UsageError(`The report's seal of ${what} has no digest.`);
+    case "unreadable":
+      process.exitCode = 3;
+      process.stderr.write(
+        `holdshort: cannot verify ${what}: ${verdict.current.note ?? "the release could not be read in full"}.\n`,
+      );
+      return;
+  }
+}
+
 /** `list` / `explain` print only pretty or json; any other format is exit 2. */
 function catalogueFormat(args: ParsedArgs): "pretty" | "json" {
   if (args.format === "pretty" || args.format === "json") return args.format;
@@ -2963,6 +3187,11 @@ async function main(): Promise<void> {
       `--changed-since applies to run only, not ${args.command}.`,
     );
   }
+  if (args.command !== "verify" && args.reportPath !== undefined) {
+    throw new UsageError(
+      `--report applies to verify only, not ${args.command}.`,
+    );
+  }
   if (args.command !== "config" && (args.out !== undefined || args.write)) {
     throw new UsageError(
       `--out / --write apply to config only, not ${args.command}.`,
@@ -3038,6 +3267,9 @@ async function main(): Promise<void> {
       return;
     case "drift":
       await commandDrift(args, cwd);
+      return;
+    case "verify":
+      await commandVerify(args, cwd);
       return;
     default:
       process.once("SIGINT", () => {

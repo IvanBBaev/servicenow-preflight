@@ -162,6 +162,53 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
   `sys_metadata` (`sys_class_name`). The checks already read these tables,
   so no new access is needed. Values, payloads and URLs are never printed.
 
+## Release seal
+
+A run with an update set or a scope also writes `report.seal` into the JSON
+report: a digest of the release as the gate saw it, for
+[`holdshort verify`](cli.md#verify-a-gated-release-verify) to compare against
+just before the commit.
+
+```json
+"seal": {
+  "algorithm": "holdshort-seal-v1",
+  "source": "update set",
+  "target": "0123456789abcdef0123456789abcdef",
+  "complete": true,
+  "digest": "<64 hex digits>",
+  "records": 42,
+  "sets": 2
+}
+```
+
+- **What is sealed:** with an update set, every `sys_update_xml` row of the
+  set and of the sets batched under it (`sys_id`, `update_set`,
+  `sys_updated_on`, `sys_mod_count`, `payload_hash`; `payload_hash` is empty
+  on some rows, which is allowed) plus the list of those sets. With a scope,
+  the app's `sys_scope.version` plus every `sys_metadata` row of the scope
+  (`sys_id`, `sys_updated_on`, `sys_mod_count`). The update set wins when
+  both are given. The payload is never requested.
+- **Canonical encoding:** each row is a JSON array of strings, one per line,
+  and the lines are sorted, so values cannot run into each other and the
+  order rows come back in does not matter. A first line names the algorithm,
+  the source, the target and the sorted set list (or the app version), so a
+  seal of one release never matches another. The digest is SHA-256 in
+  lower-case hex.
+- **When it is read:** before the checks, so a change made while the gate
+  runs also fails `verify`.
+- **Fail closed:** a read that is ACL-trimmed, hits the row cap, fails,
+  returns no rows without a pre-trim count, or returns rows it cannot digest
+  (no `sys_id`, a duplicate, an empty `sys_updated_on` or `sys_mod_count`)
+  gives `complete: false`, no `digest` and a `note` saying why. So does a
+  run without an instance URL, a `--replay` run and an interrupted run.
+  `verify` never accepts such a seal.
+- **Never a verdict:** the seal adds no result row and never changes `ok`
+  or the exit code. It is written only into `json` (stdout or
+  `--output json=<file>`).
+- **Not a signature:** the digest is unsigned. It detects a release that
+  changed after the gate, not someone who can edit both the report and its
+  seal; keep the report where only the pipeline can write it.
+
 ## JSON output
 
 `--format json` prints one envelope (plus a trailing newline):
@@ -187,7 +234,8 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
 is the registry name and is left out for an ad-hoc `--instance` run; `url` is
 the instance origin only, so credentials and paths never appear. `--timings`
 adds a `timings` object to each run. A run with an update set or a scope adds
-`report.coverage` (see [Coverage summary](#coverage-summary)). `drift`
+`report.coverage` (see [Coverage summary](#coverage-summary)) and
+`report.seal` (see [Release seal](#release-seal)). `drift`
 prints the same envelope with one run. `schemaVersion` changes only on a
 breaking shape change.
 

@@ -2,7 +2,8 @@
  * `holdshort/report` — report envelope and output formats (JSON,
  * JUnit, SARIF, Markdown, GitHub annotations, Azure Pipelines logging
  * commands, GitLab Code Quality, Sonar generic issues), the findings baseline, the
- * gate verdict (`evaluate`), and run tracing / timings.
+ * gate verdict (`evaluate`), the release seal (`readReleaseSeal`,
+ * `verifySeal`), and run tracing / timings.
  *
  * @packageDocumentation
  */
@@ -37,6 +38,16 @@ export {
   type ReleaseRecords,
 } from "../coverage.js";
 export type { CoverageSource, CoverageType, GateCoverage } from "../types.js";
+export {
+  readReleaseSeal,
+  SEAL_ALGORITHM,
+  sealDigest,
+  verifySeal,
+  withSeal,
+  type SealInput,
+  type SealVerdict,
+} from "../seal.js";
+export type { ReleaseSeal } from "../types.js";
 export {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,

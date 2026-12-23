@@ -264,6 +264,13 @@ export interface PreflightReport {
    * `readGateCoverage`).
    */
   coverage?: GateCoverage;
+  /**
+   * The release seal (N-23): a digest of the gated update set or scope, for
+   * `holdshort verify`. Informational only: it never changes `ok`, `summary`
+   * or the exit code. Set by the CLI's `run` when a scope or an update set is
+   * configured; `runPreflight` never sets it (see `readReleaseSeal`).
+   */
+  seal?: ReleaseSeal;
 }
 
 /** Where the gate coverage summary read the release's records from. */
@@ -311,5 +318,38 @@ export interface GateCoverage {
   /** Every type in the release, most records first. */
   types: CoverageType[];
   /** Why the summary is incomplete; present exactly when `complete` is false. */
+  note?: string;
+}
+
+/**
+ * The release seal (N-23): a SHA-256 digest of what the gate looked at, so
+ * `holdshort verify` can tell later whether the release changed. Update set
+ * mode digests every `sys_update_xml` row of the set and of the sets batched
+ * under it (`sys_id`, `update_set`, `sys_updated_on`, `sys_mod_count`,
+ * `payload_hash`, which may be empty); scope mode digests the app's version
+ * and every `sys_metadata` row of the scope (`sys_id`, `sys_updated_on`,
+ * `sys_mod_count`). The digest is not signed: it detects a release changed
+ * after the gate, not someone who edits both the report and its seal.
+ */
+export interface ReleaseSeal {
+  /** The digest's algorithm and canonical encoding, `holdshort-seal-v1`. */
+  algorithm: "holdshort-seal-v1";
+  /** Whether the update set or the scope was sealed. */
+  source: CoverageSource;
+  /** The sealed update set's sys_id, or the scope as configured (name or sys_id). */
+  target: string;
+  /**
+   * `false` when the read was ACL-trimmed, hit the row cap, failed, or
+   * returned rows it cannot digest: there is then no `digest`, and `note`
+   * says why. `verify` never accepts such a seal.
+   */
+  complete: boolean;
+  /** Lower-case hex SHA-256; present exactly when `complete` is true. */
+  digest?: string;
+  /** The rows sealed (`sys_update_xml` or `sys_metadata` rows read). */
+  records: number;
+  /** Update set mode: the set plus the sets batched under it. */
+  sets?: number;
+  /** Why there is no digest; present exactly when `complete` is false. */
   note?: string;
 }

@@ -13,7 +13,9 @@
  */
 
 /**
- * Subcommand: run checks, try them offline on sample data (`demo`), sync a manifest, compare two instances, browse the
+ * Subcommand: run checks, try them offline on sample data (`demo`), sync a
+ * manifest, compare two instances, check that a gated release is unchanged
+ * (`verify`), browse the
  * check catalogue (`list` / `explain`), work on the config file (`config
  * schema | validate | migrate`), scaffold a project (`init`), or check that
  * the account and transport can run the gate (`doctor`). In help order.
@@ -23,6 +25,7 @@ export type Subcommand =
   | "demo"
   | "sync"
   | "drift"
+  | "verify"
   | "list"
   | "explain"
   | "config"
@@ -34,6 +37,7 @@ export const SUBCOMMANDS: readonly Subcommand[] = [
   "demo",
   "sync",
   "drift",
+  "verify",
   "list",
   "explain",
   "config",
@@ -58,7 +62,7 @@ const DOCS = "https://ivanbbaev.github.io/servicenow-preflight/";
 const WIDTH = 80;
 const DESC_COLUMN = 26;
 
-const NETWORKED: readonly Subcommand[] = ["run", "sync", "doctor"];
+const NETWORKED: readonly Subcommand[] = ["run", "sync", "doctor", "verify"];
 
 /**
  * Every option, once per distinct meaning. A flag whose meaning differs
@@ -70,7 +74,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "-i, --instance <url>",
     desc: "Target instance URL; a bare host gets https://",
-    commands: ["run", "doctor"],
+    commands: ["run", "doctor", "verify"],
   },
   {
     flags: "-i, --instance <url>",
@@ -100,7 +104,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--registry <path>",
     desc: "Registry file; a given path must exist",
-    commands: ["run", "sync", "drift", "doctor"],
+    commands: ["run", "sync", "drift", "doctor", "verify"],
   },
   {
     flags: "--config <path>",
@@ -120,7 +124,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--allow-no-auth",
     desc: "Under CI, accept no credentials (else exit 2)",
-    commands: ["run", "sync"],
+    commands: ["run", "sync", "verify"],
   },
   // Check selection.
   {
@@ -198,12 +202,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--max-inflight <n>",
     desc: "Requests in flight, 1-64 (env SNPF_MAX_INFLIGHT)",
-    commands: ["run", "sync"],
+    commands: ["run", "sync", "verify"],
   },
   {
     flags: "--rps <n>",
     desc: "Requests started per second, 0.5-100 (env SNPF_RPS)",
-    commands: ["run", "sync"],
+    commands: ["run", "sync", "verify"],
   },
   {
     flags: "--no-cache",
@@ -273,6 +277,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     flags: "--require-passing-runs",
     desc: "Fail, not warn, when a source test's last run failed",
     commands: ["drift"],
+  },
+  // verify.
+  {
+    flags: "--report <file>",
+    desc: "The JSON report of the run whose seal to check",
+    commands: ["verify"],
   },
   // config.
   {
@@ -374,6 +384,18 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     ],
     exit: "0 gate passed, 1 gate blocked or a manifest too old, 2 usage error or manifest never synced",
     seeAlso: "sync",
+  },
+  verify: {
+    usage: ["verify [env] --report <file> [options]"],
+    summary:
+      "Read the update set or scope a run sealed again and compare it with the seal in that run's JSON report: did the release change after the gate? The instance comes from --instance, the registry, the config or SNPF_INSTANCE, never from the report, and must be the one the report names. For an --all report, name the instance. The seal is an unsigned digest: it catches a changed release, not an edited report.",
+    env: "SNPF_INSTANCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
+    examples: [
+      "holdshort run prod --update-set <sys_id> --output json=gate.json",
+      "holdshort verify prod --report gate.json",
+    ],
+    exit: "0 the release matches its seal, 1 it changed, 2 no complete seal, an unusable report, another instance or usage error, 3 the release could not be read in full",
+    seeAlso: "run, help auth",
   },
   list: {
     usage: ["list [--format pretty|json]"],
@@ -493,7 +515,9 @@ const EXIT_CODES_HELP = `Exit codes
      short or never started fail as aborted
 
   demo exits 0 even though its sample report has failures; a real run with
-  the same report would exit 1.
+  the same report would exit 1. verify exits 1 when the release changed
+  after the gate, 2 when the report has no complete seal, and 3 when the
+  release cannot be read in full now.
 `;
 
 /** Greedy word wrap of `text` to `width`, continuation lines indented. */
@@ -575,6 +599,10 @@ export function globalHelp(): string {
     ["demo", "Try the checks offline on bundled sample data"],
     ["sync <env>", "Pull ATF metadata into a state manifest"],
     ["drift <src> <dst>", "Compare two instances' manifests (promote gate)"],
+    [
+      "verify --report <f>",
+      "Check a gated release is unchanged since the gate",
+    ],
     ["list", "List every check"],
     ["explain <check>", "Show one check's rule, tables and remediation"],
     ["config <action>", "Print the config schema, validate or migrate it"],

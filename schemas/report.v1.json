@@ -330,12 +330,61 @@
         "coverage": {
           "description": "The gate coverage summary (N-22): which of the release's records are of a table some executed check reads. Informational only: it never changes `ok`, `summary` or the exit code. Set by the CLI's `run` when a scope or an update set is configured; `runPreflight` never sets it (see `readGateCoverage`).",
           "$ref": "#/$defs/GateCoverage"
+        },
+        "seal": {
+          "description": "The release seal (N-23): a digest of the gated update set or scope, for `holdshort verify`. Informational only: it never changes `ok`, `summary` or the exit code. Set by the CLI's `run` when a scope or an update set is configured; `runPreflight` never sets it (see `readReleaseSeal`).",
+          "$ref": "#/$defs/ReleaseSeal"
         }
       },
       "required": [
         "ok",
         "results",
         "summary"
+      ]
+    },
+    "ReleaseSeal": {
+      "description": "The release seal (N-23): a SHA-256 digest of what the gate looked at, so `holdshort verify` can tell later whether the release changed. Update set mode digests every `sys_update_xml` row of the set and of the sets batched under it (`sys_id`, `update_set`, `sys_updated_on`, `sys_mod_count`, `payload_hash`, which may be empty); scope mode digests the app's version and every `sys_metadata` row of the scope (`sys_id`, `sys_updated_on`, `sys_mod_count`). The digest is not signed: it detects a release changed after the gate, not someone who edits both the report and its seal.",
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "description": "The digest's algorithm and canonical encoding, `holdshort-seal-v1`.",
+          "const": "holdshort-seal-v1"
+        },
+        "source": {
+          "description": "Whether the update set or the scope was sealed.",
+          "$ref": "#/$defs/CoverageSource"
+        },
+        "target": {
+          "description": "The sealed update set's sys_id, or the scope as configured (name or sys_id).",
+          "type": "string"
+        },
+        "complete": {
+          "description": "`false` when the read was ACL-trimmed, hit the row cap, failed, or returned rows it cannot digest: there is then no `digest`, and `note` says why. `verify` never accepts such a seal.",
+          "type": "boolean"
+        },
+        "digest": {
+          "description": "Lower-case hex SHA-256; present exactly when `complete` is true.",
+          "type": "string"
+        },
+        "records": {
+          "description": "The rows sealed (`sys_update_xml` or `sys_metadata` rows read).",
+          "type": "number"
+        },
+        "sets": {
+          "description": "Update set mode: the set plus the sets batched under it.",
+          "type": "number"
+        },
+        "note": {
+          "description": "Why there is no digest; present exactly when `complete` is false.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "algorithm",
+        "source",
+        "target",
+        "complete",
+        "records"
       ]
     },
     "ReplayInfo": {

@@ -70,8 +70,8 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
 - **`evaluate(report, opts?)`** → `Verdict`: the same pipeline over a report
   you already have (severity policy, then baseline, then the `failOn`
   threshold). Pure: no file system, network or `process` access.
-  `EvaluateOptions` is on `holdshort/report`. A `report.coverage` it is
-  given is kept as it is.
+  `EvaluateOptions` is on `holdshort/report`. A `report.coverage` or
+  `report.seal` it is given is kept as it is.
 - **`readGateCoverage(ctx, checks, results)`** (`holdshort/report`) →
   `Promise<GateCoverage | undefined>`: the [coverage summary](reports.md#coverage-summary)
   the CLI adds to `run`. `runPreflight` and `runGate` never read it, so they
@@ -80,6 +80,19 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
   or `ctx.scope` is set and never rejects: a failed or trimmed read comes back
   with `complete: false` and a `note`. `coverageLine(coverage)` is the one-line
   text; `gateCoverage(records, checks, results)` is the pure grouping step.
+- **`readReleaseSeal(ctx)`** (`holdshort/report`) →
+  `Promise<ReleaseSeal | undefined>`: the [release seal](reports.md#release-seal)
+  the CLI writes into `run`'s JSON report; attach it with
+  `withSeal(report, seal)`. Like the coverage summary, `runPreflight` and
+  `runGate` never read it; it reads only when `ctx.updateSetId` or
+  `ctx.scope` is set and never rejects (a trimmed, capped or failed read
+  comes back with `complete: false`, no `digest` and a `note`).
+  **`verifySeal(ctx, seal)`** → `Promise<SealVerdict>` reads the release the
+  seal names (its `source` and `target`; only `ctx.http` is used) and returns
+  `status` `"match"`, `"mismatch"`, `"unsealed"` (the seal has no digest) or
+  `"unreadable"` (the release cannot be read in full now). Only a complete
+  seal and a complete read can match. `sealDigest(input)` is the pure digest
+  step and `SEAL_ALGORITHM` its id.
 
   ```ts
   import { runGate } from "holdshort";

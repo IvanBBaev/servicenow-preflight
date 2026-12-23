@@ -77,6 +77,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ambiguous zero-row read or a malformed option warns. Only `name` and
   `action` are read, never the record XML. The default suite now has 40
   checks.
+- **Release seal and `verify`** (N-23) — `run` with an update set or a scope
+  now writes `report.seal` into the JSON report: an unsigned SHA-256 over a
+  canonical, order-independent encoding of the release, read before the
+  checks (update set: every `sys_update_xml` row of the set and its batched
+  children, by `sys_id`, `update_set`, `sys_updated_on`, `sys_mod_count` and
+  `payload_hash`, plus the set list; scope: the app's version and every
+  `sys_metadata` row). The new `holdshort verify [env] --report <file>`
+  reads the release again before the commit and exits `0` when it matches,
+  `1` when it changed, `2` when the report has no complete seal, is
+  unusable or names another instance, and `3` when the release cannot be
+  read in full. A trimmed, capped, failed or undigestible read gives a seal
+  with `complete: false` and a `note`, never a digest. The report is
+  untrusted: it is size-bounded and shape-checked, only its target and seal
+  are used, and the instance and credentials come from the usual config;
+  an `--all` report is verified one named instance at a time. The seal
+  detects a changed release, not an edited report, and never changes `ok`
+  or the exit code of `run`. The library gets `readReleaseSeal`,
+  `verifySeal`, `sealDigest`, `withSeal` and `SEAL_ALGORITHM` on
+  `holdshort/report`.
 
 ### Changed
 

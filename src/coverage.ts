@@ -190,7 +190,7 @@ export function coverageLine(c: GateCoverage | undefined): string | undefined {
 }
 
 /** A coverage read failure, described without its message (no URLs, no payloads). */
-function failureNote(err: unknown): string {
+export function failureNote(err: unknown): string {
   if (err instanceof SnTruncationError) {
     return `the record read hit the ${String(err.cap)}-row cap`;
   }
@@ -209,7 +209,7 @@ function failureNote(err: unknown): string {
 }
 
 /** Why an audited read cannot be trusted, or undefined. */
-function auditNote(audit: ReadAudit): string | undefined {
+export function auditNote(audit: ReadAudit): string | undefined {
   const notes: string[] = [];
   if (audit.trimmed.size > 0) {
     notes.push(

@@ -1704,6 +1704,9 @@ test("CLI --trace writes a 0600 NDJSON trace from run.start to run.end", async (
       .map((line) => JSON.parse(line));
     assert.equal(events[0].type, "run.start");
     assert.equal(events[0].instanceHost, "127.0.0.1");
+    // The seal reads before the run starts; its requests are kept, in order.
+    assert.equal(events[1].type, "http");
+    assert.equal(events[1].check, undefined);
     assert.equal(events.at(-1).type, "run.end");
     assert.ok(events.some((e) => e.type === "http" && e.status === 200));
     assert.ok(events.some((e) => e.type === "check.end"));

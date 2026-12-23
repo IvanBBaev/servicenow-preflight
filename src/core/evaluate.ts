@@ -92,11 +92,13 @@ export function evaluate(
       )
     : policed;
   const decided = applyFailOn(accepted, failOn);
-  // N-22: the coverage summary is informational and rides along unchanged.
-  const report =
-    raw.coverage !== undefined
-      ? { ...decided, coverage: raw.coverage }
-      : decided;
+  // N-22 / N-23: the coverage summary and the release seal are
+  // informational and ride along unchanged.
+  const report = {
+    ...decided,
+    ...(raw.coverage !== undefined ? { coverage: raw.coverage } : {}),
+    ...(raw.seal !== undefined ? { seal: raw.seal } : {}),
+  };
   let baselined = 0;
   let expired = 0;
   for (const r of report.results) {

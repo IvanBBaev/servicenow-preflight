@@ -7,6 +7,7 @@ holdshort [run] [env] [options]     # run checks (default subcommand)
 holdshort demo [--json]             # offline sample run, no instance or credentials
 holdshort sync <env> [options]      # pull ATF metadata → state manifest
 holdshort drift <src> <dst>         # compare two instances (promote gate)
+holdshort verify [env] --report <file>  # is the gated release still unchanged?
 holdshort list [--format json]      # the check catalogue: name, severity, rule, description
 holdshort explain <check>           # one check: rule, tables, verdicts, remediation
 holdshort config schema [--out <file>]  # the config file's JSON Schema
@@ -51,6 +52,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--allow-no-auth`             | `run`/`sync`: under CI, accept a run with no credentials (anonymous instance); without it that is exit `2`.                                                                      |
 | `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                         |
 | `--allow-config-code`         | Load a `.js`/`.mjs` config file, which runs as code (or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment, never `.env`); without it that is exit `2`.                          |
+| `--report <file>`             | `verify`: the JSON report (`run --format json` or `--output json=<file>`) whose seal to check; see [Verify a gated release](#verify-a-gated-release-verify).                     |
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
@@ -120,6 +122,48 @@ release (`@vX.Y.Z`); a build without a release version (a git checkout) refuses
 `init --check` runs [`doctor`](auth.md#readiness-check-doctor) against what it just
 wrote (the `dev` instance with `--multi`) once the credentials are in the
 environment; it exits `1` when a doctor row fails.
+
+## Verify a gated release: `verify`
+
+Nothing in a green gate proves that the update set committed later is the
+set that was gated. `run` with an update set or a scope therefore writes a
+[release seal](reports.md#release-seal) into its JSON report, and `verify`
+reads the release again just before the commit and compares:
+
+```bash
+holdshort run prod --update-set <sys_id> --output json=gate.json
+# … review, approvals …
+holdshort verify prod --report gate.json && commit-the-update-set
+```
+
+| Exit | Meaning                                                                                                                 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------- |
+| `0`  | The release reads exactly as it did when it was sealed.                                                                 |
+| `1`  | It changed after the gate (a row added, removed or updated, or a batched set added or removed): run the gate again.     |
+| `2`  | The report has no complete seal, is not a usable holdshort report, is for another instance, or a usage error.           |
+| `3`  | The release cannot be read in full now (a refused, failed, trimmed or capped read, or the update set or scope is gone). |
+
+- **The report is untrusted input.** It is read only up to 32 MiB and its
+  shape is checked; `verify` takes from it only the run's instance origin,
+  the sealed target (the update set sys_id or the scope) and the seal.
+- **The instance comes from your config, never from the report:**
+  `--instance`, a registry name, the config file or `SNPF_INSTANCE`, with
+  the same credentials as `run`. When that instance's origin is not the one
+  the report's run names, `verify` exits `2` before any request, so a report
+  can never send your credentials elsewhere.
+- **A multi-instance report** (`run --all`) holds one seal per instance.
+  `verify` checks one instance per call: name it (`holdshort verify prod
+--report gate.json`) and the run of that name is used; without a name it
+  exits `2` and lists the runs. `--all` is refused.
+- **What it proves, and what it does not.** The seal is an unsigned SHA-256
+  digest. It detects a release that changed after the gate. It does not
+  detect someone who can edit the report file and recompute the seal, and
+  it does not re-judge the gate: check `run`'s exit code (or the report's
+  `ok`) separately. The payload itself is never read; a change is seen
+  through `sys_updated_on`, `sys_mod_count` and, when the instance fills
+  it, `payload_hash`.
+- `verify` prints one line and takes no `--format`; it refuses the
+  run-only options (`--only`, `--replay`, `--update-set`, …).
 
 ## Performance
 
@@ -197,6 +241,9 @@ any other path keeps only its namespace when that is `now`, `global` or
 `sn_*` (`/api/now/:path`), and becomes `/api/:path` or `:path` otherwise. The
 file is created with mode `0600` (an existing file is narrowed to it) and
 never leaves the machine. With several instances, one file holds every run.
+`http` events without a `check` are the run's own reads: the ones for the
+release seal follow `run.start`, though they were sent just before it, and
+the ones for the coverage summary follow `run.end`.
 
 Library callers get the same events from `node:diagnostics_channel`
 (`TRACE_CHANNELS`), or use `createTracer(write)` and `collectTimings()`
