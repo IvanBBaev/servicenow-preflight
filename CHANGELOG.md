@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Gate coverage summary** (N-22) — `run` with an update set or a scope now
+  says what the gate did not look at: "examined N of M records; K records of
+  T types were not examined by any check (top 3 types)". The release's
+  records are grouped by type (update set: the longest `sys_db_object` table
+  name that prefixes each `sys_update_xml.name`, unmatched names counted as
+  unclassified; scope: `sys_metadata.sys_class_name`), and a type is examined
+  when a check that executed reads its table. Skipped, deselected and
+  `error` checks examine nothing. One line in `pretty` (stderr for the
+  formats that have no place for it), a section with every record type in
+  `markdown`, and an additive `report.coverage` object in `json`
+  (`schemas/report.v1.json`). A trimmed, capped or failed read is a `!` note,
+  never full coverage; the summary never changes `ok` or the exit code. The
+  library gets `readGateCoverage`, `gateCoverage`, `coverageLine` and
+  `withCoverage` on `holdshort/report`; `runPreflight` makes no extra reads.
+
 ### Changed
 
 - `package.json` declares `sideEffects` (only the CLI entry has any), so a

@@ -54,6 +54,49 @@ holdshort --format markdown > preflight.md
 gh pr comment "$PR_NUMBER" --body-file preflight.md
 ```
 
+## Coverage summary
+
+A green run says nothing about records no check looked at. When `run` has an
+update set (`--update-set`) or a scope (`--scope`), it reads the release's
+records after the checks and adds one line saying what the gate did **not**
+look at:
+
+```text
+Coverage (update set): examined 120 of 150 records; 27 records of 4 types were not examined by any check (sys_ui_policy 12, sys_hub_flow 8, sys_ux_macroponent 5, +1 more type); 3 records unclassified.
+```
+
+- **The release:** with an update set, its `sys_update_xml` rows (and those
+  of the sets batched under it); otherwise the scope's `sys_metadata` rows.
+  The update set wins when both are given.
+- **Record type:** in scope mode, `sys_class_name`. In update-set mode, the
+  type comes from the record's `name` (`<table>_<sys_id>`, or composite such
+  as `sys_dictionary_<table>_<column>`): the longest table name in
+  `sys_db_object` that prefixes it. A name that matches no table is
+  **unclassified** and is never counted as examined.
+- **Examined** means a check that executed lists the type's table in its
+  tables or optional tables (see `holdshort explain <check>`). It says a check read that
+  table, not that the record passed. A check deselected by `--only` /
+  `--skip` or a severity policy `off`, a check that skipped (a missing input,
+  option, credential or table) and a check that ended in `error` examine
+  nothing.
+- **Never a verdict:** the summary adds no result row and never changes
+  `ok`, the summary counts or the exit code. If the record read is
+  ACL-trimmed, hits the row cap or fails, the line starts with `!` and says
+  `incomplete` or `not available` and why; it is never shown as full
+  coverage. A release with no records prints no line, and so does a run
+  without an update set or a scope.
+- **Where it appears:** `pretty` prints the line after the summary;
+  `markdown` adds it under the table with every record type in a folded
+  table; `json` carries the full object as `report.coverage` (`source`,
+  `complete`, `records`, `examinedRecords`, `notExaminedRecords`,
+  `notExaminedTypes`, `unclassified`, `types[]`, `note`). Every other format
+  keeps stdout as it was and prints the line on stderr.
+- **Reads:** update-set mode reads `sys_update_set`, `sys_update_xml`
+  (`name`) and, when the set has records, every `sys_db_object` row once
+  (`sys_id`, `name`, `super_class`); scope mode reads `sys_scope` and
+  `sys_metadata` (`sys_class_name`). The checks already read these tables,
+  so no new access is needed. Values, payloads and URLs are never printed.
+
 ## JSON output
 
 `--format json` prints one envelope (plus a trailing newline):
@@ -78,7 +121,8 @@ gh pr comment "$PR_NUMBER" --body-file preflight.md
 `PreflightReport` (`ok`, `results[]` with any `findings`, `summary`). `instance`
 is the registry name and is left out for an ad-hoc `--instance` run; `url` is
 the instance origin only, so credentials and paths never appear. `--timings`
-adds a `timings` object to each run. `drift`
+adds a `timings` object to each run. A run with an update set or a scope adds
+`report.coverage` (see [Coverage summary](#coverage-summary)). `drift`
 prints the same envelope with one run. `schemaVersion` changes only on a
 breaking shape change.
 

@@ -70,7 +70,7 @@ export interface ChangeSet {
 }
 
 /** Collects the reads of one {@link changedTables} call that are not trustworthy. */
-interface ReadAudit {
+export interface ReadAudit {
   trimmed: Set<string>;
   ambiguous: Set<string>;
 }
@@ -79,7 +79,7 @@ interface ReadAudit {
  * Read `table` with `queryWithMeta` and record a trimmed read, or a zero-row
  * read without `X-Total-Count`, in `audit`. Returns the visible rows.
  */
-async function auditedQuery(
+export async function auditedQuery(
   ctx: PreflightContext,
   audit: ReadAudit,
   table: string,
@@ -159,7 +159,7 @@ function cell(row: Record<string, unknown>, field: string): string {
 }
 
 /** The update set plus every child set batched under it (via `parent`). */
-async function batchIds(
+export async function batchIds(
   ctx: PreflightContext,
   audit: ReadAudit,
   rootId: string,

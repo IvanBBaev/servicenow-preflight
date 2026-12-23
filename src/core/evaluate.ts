@@ -91,7 +91,12 @@ export function evaluate(
         opts.baselineTarget,
       )
     : policed;
-  const report = applyFailOn(accepted, failOn);
+  const decided = applyFailOn(accepted, failOn);
+  // N-22: the coverage summary is informational and rides along unchanged.
+  const report =
+    raw.coverage !== undefined
+      ? { ...decided, coverage: raw.coverage }
+      : decided;
   let baselined = 0;
   let expired = 0;
   for (const r of report.results) {

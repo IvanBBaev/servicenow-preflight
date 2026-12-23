@@ -27,6 +27,16 @@ export {
   type MarkdownOptions,
 } from "../report/markdown.js";
 export {
+  coverageLine,
+  examinedTables,
+  gateCoverage,
+  readGateCoverage,
+  rowExamines,
+  withCoverage,
+  type ReleaseRecords,
+} from "../coverage.js";
+export type { CoverageSource, CoverageType, GateCoverage } from "../types.js";
+export {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
 } from "../report/github.js";

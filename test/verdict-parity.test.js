@@ -207,8 +207,12 @@ test("CLI and runGate agree on every policy × baseline × failOn case", async (
       assert.ok(cli.stdout.length > 0, `${label}: ${cli.stderr}`);
       const envelope = JSON.parse(cli.stdout);
       assert.equal(envelope.ok, verdict.ok, label);
+      // N-22: the CLI adds the informational coverage summary (the library
+      // run makes no coverage read); everything else is the same verdict.
+      const { coverage, ...report } = envelope.runs[0].report;
+      assert.equal(typeof coverage?.complete, "boolean", label);
       assert.deepEqual(
-        envelope.runs[0].report,
+        report,
         JSON.parse(JSON.stringify(verdict.report)),
         label,
       );

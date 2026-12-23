@@ -256,4 +256,60 @@ export interface PreflightReport {
   ok: boolean;
   results: CheckResult[];
   summary: Record<CheckStatus, number>;
+  /**
+   * The gate coverage summary (N-22): which of the release's records are of a
+   * table some executed check reads. Informational only: it never changes
+   * `ok`, `summary` or the exit code. Set by the CLI's `run` when a scope or
+   * an update set is configured; `runPreflight` never sets it (see
+   * `readGateCoverage`).
+   */
+  coverage?: GateCoverage;
+}
+
+/** Where the gate coverage summary read the release's records from. */
+export type CoverageSource = "update set" | "scope";
+
+/** One record type (table) of the release in the gate coverage summary. */
+export interface CoverageType {
+  /** The record's class (table name). */
+  table: string;
+  /** How many of the release's records are of this type. */
+  records: number;
+  /**
+   * `true` when a check that executed lists this table in `meta.tables` or
+   * `meta.optionalTables`. It says the table was read, not that the record
+   * passed. Skipped checks, checks deselected by `--only` / `--skip` and
+   * checks that ended in `error` examine nothing.
+   */
+  examined: boolean;
+}
+
+/**
+ * The gate coverage summary (N-22): what the gate did not look at. The
+ * release's records (the update set's `sys_update_xml` rows, or the scope's
+ * `sys_metadata` rows) are grouped by class; a class is examined when an
+ * executed check reads its table. `records` = `examinedRecords` +
+ * `notExaminedRecords` + `unclassified`.
+ */
+export interface GateCoverage {
+  source: CoverageSource;
+  /**
+   * `false` when the record read was ACL-trimmed, hit the row cap or failed:
+   * the counts then cover only what was visible, and `note` says why.
+   */
+  complete: boolean;
+  /** The release's records that were read. */
+  records: number;
+  /** Records whose type an executed check reads. */
+  examinedRecords: number;
+  /** Records of a known type that no executed check reads. */
+  notExaminedRecords: number;
+  /** How many distinct types the not-examined records have. */
+  notExaminedTypes: number;
+  /** Records whose class could not be resolved; never counted as examined. */
+  unclassified: number;
+  /** Every type in the release, most records first. */
+  types: CoverageType[];
+  /** Why the summary is incomplete; present exactly when `complete` is false. */
+  note?: string;
 }

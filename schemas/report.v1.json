@@ -138,6 +138,36 @@
         "cacheHits"
       ]
     },
+    "CoverageSource": {
+      "description": "Where the gate coverage summary read the release's records from.",
+      "enum": [
+        "update set",
+        "scope"
+      ]
+    },
+    "CoverageType": {
+      "description": "One record type (table) of the release in the gate coverage summary.",
+      "type": "object",
+      "properties": {
+        "table": {
+          "description": "The record's class (table name).",
+          "type": "string"
+        },
+        "records": {
+          "description": "How many of the release's records are of this type.",
+          "type": "number"
+        },
+        "examined": {
+          "description": "`true` when a check that executed lists this table in `meta.tables` or `meta.optionalTables`. It says the table was read, not that the record passed. Skipped checks, checks deselected by `--only` / `--skip` and checks that ended in `error` examine nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "table",
+        "records",
+        "examined"
+      ]
+    },
     "Finding": {
       "description": "One record-level finding behind a check's verdict.",
       "type": "object",
@@ -198,6 +228,60 @@
         }
       }
     },
+    "GateCoverage": {
+      "description": "The gate coverage summary (N-22): what the gate did not look at. The release's records (the update set's `sys_update_xml` rows, or the scope's `sys_metadata` rows) are grouped by class; a class is examined when an executed check reads its table. `records` = `examinedRecords` + `notExaminedRecords` + `unclassified`.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/CoverageSource"
+        },
+        "complete": {
+          "description": "`false` when the record read was ACL-trimmed, hit the row cap or failed: the counts then cover only what was visible, and `note` says why.",
+          "type": "boolean"
+        },
+        "records": {
+          "description": "The release's records that were read.",
+          "type": "number"
+        },
+        "examinedRecords": {
+          "description": "Records whose type an executed check reads.",
+          "type": "number"
+        },
+        "notExaminedRecords": {
+          "description": "Records of a known type that no executed check reads.",
+          "type": "number"
+        },
+        "notExaminedTypes": {
+          "description": "How many distinct types the not-examined records have.",
+          "type": "number"
+        },
+        "unclassified": {
+          "description": "Records whose class could not be resolved; never counted as examined.",
+          "type": "number"
+        },
+        "types": {
+          "description": "Every type in the release, most records first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CoverageType"
+          }
+        },
+        "note": {
+          "description": "Why the summary is incomplete; present exactly when `complete` is false.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "complete",
+        "records",
+        "examinedRecords",
+        "notExaminedRecords",
+        "notExaminedTypes",
+        "unclassified",
+        "types"
+      ]
+    },
     "MissingInput": {
       "description": "The run input a check skipped for lack of (RR-32): the target scope, the target update set, or either of the two.",
       "enum": [
@@ -242,6 +326,10 @@
             "fail",
             "error"
           ]
+        },
+        "coverage": {
+          "description": "The gate coverage summary (N-22): which of the release's records are of a table some executed check reads. Informational only: it never changes `ok`, `summary` or the exit code. Set by the CLI's `run` when a scope or an update set is configured; `runPreflight` never sets it (see `readGateCoverage`).",
+          "$ref": "#/$defs/GateCoverage"
         }
       },
       "required": [

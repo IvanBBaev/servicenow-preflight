@@ -89,6 +89,7 @@ import {
   formatGitHubAnnotationsAll,
 } from "./report/github.js";
 import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
+import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
 import { formatSarif } from "./report/sarif.js";
 import {
   formatJson,
@@ -1214,6 +1215,14 @@ function render(
       lines.push(
         `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}`,
       );
+      const covered = coverageLine(report.coverage);
+      if (covered) {
+        lines.push(
+          report.coverage?.complete
+            ? covered
+            : `${STATUS_ICON.warn} ${covered}`,
+        );
+      }
       return `${lines.join("\n")}\n`;
     }
   }
@@ -2114,6 +2123,12 @@ async function runOneInstance(
   } finally {
     timings = collector?.stop(defaultChecks.map((c) => c.name));
   }
+  // N-22: the coverage summary reads after the checks (and before the
+  // recording closes); it never adds a row or changes the verdict.
+  const coverage =
+    (replay || instanceUrl?.trim()) && !interrupt.signal.aborted
+      ? await readGateCoverage(ctx, defaultChecks, raw.results)
+      : undefined;
   if (incremental?.row)
     raw = summarizeResults([...raw.results, incremental.row]);
   recorder?.finish({
@@ -2123,6 +2138,7 @@ async function runOneInstance(
   const noInstance = !replay && !instanceUrl?.trim();
   const instanceRow = noInstance ? missingInstanceRow(raw, policy) : undefined;
   if (instanceRow) raw = summarizeResults([...raw.results, instanceRow]);
+  raw = withCoverage(raw, coverage);
   const failOn: FailOn =
     args.failOn ?? loaded.failOn ?? loaded.config.failOn ?? "fail";
   const extra = {
@@ -2255,6 +2271,24 @@ function writeTimings(
   }
 }
 
+/**
+ * N-22: the coverage line on stderr for formats whose document has no place
+ * for it (pretty, markdown and json carry it themselves), so stdout stays
+ * parseable.
+ */
+function writeCoverage(
+  format: OutputFormat,
+  runs: readonly { name?: string; report: PreflightReport }[],
+): void {
+  if (format === "pretty" || format === "markdown" || format === "json") return;
+  for (const { name, report } of runs) {
+    const line = coverageLine(report.coverage);
+    if (!line) continue;
+    const icon = report.coverage?.complete ? "" : `${STATUS_ICON.warn} `;
+    process.stderr.write(`${icon}${name ? `${name}: ` : ""}${line}\n`);
+  }
+}
+
 async function runTargets(
   targets: RunTarget[],
   args: ParsedArgs,
@@ -2336,6 +2370,7 @@ async function runTargets(
     ...gitHubSinks(args, reports, () => renderAs("markdown")),
   ]);
   writeTimings(args.format, runs);
+  writeCoverage(args.format, runs);
   writeFailOnNote(runs);
 }
 

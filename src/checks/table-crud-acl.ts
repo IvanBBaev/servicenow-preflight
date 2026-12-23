@@ -1,6 +1,7 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { skipForInput } from "./needs-input.js";
 import type { SnClient } from "../http/client.js";
+import { walkSuperClass, type SuperClassChain } from "../class-resolver.js";
 import {
   and,
   chunk,
@@ -55,12 +56,7 @@ interface ScopedTable {
 }
 
 /** A table's ancestors, nearest first, and whether the whole chain was read. */
-interface ParentChain {
-  /** Ancestor table names (lowercased), nearest parent first. */
-  names: string[];
-  /** True when some link could not be read (trimmed, missing, cyclic, too deep). */
-  broken: boolean;
-}
+type ParentChain = SuperClassChain;
 
 /**
  * Walk each extended table's parent chain through `sys_db_object` by sys_id,
@@ -114,26 +110,10 @@ async function fetchParentChains(
   const chains = new Map<string, ParentChain>();
   for (const table of tables) {
     if (!table.extended) continue;
-    const names: string[] = [];
-    const seen = new Set<string>();
-    let broken = false;
-    let id = table.parentId;
-    while (id !== "") {
-      const parent = known.get(id);
-      if (
-        !parent ||
-        seen.has(id) ||
-        seen.size >= MAX_CHAIN_DEPTH ||
-        !isSafeIdentifier(parent.name)
-      ) {
-        broken = true;
-        break;
-      }
-      seen.add(id);
-      names.push(parent.name.toLowerCase());
-      id = parent.parentId;
-    }
-    chains.set(table.name.toLowerCase(), { names, broken });
+    chains.set(
+      table.name.toLowerCase(),
+      walkSuperClass(table.parentId, (id) => known.get(id), MAX_CHAIN_DEPTH),
+    );
   }
   return chains;
 }

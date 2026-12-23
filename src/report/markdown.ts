@@ -1,4 +1,10 @@
-import type { Check, CheckResult, PreflightReport } from "../types.js";
+import type {
+  Check,
+  CheckResult,
+  GateCoverage,
+  PreflightReport,
+} from "../types.js";
+import { coverageLine } from "../coverage.js";
 import { errorTail } from "../summary.js";
 import type { NamedReport } from "./junit.js";
 import { messageOf } from "./verdict.js";
@@ -108,6 +114,30 @@ function table(rows: readonly CheckResult[], fixes: RemediationIndex): string {
   return lines.join("\n");
 }
 
+/**
+ * The gate coverage section (N-22): the one-line summary, a warning when the
+ * read was incomplete, and every record type in a folded table. `undefined`
+ * when there is nothing to say.
+ */
+function coverageSection(c: GateCoverage | undefined): string | undefined {
+  const line = coverageLine(c);
+  if (!c || !line) return undefined;
+  const head = c.complete
+    ? `**${escapeMarkdownCell(line)}**`
+    : `⚠️ **${escapeMarkdownCell(line)}**`;
+  if (c.types.length === 0) return head;
+  const rows = ["| Record type | Records | Examined |", "|---|---|---|"];
+  for (const t of c.types) {
+    rows.push(
+      `| \`${escapeCodeSpan(t.table)}\` | ${String(t.records)} | ${t.examined ? "yes" : "no"} |`,
+    );
+  }
+  if (c.unclassified > 0) {
+    rows.push(`| _unclassified_ | ${String(c.unclassified)} | no |`);
+  }
+  return `${head}\n\n<details><summary>${plural(c.types.length, "record type")}</summary>\n\n${rows.join("\n")}\n\n</details>`;
+}
+
 /** Render one report as a Markdown block (no trailing newline). */
 function block(
   report: PreflightReport,
@@ -123,8 +153,10 @@ function block(
     `**${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}**`,
   ];
 
+  const coverage = coverageSection(report.coverage);
   if (report.results.length === 0) {
     parts.push("_No checks ran._");
+    if (coverage) parts.push(coverage);
     return parts.join("\n\n");
   }
 
@@ -146,6 +178,7 @@ function block(
       `<details><summary>${passes.length} passed</summary>\n\n${table(passes, fixes)}\n\n</details>`,
     );
   }
+  if (coverage) parts.push(coverage);
   return parts.join("\n\n");
 }
 
