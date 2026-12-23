@@ -30,7 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fails closed: a row with no page, an `active` value other than an explicit
   `false`, or a security-trimmed read fails; an ambiguous zero-row read or a
   malformed `options.publicPages` warns. Messages carry page names, sys_ids
-  and counts only. The default suite now has 38 checks.
+  and counts only.
+- **`role-containment` check** (N-13) — fails when a role in the target scope
+  contains `admin`, `security_admin` or a role with `elevated_privilege`,
+  directly or transitively: granting the shipped role grants the privileged
+  one. The walk follows `sys_user_role_contains` with a visited set (cycles
+  terminate) and batches its reads with `IN` clauses. Fails closed: a
+  contained role that cannot be read, a malformed containment row or a
+  security-trimmed read fails. A contained role from another scope warns.
+  Messages carry role names, sys_ids and counts only. The default suite now
+  has 39 checks.
 
 ### Changed
 

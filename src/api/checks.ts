@@ -62,6 +62,7 @@ export {
   connectionCredentials,
   secretInScripts,
   publicPages,
+  roleContainment,
   testDrift,
 } from "../checks/index.js";
 export {

@@ -110,6 +110,7 @@
 ./checks value releaseFamily
 ./checks value remoteSetPreview
 ./checks value restEndpointSecurity
+./checks value roleContainment
 ./checks value scheduledJobRunAs
 ./checks value scopedAppDeps
 ./checks value scriptFieldExposure

@@ -342,5 +342,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "An active public page is not allow-listed, or the read was security-trimmed.",
     "warn": "No scope, an ambiguous zero-row read, or a malformed options.publicPages.",
     "pass": "Every public page in scope is inactive or allow-listed, or the scope ships none."
+  },
+  {
+    "code": "39",
+    "name": "role-containment",
+    "tag": "scope",
+    "desc": "No role in scope contains, directly or transitively, admin, security_admin or an elevated-privilege role; containing a role from another scope warns.",
+    "fail": "A role in scope reaches admin, security_admin or an elevated-privilege role, a contained role could not be read, or a read was security-trimmed.",
+    "warn": "A role in scope reaches a role from another scope, no scope, or an ambiguous zero-row read.",
+    "pass": "No role in scope reaches a privileged or foreign-scope role, or the scope ships no roles."
   }
 ];

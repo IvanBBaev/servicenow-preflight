@@ -215,6 +215,7 @@ const REFERENCE_FIELDS: Record<string, ReadonlySet<string>> = {
   sys_db_object: new Set(["super_class"]),
   sys_ui_action_role: new Set(["sys_ui_action", "sys_user_role"]),
   sys_app_module: new Set(["application"]),
+  sys_user_role_contains: new Set(["role", "contains"]),
 };
 
 /** Origin used to synthesise reference `link` URLs — never contacted. */

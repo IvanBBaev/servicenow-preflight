@@ -74,6 +74,7 @@ export const ROLE_HINTS = {
   sys_update_xml: ["update_set_previewer", "update_set_admin"],
   sys_user: ["public"],
   sys_user_role: ["role_viewer"],
+  sys_user_role_contains: [],
   sys_ws_definition: ["web_service_admin"],
   sys_ws_operation: ["web_service_admin"],
   sysauto_report: ["report_scheduler"],

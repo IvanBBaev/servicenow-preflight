@@ -1,0 +1,27 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_user_role_contains",
+    "query": {
+      "sysparm_fields": "sys_id,role,contains",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "roleINde000000000000000000000000000030,de000000000000000000000000000031,de000000000000000000000000000032^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000260",
+        "role": "de000000000000000000000000000032",
+        "contains": "de000000000000000000000000000030"
+      }
+    ]
+  }
+}

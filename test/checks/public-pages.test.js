@@ -86,7 +86,6 @@ function assertNoSentinel(result) {
 test("public-pages is registered as a blocker without a certification rule", () => {
   assert.equal(publicPages.name, "public-pages");
   assert.ok(defaultChecks.includes(publicPages));
-  assert.equal(defaultChecks.at(-1), publicPages);
   const { meta } = publicPages;
   assert.equal(meta.requires, "scope");
   assert.equal(meta.rule, undefined);

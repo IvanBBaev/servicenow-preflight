@@ -70,7 +70,7 @@ npx holdshort demo
 ✗ table-crud-acl: 1 table(s) lack an active table-level ACL for every CRUD operation: x_demo_app_task (no delete ACL).
 ! log-leftovers: 1 log leftover(s) in 1 artifact(s): Highlight urgent (script:3, console). Use jslog() on the client, gs.info/gs.warn on the server, and remove debug alert() calls.
 
-29 passed, 6 warnings, 3 failed
+30 passed, 6 warnings, 3 failed
 ```
 
 <!-- demo-sample:end -->
@@ -106,17 +106,17 @@ See [`init`](docs/cli.md#scaffold-a-project-init),
 
 ## What it checks
 
-<!-- check-count -->38 checks ship in the default suite.
+<!-- check-count -->39 checks ship in the default suite.
 
-| Area                   | Checks                                                                                                                                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instance and access    | `instance-url-configured`, `connectivity-auth`, `remote-set-preview`, `atf-enablement`, `platform-release`                                                                                                                                                                            |
-| Update sets            | `update-set-state`, `default-set-leakage`, `update-set-collisions`                                                                                                                                                                                                                    |
-| Tests and dependencies | `atf-run`, `scoped-app-deps`                                                                                                                                                                                                                                                          |
-| Translations           | `i18n-completeness`                                                                                                                                                                                                                                                                   |
-| Access control         | `acl-role-sanity`, `client-callable-acl`, `rest-endpoint-security`, `script-field-exposure`, `table-crud-acl`, `ui-page-acl`, `ui-action-gating`, `acl-out-of-scope`, `portal-roles`, `module-roles`, `cors-rules`, `table-access-settings`, `cross-scope-privileges`, `public-pages` |
-| Scripts and secrets    | `script-hygiene`, `hardcoded-identifiers`, `client-script-safety`, `deprecated-apis`, `log-leftovers`, `secret-in-scripts`, `connection-credentials`, `property-privacy`                                                                                                              |
-| App hygiene            | `scheduled-job-run-as`, `mobile-menu-hygiene`, `table-namespace`, `inactive-artifacts`, `notification-conditions`                                                                                                                                                                     |
+| Area                   | Checks                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instance and access    | `instance-url-configured`, `connectivity-auth`, `remote-set-preview`, `atf-enablement`, `platform-release`                                                                                                                                                                                                |
+| Update sets            | `update-set-state`, `default-set-leakage`, `update-set-collisions`                                                                                                                                                                                                                                        |
+| Tests and dependencies | `atf-run`, `scoped-app-deps`                                                                                                                                                                                                                                                                              |
+| Translations           | `i18n-completeness`                                                                                                                                                                                                                                                                                       |
+| Access control         | `acl-role-sanity`, `client-callable-acl`, `rest-endpoint-security`, `script-field-exposure`, `table-crud-acl`, `ui-page-acl`, `ui-action-gating`, `acl-out-of-scope`, `portal-roles`, `module-roles`, `cors-rules`, `table-access-settings`, `cross-scope-privileges`, `public-pages`, `role-containment` |
+| Scripts and secrets    | `script-hygiene`, `hardcoded-identifiers`, `client-script-safety`, `deprecated-apis`, `log-leftovers`, `secret-in-scripts`, `connection-credentials`, `property-privacy`                                                                                                                                  |
+| App hygiene            | `scheduled-job-run-as`, `mobile-menu-hygiene`, `table-namespace`, `inactive-artifacts`, `notification-conditions`                                                                                                                                                                                         |
 
 Each check returns `pass`, `warn` (advisory), `fail` (blocks) or `error` (the
 instance could not be read). A `fail` or an `error` fails the run. Checks are

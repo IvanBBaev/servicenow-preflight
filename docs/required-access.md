@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **52 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **53 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -60,6 +60,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `connection-credentials`  | scope                | `sys_db_object`, `sys_metadata`, `sys_metadata_link`, `sys_rest_message`, `sys_rest_message_fn`, `sys_alias`, `sys_scope`                                                                                  |
 | `secret-in-scripts`       | scope                | `sys_script`, `sys_script_include`, `sys_ui_action`, `sysauto_script`, `sys_ws_operation`, `sys_transform_map`, `sys_transform_script`, `sys_script_client`, `sys_ui_script`, `sys_ui_policy`, `sys_scope` |
 | `public-pages`            | scope                | `sys_public`, `sys_scope`                                                                                                                                                                                  |
+| `role-containment`        | scope                | `sys_user_role`, `sys_user_role_contains`, `sys_scope`                                                                                                                                                     |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -89,7 +90,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_remote_update_set`         | `remote-set-preview`                                                                                                                                                      | `update_set_previewer`, `update_set_admin`         |
 | `sys_rest_message`              | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
 | `sys_rest_message_fn`           | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
-| `sys_scope`                     | every scope-filtered check (30)                                                                                                                                           | any authenticated user                             |
+| `sys_scope`                     | every scope-filtered check (31)                                                                                                                                           | any authenticated user                             |
 | `sys_scope_privilege`           | `cross-scope-privileges`                                                                                                                                                  | `cross_scope_privilege_admin`                      |
 | `sys_script`                    | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `business_rule_admin`                              |
 | `sys_script_client`             | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `client_script_admin`                              |
@@ -112,7 +113,8 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_update_set`                | `update-set-state`, `default-set-leakage`, `update-set-collisions`                                                                                                        | `update_set_picker`, `update_set_admin`            |
 | `sys_update_xml`                | `update-set-state`, `default-set-leakage`, `update-set-collisions`                                                                                                        | `update_set_previewer`, `update_set_admin`         |
 | `sys_user`                      | `connectivity-auth`                                                                                                                                                       | `public`                                           |
-| `sys_user_role`                 | `acl-role-sanity`                                                                                                                                                         | `role_viewer`                                      |
+| `sys_user_role`                 | `acl-role-sanity`, `role-containment`                                                                                                                                     | `role_viewer`                                      |
+| `sys_user_role_contains`        | `role-containment`                                                                                                                                                        | none table-specific (`*` ACLs → `admin`)           |
 | `sys_ws_definition`             | `rest-endpoint-security`                                                                                                                                                  | `web_service_admin`                                |
 | `sys_ws_operation`              | `rest-endpoint-security`, `hardcoded-identifiers`, `client-script-safety`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                        | `web_service_admin`                                |
 | `sysauto_report` _(optional)_   | `scheduled-job-run-as`                                                                                                                                                    | `report_scheduler`                                 |

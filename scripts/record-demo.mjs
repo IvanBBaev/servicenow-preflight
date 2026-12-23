@@ -194,9 +194,13 @@ const DATA = {
   // No public pages in the demo app.
   sys_public: [],
   sys_user_role: [
-    { sys_id: id(0x30), name: "x_demo_app.user" },
-    { sys_id: id(0x31), name: "x_demo_app.approver" },
-    { sys_id: id(0x32), name: "x_demo_app.admin" },
+    { sys_id: id(0x30), name: "x_demo_app.user", ...inScope },
+    { sys_id: id(0x31), name: "x_demo_app.approver", ...inScope },
+    { sys_id: id(0x32), name: "x_demo_app.admin", ...inScope },
+  ],
+  // The app's admin role contains its user role, and nothing privileged.
+  sys_user_role_contains: [
+    { sys_id: id(0x260), role: id(0x32), contains: id(0x30) },
   ],
   // Every ACL is role-gated except the task table's write ACL (0x212).
   sys_security_acl_role: [
