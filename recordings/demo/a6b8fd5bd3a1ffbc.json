@@ -1,0 +1,28 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sysevent_email_action",
+    "query": {
+      "sysparm_fields": "sys_id,name,recipient_users,recipient_groups",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000b00",
+        "name": "Request approved",
+        "recipient_users": "",
+        "recipient_groups": "de000000000000000000000000000b10"
+      }
+    ]
+  }
+}

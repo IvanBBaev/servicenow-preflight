@@ -64,6 +64,7 @@ export {
   publicPages,
   roleContainment,
   updateSetDataRecords,
+  notificationRecipients,
   testDrift,
 } from "../checks/index.js";
 export {

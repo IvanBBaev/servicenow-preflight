@@ -101,6 +101,7 @@
 ./checks value mobileMenuHygiene
 ./checks value moduleRoles
 ./checks value notificationConditions
+./checks value notificationRecipients
 ./checks value planIncremental
 ./checks value platformRelease
 ./checks value policySkips

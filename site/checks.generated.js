@@ -360,5 +360,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A record grants a role or group membership, the update set does not exist, or a read was security-trimmed.",
     "warn": "A data record other than a grant, a grant deletion, a class that cannot be traced to sys_metadata, an unclassified record, no update set, an ambiguous read, or a malformed options.updateSetDataRecords.",
     "pass": "Every record in the update set is metadata or of an allow-listed class, or the set carries none."
+  },
+  {
+    "code": "41",
+    "name": "notification-recipients",
+    "tag": "scope",
+    "desc": "Every sys_id in an active Notification's Users and Groups lists resolves on the instance, so no mail silently goes to nobody; a hard-coded user is flagged too. Advisory — never fails.",
+    "fail": "Never — recipient hygiene stays advisory.",
+    "warn": "A recipient sys_id does not resolve or could not be verified, a Notification hard-codes users or non-sys_id entries, no scope, or a trimmed or ambiguous read.",
+    "pass": "Every hard-coded recipient of an active Notification in scope is a group that resolves, or none hard-codes one."
   }
 ];

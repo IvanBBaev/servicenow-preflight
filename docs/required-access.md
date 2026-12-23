@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **53 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **54 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -62,6 +62,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `public-pages`            | scope                | `sys_public`, `sys_scope`                                                                                                                                                                                  |
 | `role-containment`        | scope                | `sys_user_role`, `sys_user_role_contains`, `sys_scope`                                                                                                                                                     |
 | `update-set-data-records` | updateSetId          | `sys_update_set`, `sys_update_xml`, `sys_db_object`                                                                                                                                                        |
+| `notification-recipients` | scope                | `sysevent_email_action`, `sys_user`, `sys_user_group`, `sys_scope`                                                                                                                                         |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -91,7 +92,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_remote_update_set`         | `remote-set-preview`                                                                                                                                                      | `update_set_previewer`, `update_set_admin`         |
 | `sys_rest_message`              | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
 | `sys_rest_message_fn`           | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
-| `sys_scope`                     | every scope-filtered check (31)                                                                                                                                           | any authenticated user                             |
+| `sys_scope`                     | every scope-filtered check (32)                                                                                                                                           | any authenticated user                             |
 | `sys_scope_privilege`           | `cross-scope-privileges`                                                                                                                                                  | `cross_scope_privilege_admin`                      |
 | `sys_script`                    | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `business_rule_admin`                              |
 | `sys_script_client`             | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `client_script_admin`                              |
@@ -113,7 +114,8 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_update_preview_problem`    | `remote-set-preview`                                                                                                                                                      | `update_set_previewer`, `update_set_admin`         |
 | `sys_update_set`                | `update-set-state`, `default-set-leakage`, `update-set-collisions`, `update-set-data-records`                                                                             | `update_set_picker`, `update_set_admin`            |
 | `sys_update_xml`                | `update-set-state`, `default-set-leakage`, `update-set-collisions`, `update-set-data-records`                                                                             | `update_set_previewer`, `update_set_admin`         |
-| `sys_user`                      | `connectivity-auth`                                                                                                                                                       | `public`                                           |
+| `sys_user`                      | `connectivity-auth`, `notification-recipients`                                                                                                                            | `public`                                           |
+| `sys_user_group`                | `notification-recipients`                                                                                                                                                 | not yet read on an instance                        |
 | `sys_user_role`                 | `acl-role-sanity`, `role-containment`                                                                                                                                     | `role_viewer`                                      |
 | `sys_user_role_contains`        | `role-containment`                                                                                                                                                        | none table-specific (`*` ACLs → `admin`)           |
 | `sys_ws_definition`             | `rest-endpoint-security`                                                                                                                                                  | `web_service_admin`                                |
@@ -121,7 +123,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sysauto_report` _(optional)_   | `scheduled-job-run-as`                                                                                                                                                    | `report_scheduler`                                 |
 | `sysauto_script`                | `scheduled-job-run-as`, `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                    | `system_scheduler_admin`                           |
 | `sysauto_template` _(optional)_ | `scheduled-job-run-as`                                                                                                                                                    | `template_scheduler`                               |
-| `sysevent_email_action`         | `inactive-artifacts`, `notification-conditions`                                                                                                                           | none table-specific (`*` ACLs → `admin`)           |
+| `sysevent_email_action`         | `inactive-artifacts`, `notification-conditions`, `notification-recipients`                                                                                                | none table-specific (`*` ACLs → `admin`)           |
 
 ## Extra reads by `doctor`
 

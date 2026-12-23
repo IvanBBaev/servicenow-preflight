@@ -309,10 +309,14 @@ const DATA = {
       advanced_condition: "",
       action_insert: "false",
       action_update: "false",
+      // Addressed to a group that exists (notification-recipients).
+      recipient_users: "",
+      recipient_groups: id(0xb10),
       active: "true",
       ...inScope,
     },
   ],
+  sys_user_group: [{ sys_id: id(0xb10), name: "Demo approvers" }],
   // Tables the default checks read that the demo app leaves empty.
   sys_dictionary: [],
   sys_app_application: [],

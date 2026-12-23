@@ -75,8 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `options.updateSetDataRecords.allow` lists classes whose records pass.
   Fails closed on a missing update set or a security-trimmed read; an
   ambiguous zero-row read or a malformed option warns. Only `name` and
-  `action` are read, never the record XML. The default suite now has 40
-  checks.
+  `action` are read, never the record XML.
 - **Release seal and `verify`** (N-23) — `run` with an update set or a scope
   now writes `report.seal` into the JSON report: an unsigned SHA-256 over a
   canonical, order-independent encoding of the release, read before the
@@ -96,6 +95,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or the exit code of `run`. The library gets `readReleaseSeal`,
   `verifySeal`, `sealDigest`, `withSeal` and `SEAL_ALGORITHM` on
   `holdshort/report`.
+- **`notification-recipients` check** (N-17) — warns when an active
+  Notification (`sysevent_email_action`) in the target scope names a user or
+  group by sys_id in `recipient_users` or `recipient_groups` that does not
+  exist in `sys_user` or `sys_user_group` on the instance: that mail
+  silently goes to nobody. Any hard-coded user warns as an advisory, even
+  one that resolves; a resolved group passes. Inactive Notifications send no
+  mail and are not inspected. The ids are resolved in batched `IN` reads
+  that request only `sys_id`. A list entry that is not a sys_id (an email
+  address) is counted and never shown, and never sent to the instance. An
+  id that did not come back from a security-trimmed or uncounted user or
+  group read is reported as unverifiable, not missing; a trimmed or
+  ambiguous Notification read warns and never passes. Messages carry
+  Notification names, sys_ids and counts only. Advisory — never fails. The
+  default suite now has 41 checks.
 
 ### Changed
 
