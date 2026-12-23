@@ -15,7 +15,7 @@
 /**
  * Subcommand: run checks, try them offline on sample data (`demo`), sync a
  * manifest, compare two instances, check that a gated release is unchanged
- * (`verify`), browse the
+ * (`verify`), plan the commit order of several update sets (`order`), browse the
  * check catalogue (`list` / `explain`), work on the config file (`config
  * schema | validate | migrate`), scaffold a project (`init`), or check that
  * the account and transport can run the gate (`doctor`). In help order.
@@ -26,6 +26,7 @@ export type Subcommand =
   | "sync"
   | "drift"
   | "verify"
+  | "order"
   | "list"
   | "explain"
   | "config"
@@ -38,6 +39,7 @@ export const SUBCOMMANDS: readonly Subcommand[] = [
   "sync",
   "drift",
   "verify",
+  "order",
   "list",
   "explain",
   "config",
@@ -62,7 +64,13 @@ const DOCS = "https://ivanbbaev.github.io/servicenow-preflight/";
 const WIDTH = 80;
 const DESC_COLUMN = 26;
 
-const NETWORKED: readonly Subcommand[] = ["run", "sync", "doctor", "verify"];
+const NETWORKED: readonly Subcommand[] = [
+  "run",
+  "sync",
+  "doctor",
+  "verify",
+  "order",
+];
 
 /**
  * Every option, once per distinct meaning. A flag whose meaning differs
@@ -74,7 +82,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "-i, --instance <url>",
     desc: "Target instance URL; a bare host gets https://",
-    commands: ["run", "doctor", "verify"],
+    commands: ["run", "doctor", "verify", "order"],
   },
   {
     flags: "-i, --instance <url>",
@@ -104,7 +112,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--registry <path>",
     desc: "Registry file; a given path must exist",
-    commands: ["run", "sync", "drift", "doctor", "verify"],
+    commands: ["run", "sync", "drift", "doctor", "verify", "order"],
   },
   {
     flags: "--config <path>",
@@ -124,7 +132,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--allow-no-auth",
     desc: "Under CI, accept no credentials (else exit 2)",
-    commands: ["run", "sync", "verify"],
+    commands: ["run", "sync", "verify", "order"],
   },
   // Check selection.
   {
@@ -156,12 +164,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--format <fmt>",
     desc: "pretty (default) or json",
-    commands: ["demo", "list", "explain"],
+    commands: ["demo", "list", "explain", "order"],
   },
   {
     flags: "--json",
     desc: "Shorthand for --format json",
-    commands: ["run", "demo", "drift", "doctor", "list", "explain"],
+    commands: ["run", "demo", "drift", "doctor", "list", "explain", "order"],
   },
   {
     flags: "--output <fmt>=<path>",
@@ -207,12 +215,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--max-inflight <n>",
     desc: "Requests in flight, 1-64 (env SNPF_MAX_INFLIGHT)",
-    commands: ["run", "sync", "verify"],
+    commands: ["run", "sync", "verify", "order"],
   },
   {
     flags: "--rps <n>",
     desc: "Requests started per second, 0.5-100 (env SNPF_RPS)",
-    commands: ["run", "sync", "verify"],
+    commands: ["run", "sync", "verify", "order"],
   },
   {
     flags: "--no-cache",
@@ -402,6 +410,18 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     exit: "0 the release matches its seal, 1 it changed, 2 no complete seal, an unusable report, another instance or usage error, 3 the release could not be read in full",
     seeAlso: "run, help auth",
   },
+  order: {
+    usage: ["order [env] <sys_id> <sys_id>... [options]"],
+    summary:
+      "Plan the order to commit several update sets in on one target. When two sets capture the same record, the set with the newer version (sys_recorded_at) commits later; a set batched under another listed set commits after it, and one batched under an unlisted set blocks the plan. Two sets that need each other first must be merged. Only record keys are read, never the record XML. The argument order never changes the plan.",
+    env: "SNPF_INSTANCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
+    examples: [
+      "holdshort order prod <sys_id> <sys_id> <sys_id>",
+      "holdshort order -i https://dev12345.service-now.com <sys_id> <sys_id> --json",
+    ],
+    exit: "0 ordered, 1 no safe order (a cycle that needs a merge, a tie on a shared record, a set batched under an unlisted set), 2 usage error, 3 the sets could not be read in full",
+    seeAlso: "verify, help auth",
+  },
   list: {
     usage: ["list [--format pretty|json]"],
     summary:
@@ -522,7 +542,8 @@ const EXIT_CODES_HELP = `Exit codes
   demo exits 0 even though its sample report has failures; a real run with
   the same report would exit 1. verify exits 1 when the release changed
   after the gate, 2 when the report has no complete seal, and 3 when the
-  release cannot be read in full now.
+  release cannot be read in full now. order exits 1 when no commit order is
+  safe and 3 when the update sets cannot be read in full.
 `;
 
 /** Greedy word wrap of `text` to `width`, continuation lines indented. */
@@ -608,6 +629,7 @@ export function globalHelp(): string {
       "verify --report <f>",
       "Check a gated release is unchanged since the gate",
     ],
+    ["order <set...>", "Plan the commit order of several update sets"],
     ["list", "List every check"],
     ["explain <check>", "Show one check's rule, tables and remediation"],
     ["config <action>", "Print the config schema, validate or migrate it"],

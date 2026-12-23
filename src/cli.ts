@@ -107,6 +107,7 @@ import {
   withSeal,
 } from "./seal.js";
 import { readSealedRun, SealReportError } from "./seal-report.js";
+import { formatOrderPlan, readCommitPlan } from "./order.js";
 import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
@@ -2905,26 +2906,11 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
 }
 
 /**
- * `verify` takes the target and the instance only: refuse the run, sync and
- * drift options it would otherwise ignore, so a typed option never looks
- * applied.
+ * `verify` and `order` take the target and the instance only: refuse the
+ * run, sync and drift options they would otherwise ignore, so a typed option
+ * never looks applied. `why` ends the sentence "… do not apply to <command>".
  */
-function assertVerifyArgs(args: ParsedArgs): void {
-  if (args.reportPath === undefined) {
-    throw new UsageError(
-      "verify needs the gate's JSON report: holdshort verify [env] --report <file>.",
-    );
-  }
-  if (args.all) {
-    throw new UsageError(
-      "verify checks one instance; drop --all and name the instance: holdshort verify <env> --report <file>, once per instance.",
-    );
-  }
-  if (args.format !== "pretty") {
-    throw new UsageError(
-      "verify prints one line and takes no --format: its exit code is the verdict.",
-    );
-  }
+function refuseRunOptions(args: ParsedArgs, why: string): void {
   const ignored: [boolean, string][] = [
     [args.only !== undefined || args.skip !== undefined, "--only / --skip"],
     [args.replayDir !== undefined, "--replay"],
@@ -2950,9 +2936,28 @@ function assertVerifyArgs(args: ParsedArgs): void {
   const given = ignored.filter(([set]) => set).map(([, flag]) => flag);
   if (given.length > 0) {
     throw new UsageError(
-      `${given.join(", ")} ${given.length === 1 ? "does" : "do"} not apply to verify: it reads the sealed release again and compares.`,
+      `${given.join(", ")} ${given.length === 1 ? "does" : "do"} not apply to ${args.command}: ${why}.`,
     );
   }
+}
+
+function assertVerifyArgs(args: ParsedArgs): void {
+  if (args.reportPath === undefined) {
+    throw new UsageError(
+      "verify needs the gate's JSON report: holdshort verify [env] --report <file>.",
+    );
+  }
+  if (args.all) {
+    throw new UsageError(
+      "verify checks one instance; drop --all and name the instance: holdshort verify <env> --report <file>, once per instance.",
+    );
+  }
+  if (args.format !== "pretty") {
+    throw new UsageError(
+      "verify prints one line and takes no --format: its exit code is the verdict.",
+    );
+  }
+  refuseRunOptions(args, "it reads the sealed release again and compares");
 }
 
 /** "12 records in 2 update sets" for a seal's counts. */
@@ -2960,6 +2965,75 @@ function sealCounts(seal: ReleaseSeal): string {
   const records = `${String(seal.records)} record${seal.records === 1 ? "" : "s"}`;
   if (seal.sets === undefined) return records;
   return `${records} in ${String(seal.sets)} update set${seal.sets === 1 ? "" : "s"}`;
+}
+
+/**
+ * The read-only context of a one-instance command (`verify`, `order`): the
+ * registry instance `name`, else `--instance`, the config file or
+ * `SNPF_INSTANCE`, with the same credentials and request limits as `run` and
+ * no read cache. `noInstance` is the usage error when no URL resolves;
+ * `beforeConnect` may refuse the URL before credentials are checked or any
+ * request is made.
+ */
+async function oneInstanceContext(
+  args: ParsedArgs,
+  cwd: string,
+  name: string | undefined,
+  noInstance: string,
+  beforeConnect?: (instanceUrl: string) => void,
+): Promise<PreflightContext> {
+  let target: RunTarget = {};
+  if (name !== undefined) {
+    const registry = await loadRegistry(cwd, args.registryPath);
+    if (!registry) {
+      throw new UsageError(
+        `No registry found; cannot resolve instance "${name}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
+      );
+    }
+    if (args.instanceUrl) {
+      throw new UsageError(
+        `--instance conflicts with the registry instance "${name}"; pass one or the other.`,
+      );
+    }
+    const inst = resolveInstance(registry, name);
+    target = { name, instanceUrl: inst.url, envPrefix: inst.envPrefix };
+  }
+  const loaded = await loadConfig(cwd, {
+    configPath: args.configPath,
+    envPrefix: target.envPrefix,
+    onWarning: warnConfigOnce,
+    ...configCodeOpt(args),
+  });
+  const instanceUrl =
+    args.instanceUrl ?? target.instanceUrl ?? loaded.config.instanceUrl;
+  if (!instanceUrl?.trim()) throw new UsageError(noInstance);
+  beforeConnect?.(instanceUrl);
+  assertCredentialsUnderCi(loaded, instanceUrl, args, target.envPrefix);
+  assertCredentialTarget(loaded, instanceUrl, {
+    registry: args.instanceUrl === undefined && !!target.instanceUrl,
+    envPrefix: target.envPrefix,
+  });
+  const http = buildClient(
+    {
+      instanceUrl,
+      ...(loaded.auth ? { auth: loaded.auth } : {}),
+      ...(loaded.tls ? { tls: loaded.tls } : {}),
+      ...(loaded.config.proxy ? { proxy: loaded.config.proxy } : {}),
+      ...(loaded.config.noProxy ? { noProxy: loaded.config.noProxy } : {}),
+      env: loaded.env,
+      ...requestLimits(args, loaded.limits),
+      cache: false,
+    },
+    args,
+    loaded,
+  );
+  return {
+    instanceUrl,
+    auth: loaded.auth,
+    tls: loaded.tls,
+    http,
+    ...(target.name ? { instance: target.name } : {}),
+  };
 }
 
 /**
@@ -2985,69 +3059,23 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
     if (err instanceof SealReportError) throw new UsageError(err.message);
     throw err;
   }
-  let target: RunTarget = {};
-  if (name !== undefined) {
-    const registry = await loadRegistry(cwd, args.registryPath);
-    if (!registry) {
-      throw new UsageError(
-        `No registry found; cannot resolve instance "${name}". ${NO_REGISTRY_HINT} Or pass --instance <url>.`,
-      );
-    }
-    if (args.instanceUrl) {
-      throw new UsageError(
-        `--instance conflicts with the registry instance "${name}"; pass one or the other.`,
-      );
-    }
-    const inst = resolveInstance(registry, name);
-    target = { name, instanceUrl: inst.url, envPrefix: inst.envPrefix };
-  }
-  const loaded = await loadConfig(cwd, {
-    configPath: args.configPath,
-    envPrefix: target.envPrefix,
-    onWarning: warnConfigOnce,
-    ...configCodeOpt(args),
-  });
-  const instanceUrl =
-    args.instanceUrl ?? target.instanceUrl ?? loaded.config.instanceUrl;
-  if (!instanceUrl?.trim()) {
-    throw new UsageError(
-      "verify needs the instance to read: pass --instance <url>, name a registry instance, or set SNPF_INSTANCE or instanceUrl in the config file. The URL in the report is never used.",
-    );
-  }
-  // The report only names the instance; it never chooses it. Compared
-  // before any request, so no credentials go anywhere the config did not say.
-  const configured = reportUrl(instanceUrl);
-  if (configured === undefined || configured !== sealed.url) {
-    throw new UsageError(
-      `The report was written for another instance than the configured one (${configured ?? "an invalid URL"}). Verify against the instance the gate ran on.`,
-    );
-  }
-  assertCredentialsUnderCi(loaded, instanceUrl, args, target.envPrefix);
-  assertCredentialTarget(loaded, instanceUrl, {
-    registry: args.instanceUrl === undefined && !!target.instanceUrl,
-    envPrefix: target.envPrefix,
-  });
-  const http = buildClient(
-    {
-      instanceUrl,
-      ...(loaded.auth ? { auth: loaded.auth } : {}),
-      ...(loaded.tls ? { tls: loaded.tls } : {}),
-      ...(loaded.config.proxy ? { proxy: loaded.config.proxy } : {}),
-      ...(loaded.config.noProxy ? { noProxy: loaded.config.noProxy } : {}),
-      env: loaded.env,
-      ...requestLimits(args, loaded.limits),
-      cache: false,
-    },
+  const ctx = await oneInstanceContext(
     args,
-    loaded,
+    cwd,
+    name,
+    "verify needs the instance to read: pass --instance <url>, name a registry instance, or set SNPF_INSTANCE or instanceUrl in the config file. The URL in the report is never used.",
+    (instanceUrl) => {
+      // The report only names the instance; it never chooses it. Compared
+      // before any request, so no credentials go anywhere the config did
+      // not say.
+      const configured = reportUrl(instanceUrl);
+      if (configured === undefined || configured !== sealed.url) {
+        throw new UsageError(
+          `The report was written for another instance than the configured one (${configured ?? "an invalid URL"}). Verify against the instance the gate ran on.`,
+        );
+      }
+    },
   );
-  const ctx: PreflightContext = {
-    instanceUrl,
-    auth: loaded.auth,
-    tls: loaded.tls,
-    http,
-    ...(target.name ? { instance: target.name } : {}),
-  };
   const verdict = await verifySeal(ctx, sealed.seal);
   const what = `${sealed.seal.source} ${sealed.seal.target}`;
   switch (verdict.status) {
@@ -3072,6 +3100,90 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
       );
       return;
   }
+}
+
+/** A sys_id typed on the command line, in any case. */
+const TYPED_SYS_ID = /^[0-9a-f]{32}$/i;
+
+/**
+ * `order`'s positionals: an optional instance name first, then the update
+ * set sys_ids (lower-cased). Fewer than two sets, a token that is no sys_id
+ * and a set listed twice are usage errors.
+ */
+function orderInputs(args: ParsedArgs): {
+  name: string | undefined;
+  sets: string[];
+} {
+  const [first, ...rest] = args.positionals;
+  const named = first !== undefined && !TYPED_SYS_ID.test(first.trim());
+  const tokens = named ? rest : args.positionals;
+  const bad = tokens.filter((t) => !TYPED_SYS_ID.test(t.trim()));
+  if (bad.length > 0) {
+    throw new UsageError(
+      `order takes update set sys_ids (32 hex characters) after the optional instance name; not a sys_id: ${bad.join(", ")}.`,
+    );
+  }
+  const positional = named ? first : undefined;
+  if (
+    args.env !== undefined &&
+    positional !== undefined &&
+    positional !== args.env
+  ) {
+    throw new UsageError(
+      `order got two different instance names: --env "${args.env}" and "${positional}". Pass one or the other.`,
+    );
+  }
+  const sets = tokens.map((t) => t.trim().toLowerCase());
+  const twice = [...new Set(sets.filter((id, i) => sets.indexOf(id) !== i))];
+  if (twice.length > 0) {
+    throw new UsageError(
+      `order got the same update set more than once: ${twice.join(", ")}. List each set once.`,
+    );
+  }
+  if (sets.length < 2) {
+    throw new UsageError(
+      "order needs at least two update sets: holdshort order [env] <sys_id> <sys_id>…",
+    );
+  }
+  return { name: args.env ?? positional, sets };
+}
+
+/**
+ * `order [env] <set…>` (N-26): plan the order to commit several update sets
+ * in on one target — a set holding the newer version of a shared record
+ * commits later, a set batched under another listed set after it. Exit 0
+ * ordered, 1 no safe order (a cycle that needs a merge, a tie, a set batched
+ * under an unlisted set), 2 usage error, 3 the sets cannot be read in full.
+ */
+async function commandOrder(args: ParsedArgs, cwd: string): Promise<void> {
+  if (args.all) {
+    throw new UsageError(
+      "order plans for one target instance; drop --all and name the instance: holdshort order <env> <sys_id> <sys_id>…",
+    );
+  }
+  const format = catalogueFormat(args);
+  refuseRunOptions(args, "it reads the listed update sets and plans");
+  const { name, sets } = orderInputs(args);
+  const ctx = await oneInstanceContext(
+    args,
+    cwd,
+    name,
+    "order needs the instance to read: pass --instance <url>, name a registry instance, or set SNPF_INSTANCE or instanceUrl in the config file.",
+  );
+  const plan = await readCommitPlan(ctx, sets);
+  process.exitCode =
+    plan.status === "ordered" ? 0 : plan.status === "blocked" ? 1 : 3;
+  if (format === "json") {
+    process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
+    return;
+  }
+  if (plan.status === "unreadable") {
+    process.stderr.write(
+      `holdshort: cannot plan the commit order: ${plan.note}.\n`,
+    );
+    return;
+  }
+  process.stdout.write(formatOrderPlan(plan));
 }
 
 /** `list` / `explain` print only pretty or json; any other format is exit 2. */
@@ -3361,6 +3473,9 @@ async function main(): Promise<void> {
       return;
     case "verify":
       await commandVerify(args, cwd);
+      return;
+    case "order":
+      await commandOrder(args, cwd);
       return;
     default:
       process.once("SIGINT", () => {

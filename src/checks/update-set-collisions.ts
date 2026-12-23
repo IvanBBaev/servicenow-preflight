@@ -1,13 +1,11 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { skipForInput } from "./needs-input.js";
-import type { SnClient, TableQueryResult } from "../http/client.js";
 import {
   assertIdentifier,
-  chunk,
   eq,
-  inClause,
   isSafeIdentifier,
   isSysId,
+  readChunked,
   resolveScope,
 } from "../http/query.js";
 import {
@@ -37,36 +35,6 @@ const PARTNER_XML_FIELDS =
 /** Build a well-formed result for this check. */
 function result(status: CheckStatus, message: string): CheckResult {
   return { name: NAME, status, message };
-}
-
-/**
- * Run one chunked `IN` read over `values`, folding the pages into one
- * {@link TableQueryResult}: rows concatenated, trimmed if any page was, and a
- * pre-trim count only when every page reported one.
- */
-async function readChunked(
-  http: SnClient,
-  table: string,
-  field: string,
-  values: readonly string[],
-  fields: string,
-): Promise<TableQueryResult> {
-  const rows: Record<string, unknown>[] = [];
-  let securityTrimmed = false;
-  let totalCount: number | undefined = 0;
-  for (const batch of chunk(values)) {
-    const page = await http.table(table).queryWithMeta({
-      sysparm_query: inClause(field, batch),
-      sysparm_fields: fields,
-    });
-    rows.push(...page.rows);
-    securityTrimmed ||= page.securityTrimmed;
-    totalCount =
-      totalCount === undefined || page.totalCount === undefined
-        ? undefined
-        : totalCount + page.totalCount;
-  }
-  return { rows, securityTrimmed, totalCount };
 }
 
 /** One other update set that captures some of the target records. */

@@ -131,6 +131,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and seal. `run` only; `drift`, `doctor` and the other commands refuse it
   (exit `2`). The library gets `readReleaseContent`, `formatRelease`,
   `formatReleaseAll` and `SCHEMA_CLASSES` on `holdshort/report`.
+- **Commit-order planner, `order`** (N-26) —
+  `holdshort order [env] <sys_id> <sys_id>…` prints the order to commit
+  several update sets in on one target: when two sets capture the same record,
+  the set with the newer `sys_recorded_at` commits later, and a set batched
+  under another listed set (`sys_update_set.parent`) commits after it. A
+  listed set stands for itself and the sets batched under it. Sets that need
+  each other first are reported as a cycle that needs a merge; a cycle, a tie
+  on a shared record or a set batched under an unlisted set exits `1`, and a
+  set that is not found, a trimmed, failed, capped or count-less zero-row
+  read, or a row without a name or a readable `sys_recorded_at` exits `3`,
+  never with an order. The plan does not depend on the argument order;
+  `--json` prints it as JSON. Only record keys are read, never the record XML,
+  and instance names are neutralised. `update-set-collisions` now shares its
+  chunked `IN` read with the planner (no behaviour change).
 
 ### Changed
 

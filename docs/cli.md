@@ -8,6 +8,7 @@ holdshort demo [--json]             # offline sample run, no instance or credent
 holdshort sync <env> [options]      # pull ATF metadata → state manifest
 holdshort drift <src> <dst>         # compare two instances (promote gate)
 holdshort verify [env] --report <file>  # is the gated release still unchanged?
+holdshort order [env] <sys_id> <sys_id>…  # the order to commit several update sets in
 holdshort list [--format json]      # the check catalogue: name, severity, rule, description
 holdshort explain <check>           # one check: rule, tables, verdicts, remediation
 holdshort config schema [--out <file>]  # the config file's JSON Schema
@@ -56,7 +57,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
-| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github`, `azure`, `gitlab`, `sonar`, `release` (`run`); `list`/`explain`: `pretty`, `json` ([formats](reports.md)).   |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github`, `azure`, `gitlab`, `sonar`, `release` (`run`); `list`/`explain`/`order`: `pretty`/`json` ([see](reports.md)) |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
 | `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                    |
 | `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
@@ -164,6 +165,45 @@ holdshort verify prod --report gate.json && commit-the-update-set
   it, `payload_hash`.
 - `verify` prints one line and takes no `--format`; it refuses the
   run-only options (`--only`, `--replay`, `--update-set`, …).
+
+## Plan the commit order: `order`
+
+When several update sets go to one target, the order they are committed in
+matters: the last commit of a record wins. `order` reads the listed sets and
+prints an order in which no older version of a record overwrites a newer one:
+
+```bash
+holdshort order prod <sys_id> <sys_id> <sys_id>
+holdshort order prod <sys_id> <sys_id> --json   # the plan as JSON
+```
+
+- **Shared records.** When two sets capture the same record (the same
+  `sys_update_xml.name`), the set holding the newer version, by
+  `sys_recorded_at`, commits later.
+- **Batches.** A listed set stands for itself and every set batched under it
+  (`sys_update_set.parent`) that is not listed too, since those commit with
+  it; versions inside one batch are not compared with each other. A listed set
+  batched under another listed set commits after it. A listed set batched
+  under a set that is not listed blocks the plan: list the batch's base set
+  instead.
+- **Deterministic.** Sets that do not depend on each other are ordered by
+  sys_id, so the order of the arguments never changes the plan.
+- Only `sys_id`, `name`, `parent`, `update_set` and `sys_recorded_at` are
+  read, never the record XML. Set and record names are printed neutralised.
+
+| Exit | Meaning                                                                                                                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | The order is printed: commit the sets top to bottom.                                                                                                                                                                                        |
+| `1`  | No order is safe: two or more sets need each other first (a cycle: merge them into one set), two sets carry the same `sys_recorded_at` for a shared record (a tie), or a set is batched under a set that is not listed. Nothing is ordered. |
+| `2`  | A usage error: fewer than two sets, an argument that is not a sys_id, a set listed twice, `--all`, a format other than `pretty` or `json`, or a run-only option.                                                                            |
+| `3`  | The sets cannot be read in full (a set not found, a refused, failed, ACL-trimmed or capped read, a zero-row read without a pre-trim count, or a row without a name, an owning set or a readable `sys_recorded_at`). Nothing is ordered.     |
+
+The instance and the credentials are resolved as for `run`: a registry name
+(the first argument when it is not a sys_id, or `--env`), `--instance`, the
+config file or `SNPF_INSTANCE`. With `--json` the plan is printed on stdout
+whatever the outcome: `status` is `ordered` (with `order`), `blocked` (with
+`cycles`, `ties` and `outside`) or `unreadable` (with `note`); `edges` say
+which set waits for which, and why.
 
 ## Performance
 

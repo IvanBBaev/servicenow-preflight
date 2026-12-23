@@ -1,5 +1,9 @@
 import type { PreflightContext } from "../types.js";
-import { SnNetworkError, type SnClient } from "./client.js";
+import {
+  SnNetworkError,
+  type SnClient,
+  type TableQueryResult,
+} from "./client.js";
 import { raceAbort } from "./abort.js";
 
 /**
@@ -168,6 +172,37 @@ export function chunk<T>(
     out.push(items.slice(i, i + step));
   }
   return out;
+}
+
+/**
+ * Run one chunked `IN` read of `table` over `values` (see {@link chunk}),
+ * folding the pages into one {@link TableQueryResult}: rows concatenated,
+ * trimmed if any page was, and a pre-trim count only when every page
+ * reported one. Each value is charset-validated by {@link inClause}.
+ */
+export async function readChunked(
+  http: SnClient,
+  table: string,
+  field: string,
+  values: readonly string[],
+  fields: string,
+): Promise<TableQueryResult> {
+  const rows: Record<string, unknown>[] = [];
+  let securityTrimmed = false;
+  let totalCount: number | undefined = 0;
+  for (const batch of chunk(values)) {
+    const page = await http.table(table).queryWithMeta({
+      sysparm_query: inClause(field, batch),
+      sysparm_fields: fields,
+    });
+    rows.push(...page.rows);
+    securityTrimmed ||= page.securityTrimmed;
+    totalCount =
+      totalCount === undefined || page.totalCount === undefined
+        ? undefined
+        : totalCount + page.totalCount;
+  }
+  return { rows, securityTrimmed, totalCount };
 }
 
 /**
