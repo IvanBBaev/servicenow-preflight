@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `package.json` declares `sideEffects` (only the CLI entry has any), so a
+  bundler can drop the parts of the library an importer does not use.
+
 ## [1.0.0-rc.1] - 2026-12-22
 
 ### Added

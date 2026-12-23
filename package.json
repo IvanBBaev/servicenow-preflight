@@ -13,6 +13,9 @@
     "url": "https://github.com/IvanBBaev/servicenow-preflight/issues"
   },
   "type": "module",
+  "sideEffects": [
+    "./build/cli.js"
+  ],
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
   "exports": {
