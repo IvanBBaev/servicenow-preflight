@@ -1,0 +1,47 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_db_object",
+    "query": {
+      "sysparm_fields": "sys_id,name,super_class",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "5"
+  },
+  "body": {
+    "result": [
+      {
+        "sys_id": "de000000000000000000000000000100",
+        "name": "x_demo_app_request",
+        "super_class": ""
+      },
+      {
+        "sys_id": "de000000000000000000000000000101",
+        "name": "x_demo_app_task",
+        "super_class": ""
+      },
+      {
+        "sys_id": "de000000000000000000000000000110",
+        "name": "sys_metadata",
+        "super_class": ""
+      },
+      {
+        "sys_id": "de000000000000000000000000000111",
+        "name": "sys_db_object",
+        "super_class": "de000000000000000000000000000110"
+      },
+      {
+        "sys_id": "de000000000000000000000000000112",
+        "name": "sys_script_include",
+        "super_class": "de000000000000000000000000000110"
+      }
+    ]
+  }
+}

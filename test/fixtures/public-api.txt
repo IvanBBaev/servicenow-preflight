@@ -125,6 +125,7 @@
 ./checks value uiActionGating
 ./checks value uiPageAcl
 ./checks value updateSetCollisions
+./checks value updateSetDataRecords
 ./checks value updateSetState
 ./checks value validatePolicy
 ./http type CicdPollBudget

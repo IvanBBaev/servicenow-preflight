@@ -115,6 +115,11 @@ const DATA = {
       caller_access: "",
       ...inScope,
     },
+    // The platform classes of the demo set's records, so their update names
+    // resolve to metadata (update-set-data-records).
+    { sys_id: id(0x110), name: "sys_metadata", super_class: "" },
+    { sys_id: id(0x111), name: "sys_db_object", super_class: id(0x110) },
+    { sys_id: id(0x112), name: "sys_script_include", super_class: id(0x110) },
   ],
   sys_security_acl: [
     ...["create", "read", "write", "delete"].map((op, i) => ({

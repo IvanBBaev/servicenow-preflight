@@ -351,5 +351,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A role in scope reaches admin, security_admin or an elevated-privilege role, a contained role could not be read, or a read was security-trimmed.",
     "warn": "A role in scope reaches a role from another scope, no scope, or an ambiguous zero-row read.",
     "pass": "No role in scope reaches a privileged or foreign-scope role, or the scope ships no roles."
+  },
+  {
+    "code": "40",
+    "name": "update-set-data-records",
+    "tag": "updateSetId",
+    "desc": "No record in the target update set grants a role or group membership; users and other non-metadata records warn, unless options.updateSetDataRecords.allow lists their class.",
+    "fail": "A record grants a role or group membership, the update set does not exist, or a read was security-trimmed.",
+    "warn": "A data record other than a grant, a grant deletion, a class that cannot be traced to sys_metadata, an unclassified record, no update set, an ambiguous read, or a malformed options.updateSetDataRecords.",
+    "pass": "Every record in the update set is metadata or of an allow-listed class, or the set carries none."
   }
 ];

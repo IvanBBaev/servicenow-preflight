@@ -63,6 +63,7 @@ export {
   secretInScripts,
   publicPages,
   roleContainment,
+  updateSetDataRecords,
   testDrift,
 } from "../checks/index.js";
 export {

@@ -38,8 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminate) and batches its reads with `IN` clauses. Fails closed: a
   contained role that cannot be read, a malformed containment row or a
   security-trimmed read fails. A contained role from another scope warns.
-  Messages carry role names, sys_ids and counts only. The default suite now
-  has 39 checks.
+  Messages carry role names, sys_ids and counts only.
 - **`--format azure`, `--format gitlab` and `--format sonar`** (N-28) — three
   more CI outputs, also as `--output azure|gitlab|sonar=<path>` and in
   `--all` runs. `azure` prints one Azure Pipelines
@@ -62,6 +61,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sonar.sources` — see "Records are not files" in `docs/reports.md`. The
   library exports `formatAzureLogIssues`, `formatGitLabCodeQuality`,
   `formatSonarIssues` and their `…All` variants from `holdshort/report`.
+- **`update-set-data-records` check** (N-12) — fails when the target update
+  set (or a child set batched under it) carries a record that grants access:
+  `sys_user_has_role`, `sys_user_grmember` or `sys_group_has_role`. Users
+  (`sys_user`) and every other class that does not extend `sys_metadata`
+  warn, listed by class. The class of each `sys_update_xml` row comes from
+  its `name` through the gate coverage resolver (longest `sys_db_object`
+  prefix, then the `super_class` chain), never from the `table` column; a
+  grant-class prefix wins over a shorter match, so a grant cannot hide as a
+  user record. A `DELETE` of a grant row revokes access and warns. A name
+  that matches no table is reported as unclassified (warn), and a broken
+  `super_class` chain is not taken as proof of metadata (warn).
+  `options.updateSetDataRecords.allow` lists classes whose records pass.
+  Fails closed on a missing update set or a security-trimmed read; an
+  ambiguous zero-row read or a malformed option warns. Only `name` and
+  `action` are read, never the record XML. The default suite now has 40
+  checks.
 
 ### Changed
 

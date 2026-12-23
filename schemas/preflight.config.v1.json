@@ -374,6 +374,27 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "update-set-data-records": {
+          "description": "The target update set carries no data records: no role grants, group memberships, users or other non-metadata rows.",
+          "type": "object",
+          "properties": {
+            "updateSetDataRecords": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "description": "Table names (classes) whose records may travel in the update set; their rows pass.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -484,6 +505,20 @@
           "properties": {
             "allow": {
               "description": "Page names (the sys_public page value) that may stay reachable without login.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "updateSetDataRecords": {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "description": "Table names (classes) whose records may travel in the update set; their rows pass.",
               "type": "array",
               "items": {
                 "type": "string",
@@ -825,6 +860,14 @@
           ]
         },
         "role-containment": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "update-set-data-records": {
           "type": "string",
           "enum": [
             "fail",

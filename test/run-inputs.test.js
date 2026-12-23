@@ -67,7 +67,10 @@ test("no-scope skips carry needs and name every way to set the scope", () => {
     assert.match(row.message, /^No scope set, so .+ was skipped: /, row.name);
     assert.ok(row.message.includes(INPUT_HINT.scope), row.name);
   }
-  assert.deepEqual(needing(report, "updateSet"), ["update-set-state"]);
+  assert.deepEqual(needing(report, "updateSet"), [
+    "update-set-state",
+    "update-set-data-records",
+  ]);
   assert.deepEqual(needing(report, "scopeOrUpdateSet"), [
     "update-set-collisions",
   ]);
@@ -84,7 +87,7 @@ test("the pretty report folds the no-scope skips into one line", () => {
     `! ${scoped.length} checks skipped because no scope is set: ${scoped.join(", ")}. To run them, ${INPUT_HINT.scope}.`,
   ]);
   assert.ok(!lines.some((l) => l.startsWith("! table-namespace:")));
-  // A lone update-set skip keeps its own line.
+  // Update-set skips below the group threshold keep their own lines.
   assert.ok(
     lines.some((l) => l.startsWith("! update-set-state: No update set given")),
   );

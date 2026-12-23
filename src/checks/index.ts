@@ -37,6 +37,7 @@ import { connectionCredentials } from "./connection-credentials.js";
 import { secretInScripts } from "./secret-in-scripts.js";
 import { publicPages } from "./public-pages.js";
 import { roleContainment } from "./role-containment.js";
+import { updateSetDataRecords } from "./update-set-data-records.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -76,6 +77,7 @@ export { connectionCredentials } from "./connection-credentials.js";
 export { secretInScripts } from "./secret-in-scripts.js";
 export { publicPages } from "./public-pages.js";
 export { roleContainment } from "./role-containment.js";
+export { updateSetDataRecords } from "./update-set-data-records.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -197,4 +199,5 @@ export const defaultChecks: Check[] = [
   secretInScripts,
   publicPages,
   roleContainment,
+  updateSetDataRecords,
 ];
