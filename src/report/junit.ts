@@ -5,6 +5,7 @@ import {
   renderedStatus,
   type ReportFormatOptions,
 } from "./verdict.js";
+import { partialNote, partialReasonsOf } from "./partial.js";
 
 // Characters XML 1.0 forbids even when numerically escaped: all C0 controls
 // except tab (0x09), LF (0x0A) and CR (0x0D). A raw one — easily present in
@@ -107,7 +108,20 @@ function renderSuite(
   const failures = countFailures(report, opts);
   const errors = countErrors(report);
   const testcases = results.map((r) => renderTestcase(r, opts)).join("\n");
-  const body = testcases.length > 0 ? `\n${testcases}\n` : "";
+  // N-29: a partial run says so in the suite's properties (for tools) and
+  // its system-out (for people), never as an extra test case.
+  const note = partialNote(report);
+  const properties =
+    note === undefined
+      ? ""
+      : `    <properties>\n` +
+        `      <property name="partial" value="true" />\n` +
+        `      <property name="partialReasons" value="${escapeXml(partialReasonsOf(report).join(","))}" />\n` +
+        `    </properties>`;
+  const out =
+    note === undefined ? "" : `    <system-out>${escapeXml(note)}</system-out>`;
+  const lines = [properties, testcases, out].filter((l) => l.length > 0);
+  const body = lines.length > 0 ? `\n${lines.join("\n")}\n` : "";
   return (
     `  <testsuite name="${escapeXml(name)}" tests="${tests}" failures="${failures}" errors="${errors}">` +
     `${body}` +

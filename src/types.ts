@@ -277,7 +277,22 @@ export interface PreflightReport {
    * configured; `runPreflight` never sets it (see `readReleaseSeal`).
    */
   seal?: ReleaseSeal;
+  /**
+   * `true` when the run did not cover the whole gate (N-29): its `ok` then
+   * says only how the checks that ran ended, never that the gate is green.
+   * Absent on a full run; never `false`. `partialReasons` says why.
+   */
+  partial?: boolean;
+  /** Why the run is partial; present exactly when `partial` is set. */
+  partialReasons?: PartialReason[];
 }
+
+/**
+ * Why a run is partial. `"max-requests"`: the request budget
+ * (`--max-requests`) was spent, so the run stopped before every check
+ * finished and the run exits `3`.
+ */
+export type PartialReason = "max-requests";
 
 /** Where the gate coverage summary read the release's records from. */
 export type CoverageSource = "update set" | "scope";

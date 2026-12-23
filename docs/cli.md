@@ -73,6 +73,8 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--max-inflight <n>`          | Most requests in flight at once, 1–64. Default `4`; `SNPF_MAX_INFLIGHT`.                                                                                                         |
 | `--rps <n>`                   | Requests started per second, 0.5–100. Default: unlimited; `SNPF_RPS`.                                                                                                            |
 | `--no-cache`                  | `run`: fetch every read, instead of sharing identical reads between checks. Also `SNPF_CACHE=0`.                                                                                 |
+| `--max-requests <n>`          | `run`: send at most `<n>` requests to each instance (pages, retries, token requests); once spent the run stops, is partial and exits `3`. See [below](#plan-and-request-budget). |
+| `--plan`                      | `run`: print which checks would run or skip and why, the tables they read and the roles they need; makes no request. See [below](#plan-and-request-budget).                      |
 | `--timings`                   | `run`: print per-check time, requests, retries and cache hits to stderr; with `--format json`, a `timings` object per run.                                                       |
 | `--trace <path>`              | `run`: write a local NDJSON trace of the run (mode `0600`). Also `SNPF_TRACE`. See [Diagnostics](#diagnostics).                                                                  |
 | `--record <dir>`              | `run`: also save every response, redacted, to `<dir>` for a later `--replay`. See [Record and replay](#record-and-replay).                                                       |
@@ -252,6 +254,43 @@ the config file's `updateSetId` / `SNPF_UPDATE_SET`. Both must be plain
 identifiers (`[A-Za-z0-9_.-]`); anything else exits `2`. Without a scope, the
 checks that read only the app's records skip with a `warn`, and the pretty
 report folds three or more such skips into one line naming the fix.
+
+## Plan and request budget
+
+`run --plan` prints what the run would do and stops: no client is built and
+no request is sent. It resolves the configuration, the registry entry, the
+selection and the severity policy as the run would (a config error is still
+exit `2`), then lists every check as **runs**, **skips** (a run input it needs,
+such as a scope, an update set or `options.requiredApps`, is not set, so it
+reads nothing and returns its skip row instead of a verdict) or **not selected** (`--only`,
+`--skip`, the config's `select`, or a severity of `off`), with the reason. For
+the checks that run it lists the tables they read, the tables the run reads
+itself (the release seal and the coverage summary), and per table the
+out-of-box roles seen with a read ACL on it — the same hints as
+[Required access](required-access.md), not a contract. It ends with what
+cannot be known offline: whether the account can read those tables (run
+`doctor`), what the checks will find, how many requests the run will send,
+and, with `--changed-since`, which checks stay selected. `--format json` prints
+a plan document (`"kind": "holdshort-plan"`, `"requests": 0`), never a report.
+`--plan` exits `0` and writes no GitHub output or step summary; with
+`--format` other than `pretty` or `json`, `--output`, `--record`, `--replay`,
+`--trace`, `--timings`, `--write-baseline` or `--controls` (a plan runs no
+check, so no control can be judged) it exits `2`.
+
+`run --max-requests <n>` caps the requests the run sends to each instance
+(each instance of an `--all` run has its own budget). Every request counts:
+each page of a paginated read, each `429` retry, each OAuth token request,
+each CI/CD poll, and the run's own reads for the seal and the coverage
+summary; a read served from the read cache sends nothing. The first request
+over the budget is refused and stops the run: checks still waiting do not
+start, and the running ones are cut short. The report gets a
+`preflight:max-requests` `error` row and is marked partial
+([Partial runs](reports.md#partial-runs)); its seal is incomplete, so
+`verify` refuses it. The exit code is `3`, whatever the rows say: a check that
+caught a refused request and returned `pass` or `warn` does not make the run
+pass, and neither does a baseline, a severity policy or `--fail-on`. It cannot
+be combined with `--write-baseline` (exit `2`), since the baseline would be
+partial.
 
 ## Diagnostics
 

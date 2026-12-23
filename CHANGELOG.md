@@ -214,6 +214,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "not configured" note and reads nothing. Only ids, names, flags and
   `step_config` are read, never step inputs or scripts. The default suite
   now has 44 checks.
+- **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
+  what the run would do and makes no request: each check runs, skips (a run
+  input it needs is not set) or is not selected (`--only`, `--skip`, the
+  config's `select`, a severity of `off`), with the reason, the tables the
+  running checks and the run itself read, and per table the observed
+  out-of-box read roles (the same hints as the least-privilege recipe, now
+  kept in `src/access-roles.ts`). It ends with what cannot be known offline
+  (access, verdicts, the request count) instead of guessing. It resolves the
+  configuration as the run does (a config error is still exit `2`), exits
+  `0`, writes no GitHub output, and prints `pretty` or a `json` plan document
+  (`"kind": "holdshort-plan"`) only; `--output`, `--record`, `--replay`,
+  `--trace`, `--timings`, `--write-baseline` and `--controls` are refused
+  with it (exit `2`). `--max-requests` caps the requests sent to each instance — every
+  page, retry, OAuth token request, CI/CD poll and the run's own seal and
+  coverage reads count. The first refused request stops the run; the report
+  gets a `preflight:max-requests` `error` row, an incomplete seal and the new
+  partial marker, and the run exits `3`. That is decided from the client's
+  budget, not the rows, so a check that caught the refusal and returned
+  `pass` or `warn`, a baseline, a severity policy, `--fail-on` or `--output`
+  never turns it into a pass, on any instance of an `--all` run; in the
+  `--controls` table a passing check of such a run is `not run`, so no
+  control passes. It cannot be combined with `--write-baseline` (exit `2`).
+- **Partial-run marker** (N-29) — a report that did not cover the whole gate
+  carries `partial: true` and `partialReasons` (JSON schema updated; the
+  envelope gets `partial` too), and every format says so: a leading line in
+  `pretty`, suite properties and `<system-out>` in `junit`, run properties
+  and an invocation notification in `sarif`, the heading and a note in
+  `markdown`, `Partial run, not the gate verdict` in `release`, a leading
+  warning in `github` and `azure`, a leading issue in `gitlab` and `sonar`.
+  Inside GitHub Actions the step outputs get `partial=true`. The library
+  gets `withPartial`, `isPartial`, `partialNote` and the `PartialReason` type
+  on `holdshort/report`, and `evaluate` keeps the marker.
 
 ### Changed
 

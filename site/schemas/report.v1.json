@@ -35,6 +35,10 @@
       "description": "Present when the run used `--fail-on warn`: `ok` then also counts warn rows that no baseline accepted. Absent means the default, `fail`.",
       "const": "warn"
     },
+    "partial": {
+      "description": "Present (`true`) when any run's report is partial (`report.partial`): `ok` then says only how the checks that ran ended, not that the gate is green.",
+      "type": "boolean"
+    },
     "runs": {
       "type": "array",
       "items": {
@@ -290,6 +294,10 @@
         "scopeOrUpdateSet"
       ]
     },
+    "PartialReason": {
+      "description": "Why a run is partial. `\"max-requests\"`: the request budget (`--max-requests`) was spent, so the run stopped before every check finished and the run exits `3`.",
+      "const": "max-requests"
+    },
     "PreflightReport": {
       "description": "Aggregate outcome of a full preflight run.",
       "type": "object",
@@ -334,6 +342,17 @@
         "seal": {
           "description": "The release seal (N-23): a digest of the gated update set or scope, for `holdshort verify`. Informational only: it never changes `ok`, `summary` or the exit code. Set by the CLI's `run` when a scope or an update set is configured; `runPreflight` never sets it (see `readReleaseSeal`).",
           "$ref": "#/$defs/ReleaseSeal"
+        },
+        "partial": {
+          "description": "`true` when the run did not cover the whole gate (N-29): its `ok` then says only how the checks that ran ended, never that the gate is green. Absent on a full run; never `false`. `partialReasons` says why.",
+          "type": "boolean"
+        },
+        "partialReasons": {
+          "description": "Why the run is partial; present exactly when `partial` is set.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartialReason"
+          }
         }
       },
       "required": [

@@ -70,8 +70,13 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
 - **`evaluate(report, opts?)`** → `Verdict`: the same pipeline over a report
   you already have (severity policy, then baseline, then the `failOn`
   threshold). Pure: no file system, network or `process` access.
-  `EvaluateOptions` is on `holdshort/report`. A `report.coverage` or
-  `report.seal` it is given is kept as it is.
+  `EvaluateOptions` is on `holdshort/report`. A `report.coverage`,
+  `report.seal` or partial marker (`report.partial`, `report.partialReasons`)
+  it is given is kept as it is.
+- **`withPartial(report, reasons)`** (`holdshort/report`) marks a report
+  [partial](reports.md#partial-runs); every reporter then says so.
+  `isPartial(report)` and `partialNote(report)` (the one-sentence note the
+  reporters print) read the marker.
 - **`readGateCoverage(ctx, checks, results)`** (`holdshort/report`) →
   `Promise<GateCoverage | undefined>`: the [coverage summary](reports.md#coverage-summary)
   the CLI adds to `run`. `runPreflight` and `runGate` never read it, so they

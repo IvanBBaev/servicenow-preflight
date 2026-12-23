@@ -6,6 +6,7 @@ import type { ReleaseArtifact, ReleaseContent } from "../release-content.js";
 import { errorTail } from "../summary.js";
 import type { PreflightReport } from "../types.js";
 import { escapeCodeSpan, escapeMarkdownCell } from "./markdown.js";
+import { isPartial, partialNote } from "./partial.js";
 
 /**
  * `--format release` (N-24): a Markdown summary of what a release contains,
@@ -101,6 +102,13 @@ function verdictLine(report: PreflightReport, failOn: FailOn | undefined) {
   const counts = `${String(pass)} passed, ${plural(warn, "warning")}, ${String(fail)} failed${errorTail(report.summary)}`;
   const threshold =
     failOn === "warn" ? " (`--fail-on warn`: warnings fail the gate)" : "";
+  // N-29: a partial run never shows a gate verdict, only how the checks that
+  // ran ended, and says why on the next line.
+  const note = partialNote(report);
+  if (note !== undefined) {
+    const ran = report.ok ? "✅ the checks that ran passed" : "❌ failed";
+    return `**Partial run, not the gate verdict: ${ran}** — ${counts}${threshold}\n\n> ⚠️ ${escapeMarkdownCell(note)}`;
+  }
   return `**Gate verdict: ${report.ok ? "✅ passed" : "❌ failed"}** — ${counts}${threshold}`;
 }
 
@@ -414,7 +422,8 @@ export function formatReleaseAll(
 ): string {
   const rollup = runs
     .map(
-      (r) => `**${escapeMarkdownCell(r.name)}** ${r.report.ok ? "✅" : "❌"}`,
+      (r) =>
+        `**${escapeMarkdownCell(r.name)}** ${r.report.ok ? "✅" : "❌"}${isPartial(r.report) ? " (partial)" : ""}`,
     )
     .join(" · ");
   return `${[rollup, ...runs.map((r) => block(r, opts))].join("\n\n")}\n`;

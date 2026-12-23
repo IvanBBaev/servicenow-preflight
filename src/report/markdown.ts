@@ -13,6 +13,7 @@ import {
 import { sanitizeText } from "../text.js";
 import { errorTail } from "../summary.js";
 import type { NamedReport } from "./junit.js";
+import { isPartial, partialNote } from "./partial.js";
 import { messageOf } from "./verdict.js";
 
 /** Options for the Markdown reporter. */
@@ -212,9 +213,12 @@ function block(
   const title = escapeMarkdownCell(opts?.title ?? DEFAULT_TITLE);
   const target = escapeMarkdownCell(instance ?? "preflight");
   const verdict = report.ok ? "✅ passed" : "❌ failed";
+  // N-29: a partial run's verdict covers only the checks that ran.
+  const note = partialNote(report);
   const { pass, warn, fail } = report.summary;
   const parts = [
-    `### ${title} — ${target} — ${verdict}`,
+    `### ${title} — ${target} — ${verdict}${note === undefined ? "" : " (partial run)"}`,
+    ...(note === undefined ? [] : [`> ⚠️ ${escapeMarkdownCell(note)}`]),
     `**${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}**`,
   ];
 
@@ -275,7 +279,8 @@ export function formatMarkdownAll(
 ): string {
   const rollup = named
     .map(
-      (n) => `**${escapeMarkdownCell(n.name)}** ${n.report.ok ? "✅" : "❌"}`,
+      (n) =>
+        `**${escapeMarkdownCell(n.name)}** ${n.report.ok ? "✅" : "❌"}${isPartial(n.report) ? " (partial)" : ""}`,
     )
     .join(" · ");
   const blocks = named.map((n) => block(n.report, n.name, opts));

@@ -177,7 +177,9 @@ in file order with its status, and each mapped check with its own status.
   status is the worst of its checks: `error`, then `failed`, then `not run`,
   then `warning`. A check with no row in the report (deselected with `--only`
   / `--skip`, left out by `--changed-since`, or not reached because the run
-  stopped) is `not run`. A check that skipped, warned or had its finding
+  stopped) is `not run`. In a run whose request budget ran out
+  (`--max-requests`) a passing check is `not run` too, since it may have met
+  a refused read, so no control passes there. A check that skipped, warned or had its finding
   accepted by a baseline is a `warning`. The summary line, for example
   "Controls: 2 of 3 passed (1 not run)", names every outcome that is not a
   pass.
@@ -357,6 +359,32 @@ npx holdshort run prod --update-set <sys_id> --output release=release.md
   names out of it keeps them out of every machine-readable artifact; library
   callers get the structured content from `readReleaseContent`.
 
+## Partial runs
+
+A run that did not cover the whole gate is **partial**: today, a run whose
+request budget ran out (`--max-requests`, see
+[Plan and request budget](cli.md#plan-and-request-budget)). Its `ok` says only
+how the checks that ran ended, never that the gate is green, and every format
+says so:
+
+| Format     | Where the partial marker is                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `pretty`   | a leading `!` line with the note, and `(partial run, not the gate's verdict)` after the summary      |
+| `json`     | `report.partial: true` and `report.partialReasons` per run, and `partial: true` on the envelope      |
+| `junit`    | the suite's `partial` and `partialReasons` properties, and the note in its `<system-out>`            |
+| `sarif`    | `properties.partial` / `partialReasons` on the run, and an invocation notification carrying the note |
+| `markdown` | `(partial run)` in the heading, the note as a quote below it, and `(partial)` in the `--all` roll-up |
+| `github`   | a leading `::warning title=holdshort partial run::` annotation, and a tail on the summary line       |
+| `azure`    | a leading `##vso[task.logissue type=warning;code=holdshort]` issue, and a tail on the summary line   |
+| `gitlab`   | a leading `minor` issue (`check_name` `holdshort`) carrying the note                                 |
+| `sonar`    | a leading `holdshort.warn` issue carrying the note                                                   |
+| `release`  | `Partial run, not the gate verdict` in place of `Gate verdict`, and the note below it                |
+
+`partialReasons` names why: `max-requests` (the budget was spent; the run also
+has a `preflight:max-requests` `error` row and exits `3`). A partial run's
+seal is incomplete, so `verify` refuses it. Inside GitHub Actions the step
+outputs get `partial=true` as well.
+
 ## JSON output
 
 `--format json` prints one envelope (plus a trailing newline):
@@ -383,7 +411,9 @@ is the registry name and is left out for an ad-hoc `--instance` run; `url` is
 the instance origin only, so credentials and paths never appear. `--timings`
 adds a `timings` object to each run. A run with an update set or a scope adds
 `report.coverage` (see [Coverage summary](#coverage-summary)) and
-`report.seal` (see [Release seal](#release-seal)). `drift`
+`report.seal` (see [Release seal](#release-seal)). A partial run adds
+`report.partial` and `report.partialReasons`, and the envelope's `partial`
+(see [Partial runs](#partial-runs)). `drift`
 prints the same envelope with one run. `schemaVersion` changes only on a
 breaking shape change.
 

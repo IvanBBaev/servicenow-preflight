@@ -98,6 +98,10 @@ export function evaluate(
     ...decided,
     ...(raw.coverage !== undefined ? { coverage: raw.coverage } : {}),
     ...(raw.seal !== undefined ? { seal: raw.seal } : {}),
+    // N-29: a partial run stays partial whatever the policy or baseline say.
+    ...(raw.partial === true
+      ? { partial: true, partialReasons: [...(raw.partialReasons ?? [])] }
+      : {}),
   };
   let baselined = 0;
   let expired = 0;

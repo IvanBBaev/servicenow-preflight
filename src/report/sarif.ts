@@ -13,6 +13,7 @@ import {
   statusOf,
   type ReportFormatOptions,
 } from "./verdict.js";
+import { partialNote, partialReasonsOf } from "./partial.js";
 
 /** SARIF result severity levels we emit (a subset of the spec's enum). */
 type SarifLevel = "error" | "warning";
@@ -256,6 +257,30 @@ function ruleFor(
 }
 
 /**
+ * N-29: the run members that mark a partial report: `properties.partial` and
+ * `properties.partialReasons` for tools, and an invocation whose
+ * notification carries the note. A run that spent its request budget did not
+ * finish, so its invocation is not `executionSuccessful`.
+ */
+function partialRun(report: PreflightReport): Record<string, unknown> {
+  const note = partialNote(report);
+  if (note === undefined) return {};
+  const reasons = partialReasonsOf(report);
+  const stopped = reasons.includes("max-requests");
+  return {
+    invocations: [
+      {
+        executionSuccessful: !stopped,
+        toolExecutionNotifications: [
+          { level: stopped ? "error" : "warning", message: { text: note } },
+        ],
+      },
+    ],
+    properties: { partial: true, partialReasons: reasons },
+  };
+}
+
+/**
  * Format a {@link PreflightReport} as a SARIF 2.1.0 JSON string (for
  * code-scanning / GitHub Advanced Security ingestion).
  *
@@ -329,6 +354,7 @@ export function formatSarif(
         },
         results,
         ...(taxonomy ? { taxonomies: [taxonomy] } : {}),
+        ...partialRun(report),
       },
     ],
   };

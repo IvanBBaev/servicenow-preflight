@@ -194,6 +194,7 @@
 ./report type MappedControl
 ./report type MarkdownOptions
 ./report type NamedReport
+./report type PartialReason
 ./report value REPORT_SCHEMA_VERSION
 ./report type ReleaseArtifact
 ./report type ReleaseContent
@@ -244,7 +245,9 @@
 ./report value formatSonarIssuesAll
 ./report value formatTimings
 ./report value gateCoverage
+./report value isPartial
 ./report value parseControlMapping
+./report value partialNote
 ./report value readBaseline
 ./report value readGateCoverage
 ./report value readReleaseContent
@@ -254,6 +257,7 @@
 ./report value toEnvelope
 ./report value verifySeal
 ./report value withCoverage
+./report value withPartial
 ./report value withSeal
 ./report value writeBaseline
 ./state value APP_VERSION_CHECK

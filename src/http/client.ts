@@ -320,6 +320,14 @@ export class SnNetworkError extends SnError {
  */
 export class SnReplayMissError extends SnNetworkError {}
 
+/**
+ * N-29: the run's request budget (`--max-requests`) was spent, so the client
+ * refused to send the request. It is an `SnNetworkError` so every check still
+ * fails closed on it; the CLI also marks the whole run partial and exits `3`,
+ * whatever a check made of the refusal (see `RequestBudget`).
+ */
+export class SnBudgetError extends SnNetworkError {}
+
 /** The instance returned a non-2xx HTTP status (other than 401/403). */
 export class SnHttpError extends SnError {
   readonly status: number;
@@ -505,10 +513,27 @@ export const TRANSPORT_WRAP: unique symbol = Symbol("snpf.transportWrap");
  */
 export const CLOCK: unique symbol = Symbol("snpf.clock");
 
-/** {@link SnClientConfig} plus the internal transport and clock seams. */
+/**
+ * N-29: the internal request-budget seam. A config carrying this key counts
+ * every request the client sends (each page, each retry, each OAuth token
+ * request, each CI/CD poll) against the budget, and refuses the request with
+ * {@link SnBudgetError} once it is spent. The caller keeps the budget, so it
+ * can tell afterwards that a request was refused even when a check turned
+ * the refusal into a pass. Not exported from `src/index.ts`.
+ */
+export const REQUEST_BUDGET: unique symbol = Symbol("snpf.requestBudget");
+
+/** The request budget a client counts against ({@link REQUEST_BUDGET}). */
+export interface RequestCounter {
+  /** Count one request, or throw {@link SnBudgetError} when spent. */
+  take(): void;
+}
+
+/** {@link SnClientConfig} plus the internal transport, clock and budget seams. */
 export type InternalClientConfig = SnClientConfig & {
   [TRANSPORT_WRAP]?: (inner: Transport) => Transport;
   [CLOCK]?: Clock;
+  [REQUEST_BUDGET]?: RequestCounter;
 };
 
 /**
@@ -1059,6 +1084,8 @@ async function acquireToken(
       // rejects here and must surface as SnNetworkError, not escape unmapped.
       text = await res.text();
     } catch (cause) {
+      // N-29: a refused request never reached the endpoint; keep its text.
+      if (cause instanceof SnBudgetError) throw cause;
       const err = cause instanceof Error ? cause : new Error(String(cause));
       const timedOut = err.name === "TimeoutError" || err.name === "AbortError";
       throw new SnNetworkError(
@@ -2097,7 +2124,16 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
     return proxiedNodeRequest(url, init, proxy, cfg.tls);
   };
   const wrap = (cfg as InternalClientConfig)[TRANSPORT_WRAP];
-  const transport: Transport = wrap ? wrap(composed) : composed;
+  const wrapped: Transport = wrap ? wrap(composed) : composed;
+  // N-29: the budget counts outside the record / replay seam, so a refused
+  // request is never recorded and a replay spends the budget like a live run.
+  const budget = (cfg as InternalClientConfig)[REQUEST_BUDGET];
+  const transport: Transport = budget
+    ? async (url, init) => {
+        budget.take();
+        return wrapped(url, init);
+      }
+    : wrapped;
   const authProvider = buildAuthProvider(
     cfg.auth,
     transport,
@@ -2187,6 +2223,8 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
           limiter?.pause(retryAfterMs(resHeaders["retry-after"], clock.now()));
         }
       } catch (cause) {
+        // N-29: a refused request never reached the instance; keep its text.
+        if (cause instanceof SnBudgetError) throw cause;
         const err = cause instanceof Error ? cause : new Error(String(cause));
         const timedOut =
           err.name === "TimeoutError" || err.name === "AbortError";
@@ -2388,6 +2426,7 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
       } catch (err) {
         if (
           !signal?.aborted &&
+          !(err instanceof SnBudgetError) &&
           (err instanceof SnHttpError || err instanceof SnNetworkError) &&
           (consecutiveErrors += 1) <= CICD_POLL_ERROR_TOLERANCE
         ) {

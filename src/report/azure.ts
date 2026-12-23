@@ -3,6 +3,7 @@ import { MAX_MESSAGE_LENGTH, sanitizeText } from "../text.js";
 import { summaryLine } from "./github.js";
 import { nonPassRows } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
+import { partialNote } from "./partial.js";
 import { messageOf, type ReportFormatOptions } from "./verdict.js";
 
 /**
@@ -54,6 +55,15 @@ function issues(
         commandText(
           `holdshort: the run${where} failed, but no row in the report says why; see the job log.`,
         ),
+    );
+  }
+  // N-29: a partial run leads with a warning that says so.
+  const note = partialNote(report);
+  if (note !== undefined) {
+    const where = instance ? ` (${instance})` : "";
+    lines.unshift(
+      `##vso[task.logissue type=warning;code=holdshort]` +
+        commandText(`holdshort${where}: ${note}`),
     );
   }
   return lines;

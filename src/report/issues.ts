@@ -6,6 +6,7 @@ import type {
 } from "../types.js";
 import { messageOf, renderedStatus, statusOf } from "./verdict.js";
 import type { ReportFormatOptions } from "./verdict.js";
+import { partialNote } from "./partial.js";
 
 /** A rendered status that is reported: everything but `pass`. */
 export type IssueStatus = Exclude<CheckStatus, "pass">;
@@ -55,7 +56,8 @@ export interface ReportIssue {
  * non-pass finding, plus the row's own issue when no finding carries the
  * row's status (so the verdict that gated is still reported) or when the
  * runner dropped findings past its cap. A report that is not `ok` but has no
- * non-pass row yields one synthetic `fail` issue saying so.
+ * non-pass row yields one synthetic `fail` issue saying so. A partial report
+ * (N-29) leads with a `warn` issue carrying the partial-run note.
  */
 export function reportIssues(
   report: PreflightReport,
@@ -101,6 +103,11 @@ export function reportIssues(
         "The run failed, but no row in the report says why; see the job log.",
       synthetic: true,
     });
+  }
+  // N-29: a partial run leads with an issue that says so.
+  const note = partialNote(report);
+  if (note !== undefined) {
+    out.unshift({ check: "holdshort", status: "warn", message: note });
   }
   return out;
 }

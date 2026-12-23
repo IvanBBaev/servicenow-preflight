@@ -152,8 +152,8 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   },
   // Output.
   {
-    flags: "--format <fmt>",
-    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar, release",
+    flags: "--format <fmt>, --json",
+    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar, release (--json: json)",
     commands: ["run"],
   },
   {
@@ -169,7 +169,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--json",
     desc: "Shorthand for --format json",
-    commands: ["run", "demo", "drift", "doctor", "list", "explain", "order"],
+    commands: ["demo", "drift", "doctor", "list", "explain", "order"],
   },
   {
     flags: "--output <fmt>=<path>",
@@ -232,7 +232,17 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     desc: "Do not share reads between checks (env SNPF_CACHE=0)",
     commands: ["run"],
   },
+  {
+    flags: "--max-requests <n>",
+    desc: "Stop after n requests per instance (partial, exit 3)",
+    commands: ["run"],
+  },
   // Diagnostics and offline runs.
+  {
+    flags: "--plan",
+    desc: "Show the checks, tables and roles; make no request",
+    commands: ["run"],
+  },
   {
     flags: "--trace <path>",
     desc: "Write a local NDJSON trace (env SNPF_TRACE)",
@@ -359,10 +369,7 @@ interface CommandHelp {
 
 const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
   run: {
-    usage: [
-      "run [env] [options]",
-      "[env] [options]      (run is the default command)",
-    ],
+    usage: ["run [env] [options]   (or: holdshort [env] [options])"],
     summary: "Run the checks against an instance and print a report.",
     env: "SNPF_INSTANCE, SNPF_SCOPE, SNPF_UPDATE_SET, SNPF_PRECEDENCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
     examples: [
@@ -537,7 +544,9 @@ const EXIT_CODES_HELP = `Exit codes
      manifest file, a drift manifest that was never synced)
   3  a runtime error: the tool could not run (a network or HTTP failure
      outside the checks, e.g. during sync; an unreadable or unwritable file;
-     an unexpected crash). Failures inside a check are fail rows (exit 1)
+     an unexpected crash). Failures inside a check are fail rows (exit 1).
+     Also a run whose --max-requests budget was spent: its partial report
+     is printed first and never passes
   130 interrupted (Ctrl-C): the partial report is printed first; checks cut
      short or never started fail as aborted
 

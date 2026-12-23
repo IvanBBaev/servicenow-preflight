@@ -14,6 +14,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { defaultChecks } from "./checks/index.js";
 import { closestNames } from "./catalogue.js";
 import { UsageError } from "./config.js";
+import { partialReasonsOf } from "./report/partial.js";
 import type { CheckStatus, PreflightReport } from "./types.js";
 
 /** The largest mapping file read (1 MiB). */
@@ -85,15 +86,22 @@ function known(status: unknown): CheckStatus {
  * The state of every mapped control in `report`. A check's status is the
  * worst of its rows (a name can repeat); a check with no row is `not run`.
  * A control is `pass` only when all of its checks passed, so a skipped,
- * deselected, errored or warned check never reads as satisfied.
+ * deselected, errored or warned check never reads as satisfied. In a report
+ * whose request budget ran out (`partialReasons` has `max-requests`) a
+ * passing row counts as `not run`, so no control passes there.
  */
 export function controlStates(
   report: PreflightReport,
   mapping: ControlMapping,
 ): ControlState[] {
-  const worst = new Map<string, CheckStatus>();
+  // N-29: in a run whose request budget ran out, a check may have caught a
+  // refused read and passed anyway, so no pass of it is trusted: `not run`.
+  const spent = partialReasonsOf(report).includes("max-requests");
+  const worst = new Map<string, MappedCheckStatus>();
   for (const row of report.results) {
-    const status = known(row.status);
+    const seen = known(row.status);
+    const status: MappedCheckStatus =
+      spent && seen === "pass" ? "not run" : seen;
     const before = worst.get(row.name);
     if (before === undefined || rank(status) < rank(before)) {
       worst.set(row.name, status);

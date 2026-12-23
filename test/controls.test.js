@@ -171,6 +171,33 @@ test("controlStates passes a control only when every mapped check passed", () =>
   ]);
 });
 
+test("N-29: no control passes in a run whose request budget ran out", () => {
+  const report = {
+    ok: false,
+    partial: true,
+    partialReasons: ["max-requests"],
+    summary: { pass: 1, warn: 0, fail: 0, error: 1 },
+    results: [
+      { name: "table-crud-acl", status: "pass", message: "ok" },
+      {
+        name: "preflight:max-requests",
+        status: "error",
+        kind: "runner",
+        message: "spent",
+      },
+    ],
+  };
+  const mapping = parseControlMapping('{"A":["table-crud-acl"]}', KNOWN);
+  const [state] = controlStates(report, mapping);
+  assert.equal(state.status, "not run");
+  assert.deepEqual(state.checks, [
+    { name: "table-crud-acl", status: "not run" },
+  ]);
+  // The same row in a full run passes.
+  const full = { ...report, partial: undefined, partialReasons: undefined };
+  assert.equal(controlStates(full, mapping)[0].status, "pass");
+});
+
 test("the control mapping is part of the public report API", () => {
   assert.equal(api.parseControlMapping, parseControlMapping);
   assert.equal(api.controlStates, controlStates);

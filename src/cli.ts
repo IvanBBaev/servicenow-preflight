@@ -70,10 +70,18 @@ import {
   MAX_TIMER_MS,
   SnAuthError,
   SnError,
+  REQUEST_BUDGET,
+  SnBudgetError,
   TRANSPORT_WRAP,
   type InternalClientConfig,
   type SnClient,
 } from "./http/client.js";
+import { anySignal } from "./http/abort.js";
+import {
+  applyRequestBudget,
+  MAX_REQUEST_BUDGET,
+  RequestBudget,
+} from "./http/budget.js";
 import { createRecorder, type Recorder } from "./fixtures/record.js";
 import {
   indexPath,
@@ -110,6 +118,7 @@ import { readSealedRun, SealReportError } from "./seal-report.js";
 import { formatOrderPlan, readCommitPlan } from "./order.js";
 import { readControlMapping, type ControlMapping } from "./controls.js";
 import { CWE_NAMES } from "./cwe.js";
+import { formatPlan, formatPlanJson, planRun, type RunPlan } from "./plan.js";
 import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
@@ -129,6 +138,7 @@ import {
   type AnchoredReportOptions,
 } from "./report/issues.js";
 import { formatSarif } from "./report/sarif.js";
+import { isPartial, partialNote, withPartial } from "./report/partial.js";
 import {
   formatJson,
   reportUrl,
@@ -156,6 +166,7 @@ import {
   loadManifest,
   withManifestLock,
   writeManifest,
+  type StateManifest,
 } from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
 import { errorTail, summarizeResults } from "./summary.js";
@@ -260,6 +271,7 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--max-inflight",
   "--rps",
   "--controls",
+  "--max-requests",
 ]);
 /**
  * Value flags whose parser took an empty value as "unset" or passed it on
@@ -276,6 +288,7 @@ const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
   "--max-inflight",
   "--rps",
   "--controls",
+  "--max-requests",
 ]);
 const SHORT_FLAGS: Readonly<Record<string, string>> = {
   "-i": "--instance",
@@ -318,6 +331,13 @@ interface ParsedArgs {
   rps?: number;
   /** `run`: checks run at once; `SNPF_CONCURRENCY` otherwise (default 4). */
   concurrency?: number;
+  /**
+   * `run`: `--max-requests <n>` — the most requests the run may send to each
+   * instance (N-29); when spent, the run stops, is partial and exits 3.
+   */
+  maxRequests?: number;
+  /** `run`: `--plan` — print what the run would do, without any request (N-29). */
+  plan: boolean;
   /** `run`: `--no-cache` — fetch every read, even a repeated one (F-X-2). */
   noCache: boolean;
   /** `run`: `--timings` — per-check request and timing counts (F-X-5). */
@@ -533,6 +553,21 @@ function parseBudget(value: string, flag: string): number {
   return ms;
 }
 
+/**
+ * Parse `--max-requests`: a whole number from 1 to {@link MAX_REQUEST_BUDGET}
+ * (N-29). Anything else is a usage error.
+ */
+function parseMaxRequests(value: string): number {
+  const text = value.trim();
+  const n = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_REQUEST_BUDGET) {
+    throw new UsageError(
+      `Invalid --max-requests "${value}": it must be a whole number from 1 to ${String(MAX_REQUEST_BUDGET)}.`,
+    );
+  }
+  return n;
+}
+
 /** Default check concurrency the CLI applies when neither flag nor env sets one. */
 const DEFAULT_CONCURRENCY = 4;
 
@@ -596,6 +631,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     allowInsecureHttp: false,
     allowConfigCode: false,
     noCache: false,
+    plan: false,
     timings: false,
     recordRaw: false,
     outputs: [],
@@ -832,6 +868,12 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--no-cache":
         args.noCache = true;
         break;
+      case "--plan":
+        args.plan = true;
+        break;
+      case "--max-requests":
+        args.maxRequests = parseMaxRequests(takeValue(arg));
+        break;
       case "--no-summary":
         args.noSummary = true;
         break;
@@ -931,6 +973,10 @@ function parseArgs(argv: string[]): ParsedArgs {
             "maxInFlight",
             arg.slice("--max-inflight=".length),
             "--max-inflight",
+          );
+        } else if (arg?.startsWith("--max-requests=")) {
+          args.maxRequests = parseMaxRequests(
+            arg.slice("--max-requests=".length),
           );
         } else if (arg?.startsWith("--rps=")) {
           args.rps = parseRequestLimit(
@@ -1295,16 +1341,22 @@ function render(
     case "sarif":
       return formatSarif(report, undefined, opts);
     default: {
+      // N-29: a partial run says so before and after the rows.
+      const note = partialNote(report);
+      const lines =
+        note === undefined ? [] : [`${STATUS_ICON.warn} ${note}`, ""];
       // RR-32: same-input skips fold into one line naming the fix once.
-      const lines = prettyResultLines(
-        report.results,
-        (r) => `${STATUS_ICON[r.status]} ${r.name}: ${r.message}`,
-        STATUS_ICON.warn,
+      lines.push(
+        ...prettyResultLines(
+          report.results,
+          (r) => `${STATUS_ICON[r.status]} ${r.name}: ${r.message}`,
+          STATUS_ICON.warn,
+        ),
       );
       const { pass, warn, fail } = report.summary;
       lines.push("");
       lines.push(
-        `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}`,
+        `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}${note === undefined ? "" : " (partial run, not the gate's verdict)"}`,
       );
       const covered = coverageLine(report.coverage);
       if (covered) {
@@ -1414,9 +1466,16 @@ function renderAll(
       (r) => `== ${r.name} ==\n${render(r.report, "pretty").trimEnd()}`,
     );
     const failed = reports.filter((r) => !r.report.ok).map((r) => r.name);
+    const partial = reports
+      .filter((r) => isPartial(r.report))
+      .map((r) => r.name);
+    const partialTail =
+      partial.length > 0
+        ? ` Partial run on: ${partial.join(", ")} (not the gate's verdict).`
+        : "";
     const rollup = ok
-      ? `All ${reports.length} instance(s) passed.`
-      : `Failed on: ${failed.join(", ")}`;
+      ? `All ${reports.length} instance(s) passed.${partialTail}`
+      : `Failed on: ${failed.join(", ")}${partialTail ? `.${partialTail}` : ""}`;
     return `${blocks.join("\n\n")}\n\n${rollup}\n`;
   }
   if (format === "markdown") {
@@ -2076,17 +2135,32 @@ function missingInstanceRow(
   };
 }
 
-async function runOneInstance(
+/** What `run` resolved for one instance before it builds a client. */
+interface ResolvedRun {
+  loaded: LoadedConfig;
+  instanceUrl: string | undefined;
+  scope: string | undefined;
+  manifest: StateManifest | undefined;
+  policy: SeverityPolicy;
+  checkOptions: Record<string, Record<string, unknown>> | undefined;
+  /** The checks the policy turns off (also in `select.skip`). */
+  offByPolicy: string[];
+  /** `--only` / `--skip`, else the config's `select`, plus `offByPolicy`. */
+  select: { only?: string[]; skip?: string[] };
+}
+
+/**
+ * The configuration, target and selection of one instance's run, validated
+ * as `run` validates them (exit 2 on a config error). Local only: it reads
+ * the config file, the environment and the instance's manifest, and makes no
+ * request, so `run --plan` (N-29) resolves exactly what the run would.
+ */
+async function resolveRun(
   target: RunTarget,
   args: ParsedArgs,
   cwd: string,
-  trace: TraceSink = {},
-): Promise<InstanceRun> {
-  // F-X-6: a replay needs no credentials, so none are resolved.
-  const replay =
-    args.replayDir !== undefined
-      ? openRecording(resolve(cwd, args.replayDir), args.replayDir)
-      : undefined;
+  replay: ReplayInfo | undefined,
+): Promise<ResolvedRun> {
   const loaded = await loadConfig(cwd, {
     configPath: args.configPath,
     envPrefix: target.envPrefix,
@@ -2145,6 +2219,31 @@ async function runOneInstance(
     skip:
       offByPolicy.length > 0 ? [...(baseSkip ?? []), ...offByPolicy] : baseSkip,
   };
+  return {
+    loaded,
+    instanceUrl,
+    scope,
+    manifest,
+    policy,
+    checkOptions,
+    offByPolicy,
+    select,
+  };
+}
+
+async function runOneInstance(
+  target: RunTarget,
+  args: ParsedArgs,
+  cwd: string,
+  trace: TraceSink = {},
+): Promise<InstanceRun> {
+  // F-X-6: a replay needs no credentials, so none are resolved.
+  const replay =
+    args.replayDir !== undefined
+      ? openRecording(resolve(cwd, args.replayDir), args.replayDir)
+      : undefined;
+  const { loaded, instanceUrl, scope, manifest, policy, checkOptions, select } =
+    await resolveRun(target, args, cwd, replay);
 
   // Resolve the baseline before any network call, so a missing or malformed
   // file (or a refused overwrite) is a usage error up front, not after a run.
@@ -2210,6 +2309,21 @@ async function runOneInstance(
     const transport = replayTransport(resolve(cwd, replayDir));
     clientConfig[TRANSPORT_WRAP] = () => transport;
   }
+  // N-29: one budget per instance; its first refused request stops the run,
+  // so the checks still waiting do not start.
+  const spent = new AbortController();
+  const budget =
+    args.maxRequests !== undefined
+      ? new RequestBudget(args.maxRequests, () => {
+          spent.abort(
+            new DOMException(
+              "The request budget (--max-requests) is spent.",
+              "AbortError",
+            ),
+          );
+        })
+      : undefined;
+  if (budget) clientConfig[REQUEST_BUDGET] = budget;
   const http = buildClient(clientConfig, args, loaded);
 
   const ctx: PreflightContext = {
@@ -2235,15 +2349,26 @@ async function runOneInstance(
         `--changed-since needs an update set or a scope to read changes from: ${INPUT_HINT.scopeOrUpdateSet}.`,
       );
     }
-    incremental = await planIncremental(
-      ctx,
-      selectChecks(defaultChecks, select),
-      args.changedSince,
-      {
-        known: declaredTables(defaultChecks),
-        ...(target.name ? { label: target.name } : {}),
-      },
-    );
+    try {
+      incremental = await planIncremental(
+        ctx,
+        selectChecks(defaultChecks, select),
+        args.changedSince,
+        {
+          known: declaredTables(defaultChecks),
+          ...(target.name ? { label: target.name } : {}),
+        },
+      );
+    } catch (err) {
+      // N-29: a budget spent on the change read leaves nothing to run; the
+      // report is the budget row alone (exit 3).
+      if (budget?.spent !== true) throw err;
+      incremental = {
+        skip: [],
+        empty: true,
+        preamble: `Incremental${target.name ? ` (${target.name})` : ""}: the request budget (--max-requests) was spent while reading the changes; no check ran.`,
+      };
+    }
     process.stderr.write(`${incremental.preamble}\n`);
     if (incremental.skip.length > 0) {
       select.skip = [...(select.skip ?? []), ...incremental.skip];
@@ -2285,7 +2410,7 @@ async function runOneInstance(
     raw = incremental?.empty
       ? summarizeResults([])
       : await runPreflight(ctx, defaultChecks, {
-          signal: interrupt.signal,
+          signal: anySignal([interrupt.signal, spent.signal]) ?? spent.signal,
           concurrency:
             args.concurrency ?? loaded.concurrency ?? DEFAULT_CONCURRENCY,
           ...(timeoutMs !== undefined ? { timeoutMs } : {}),
@@ -2299,7 +2424,9 @@ async function runOneInstance(
   // N-22: the coverage summary reads after the checks (and before the
   // recording closes); it never adds a row or changes the verdict.
   const coverage =
-    (replay || instanceUrl?.trim()) && !interrupt.signal.aborted
+    (replay || instanceUrl?.trim()) &&
+    !interrupt.signal.aborted &&
+    budget?.spent !== true
       ? await readGateCoverage(ctx, defaultChecks, raw.results)
       : undefined;
   // N-24: the release content is read only for the release format, after the
@@ -2313,9 +2440,14 @@ async function runOneInstance(
           ctx,
           "the run was interrupted, so the release was not read",
         )
-      : !replay && !instanceUrl?.trim()
-        ? unreadRelease(ctx, "no instance URL resolved")
-        : await readReleaseContent(ctx);
+      : budget?.spent === true
+        ? unreadRelease(
+            ctx,
+            "the request budget (--max-requests) was spent, so the release was not read",
+          )
+        : !replay && !instanceUrl?.trim()
+          ? unreadRelease(ctx, "no instance URL resolved")
+          : await readReleaseContent(ctx);
   if (incremental?.row)
     raw = summarizeResults([...raw.results, incremental.row]);
   recorder?.finish({
@@ -2325,12 +2457,21 @@ async function runOneInstance(
   const noInstance = !replay && !instanceUrl?.trim();
   const instanceRow = noInstance ? missingInstanceRow(raw, policy) : undefined;
   if (instanceRow) raw = summarizeResults([...raw.results, instanceRow]);
+  // N-29: decided from the budget alone, never from the rows: a check may
+  // have caught a refused request and still returned pass or warn.
+  const overBudget = budget?.spent === true;
+  raw = applyRequestBudget(raw, budget);
   const seal = interrupt.signal.aborted
     ? unsealedRelease(
         ctx,
         "the run was interrupted, so the release was not gated in full",
       )
-    : sealed;
+    : overBudget
+      ? unsealedRelease(
+          ctx,
+          "the request budget (--max-requests) was spent, so the release was not gated in full",
+        )
+      : sealed;
   raw = withSeal(withCoverage(raw, coverage), seal);
   const failOn: FailOn =
     args.failOn ?? loaded.failOn ?? loaded.config.failOn ?? "fail";
@@ -2413,6 +2554,17 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
       "--record and --replay hold one instance; run them without --all.",
     );
   }
+  if (args.maxRequests !== undefined && args.writeBaseline !== undefined) {
+    throw new UsageError(
+      "--max-requests and --write-baseline cannot be combined: a run that stops when its budget is spent would record a partial baseline.",
+    );
+  }
+  if (args.plan) {
+    assertPlanArgs(args);
+    const registry = await loadRegistry(cwd, args.registryPath);
+    await commandPlan(resolveRunTargets(args, registry), args, cwd);
+    return;
+  }
   // CLI-7: a sink that cannot be written, or a malformed SNPF_SUMMARY, is a
   // usage error before the run, not a crash after the report.
   assertWritableOutputs(args, cwd);
@@ -2451,6 +2603,88 @@ function loadControls(
   return readControlMapping(
     resolve(cwd, args.controlsPath),
     defaultChecks.map((c) => c.name),
+  );
+}
+
+/**
+ * `run --plan` (N-29) prints a plan, not a report, and makes no request:
+ * refuse what would write a file, need the network or render a report.
+ */
+function assertPlanArgs(args: ParsedArgs): void {
+  const refused: [boolean, string][] = [
+    [args.recordDir !== undefined || args.recordRaw, "--record"],
+    [args.replayDir !== undefined, "--replay"],
+    [args.tracePath !== undefined, "--trace"],
+    [args.timings, "--timings"],
+    [args.outputs.length > 0, "--output"],
+    [args.writeBaseline !== undefined, "--write-baseline"],
+    // N-27: a plan runs no check, so it cannot say how a control stands.
+    [args.controlsPath !== undefined, "--controls"],
+  ];
+  const given = refused.filter(([set]) => set).map(([, flag]) => flag);
+  if (given.length > 0) {
+    throw new UsageError(
+      `${given.join(", ")} cannot be combined with --plan: the plan makes no request and writes no report.`,
+    );
+  }
+  if (args.format !== "pretty" && args.format !== "json") {
+    throw new UsageError(
+      `--plan prints a plan, not a report: use --format pretty or json (got ${args.format}).`,
+    );
+  }
+}
+
+/**
+ * `run --plan` (N-29): resolve each target as `run` would (config errors are
+ * exit 2 here too), then print what the run would do. No client is built and
+ * no request is made; the exit code is 0, and no GitHub output or summary is
+ * written, because a plan is not a verdict.
+ */
+async function commandPlan(
+  targets: readonly RunTarget[],
+  args: ParsedArgs,
+  cwd: string,
+): Promise<void> {
+  const plans: RunPlan[] = [];
+  for (const target of targets) {
+    const resolved = await resolveRun(target, args, cwd, undefined);
+    const { loaded, select } = resolved;
+    plans.push(
+      planRun({
+        checks: defaultChecks,
+        ctx: {
+          instanceUrl: resolved.instanceUrl,
+          auth: loaded.auth,
+          tls: loaded.tls,
+          scope: resolved.scope,
+          updateSetId: args.updateSet?.trim() || loaded.config.updateSetId,
+          instance: target.name,
+          manifest: resolved.manifest,
+          options: loaded.config.options,
+          ...(resolved.checkOptions
+            ? { checkOptions: resolved.checkOptions }
+            : {}),
+        },
+        select,
+        offByPolicy: resolved.offByPolicy,
+        source: {
+          only: args.only ? "--only" : "select.only in the config file",
+          skip: args.skip ? "--skip" : "select.skip in the config file",
+        },
+        ...(args.changedSince !== undefined
+          ? { changedSince: args.changedSince }
+          : {}),
+        ...(args.maxRequests !== undefined
+          ? { maxRequests: args.maxRequests }
+          : {}),
+      }),
+    );
+  }
+  process.exitCode = 0;
+  process.stdout.write(
+    args.format === "json"
+      ? formatPlanJson(plans, readVersion())
+      : formatPlan(plans),
   );
 }
 
@@ -2611,7 +2845,15 @@ async function runTargets(
   }
 
   const reports = runs.map((r) => r.report);
-  const verdict = reports.every((r) => r.ok) ? 0 : 1;
+  // N-29: a spent request budget is a run that could not finish: exit 3,
+  // above any check verdict, on any instance of an `--all` run.
+  const verdict = reports.some((r) =>
+    r.partialReasons?.includes("max-requests"),
+  )
+    ? UNFINISHED
+    : reports.every((r) => r.ok)
+      ? 0
+      : 1;
   deliver(verdict, renderAs(args.format), [
     ...outputSinks(args, cwd, renderAs),
     ...gitHubSinks(args, reports, () => renderAs("markdown")),
@@ -2620,6 +2862,9 @@ async function runTargets(
   writeCoverage(args.format, runs);
   writeFailOnNote(runs);
 }
+
+/** The exit code of a run that could not finish (N-29: budget spent). */
+const UNFINISHED = 3;
 
 /** What the release reporter renders for one instance's run (N-24). */
 function releaseRun(run: InstanceRun): ReleaseRun {
@@ -2656,15 +2901,20 @@ async function runInstanceRow(
   } catch (err) {
     if (err instanceof UsageError) throw err;
     const message = err instanceof Error ? err.message : String(err);
+    const stopped = summarizeResults([
+      {
+        name: "preflight",
+        status: "error",
+        kind: "runner",
+        message: `The run on this instance stopped: ${message}`,
+      },
+    ]);
     return {
-      report: summarizeResults([
-        {
-          name: "preflight",
-          status: "error",
-          kind: "runner",
-          message: `The run on this instance stopped: ${message}`,
-        },
-      ]),
+      // N-29: a refusal that escaped the run still makes it partial (exit 3).
+      report:
+        err instanceof SnBudgetError
+          ? withPartial(stopped, ["max-requests"])
+          : stopped,
       ...(target.instanceUrl ? { url: target.instanceUrl } : {}),
       failOn: args.failOn ?? "fail",
       ...(wantsRelease(args)
@@ -3446,6 +3696,11 @@ async function main(): Promise<void> {
   if (args.command !== "run" && args.changedSince !== undefined) {
     throw new UsageError(
       `--changed-since applies to run only, not ${args.command}.`,
+    );
+  }
+  if (args.command !== "run" && (args.plan || args.maxRequests !== undefined)) {
+    throw new UsageError(
+      `--plan / --max-requests apply to run only, not ${args.command}.`,
     );
   }
   // N-24: the release format describes the release a run gates; no other

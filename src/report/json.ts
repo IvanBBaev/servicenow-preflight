@@ -39,6 +39,12 @@ export interface ReportEnvelope {
    * rows that no baseline accepted. Absent means the default, `fail`.
    */
   failOn?: "warn";
+  /**
+   * Present (`true`) when any run's report is partial (`report.partial`):
+   * `ok` then says only how the checks that ran ended, not that the gate is
+   * green.
+   */
+  partial?: boolean;
   runs: ReportRun[];
 }
 
@@ -74,6 +80,7 @@ export function toEnvelope(
     tool: { name: "holdshort", version: opts.version },
     generatedAt: (opts.now ?? new Date()).toISOString(),
     ok: runs.every((r) => r.report.ok),
+    ...(runs.some((r) => r.report.partial === true) ? { partial: true } : {}),
     runs: runs.map((r) => {
       const url = reportUrl(r.url);
       return {

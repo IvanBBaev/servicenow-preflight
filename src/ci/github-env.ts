@@ -23,7 +23,8 @@ export function appendSummary(env: GitHubEnv, markdown: string): boolean {
 
 /**
  * Append `ok=`, `pass=`, `warn=`, `fail=` and `error=` lines (summed over `reports`) to
- * the file `GITHUB_OUTPUT` names, in GitHub's `key=value` env-file format.
+ * the file `GITHUB_OUTPUT` names, in GitHub's `key=value` env-file format,
+ * plus `partial=true` when any report is partial (N-29).
  * Returns whether it wrote anything.
  */
 export function appendOutputs(
@@ -40,9 +41,14 @@ export function appendOutputs(
     total.error += summary.error;
   }
   const ok = reports.every((r) => r.ok);
+  // N-29: `partial=true` only when a report is partial, so `ok` is never
+  // read as the gate's verdict for such a run.
+  const partial = reports.some((r) => r.partial === true)
+    ? "partial=true\n"
+    : "";
   appendFileSync(
     path,
-    `ok=${ok}\npass=${total.pass}\nwarn=${total.warn}\nfail=${total.fail}\nerror=${total.error}\n`,
+    `ok=${ok}\npass=${total.pass}\nwarn=${total.warn}\nfail=${total.fail}\nerror=${total.error}\n${partial}`,
   );
   return true;
 }

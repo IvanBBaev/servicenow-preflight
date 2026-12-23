@@ -2,6 +2,7 @@ import type { CheckResult, PreflightReport } from "../types.js";
 import { errorTail } from "../summary.js";
 import { nonPassRows, type IssueStatus } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
+import { isPartial, partialNote } from "./partial.js";
 import {
   messageOf,
   renderedStatus,
@@ -44,9 +45,19 @@ function annotations(
   instance: string | undefined,
   opts: ReportFormatOptions | undefined,
 ): string[] {
-  return nonPassRows(report, opts).map(({ result, status }) =>
+  const rows = nonPassRows(report, opts).map(({ result, status }) =>
     annotation(result, status, instance),
   );
+  // N-29: a partial run leads with a warning that says so.
+  const note = partialNote(report);
+  if (note === undefined) return rows;
+  const title = instance
+    ? `holdshort partial run (${instance})`
+    : "holdshort partial run";
+  return [
+    `::warning title=${escapeProperty(title)}::${escapeData(note)}`,
+    ...rows,
+  ];
 }
 
 /**
@@ -66,7 +77,10 @@ export function summaryLine(
       (r) => r.status === "warn" && renderedStatus(r, opts) === "fail",
     );
   const tail = gated ? " — failing: --fail-on warn" : "";
-  return `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}${tail}`;
+  const partial = isPartial(report)
+    ? " — partial run, not the gate's verdict"
+    : "";
+  return `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}${tail}${partial}`;
 }
 
 /**

@@ -5,7 +5,8 @@
  * for the markdown report, the findings baseline, the
  * gate verdict (`evaluate`), the release seal (`readReleaseSeal`,
  * `verifySeal`), the release content summary (`readReleaseContent`,
- * `formatRelease`), and run tracing / timings.
+ * `formatRelease`), the partial-run marker (`withPartial`, `partialNote`),
+ * and run tracing / timings.
  *
  * @packageDocumentation
  */
@@ -58,6 +59,8 @@ export {
   type SealVerdict,
 } from "../seal.js";
 export type { ReleaseSeal } from "../types.js";
+export { isPartial, partialNote, withPartial } from "../report/partial.js";
+export type { PartialReason } from "../types.js";
 export {
   readReleaseContent,
   type ReleaseArtifact,

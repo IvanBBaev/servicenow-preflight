@@ -190,7 +190,8 @@ steps. Each file is written atomically and its folders are created.
 Inside GitHub Actions the run also appends the markdown report to the job's
 step summary (`GITHUB_STEP_SUMMARY`; turn it off with `--no-summary` or
 `SNPF_SUMMARY=0`) and writes `ok`, `pass`, `warn`, `fail` and `error` to the step
-outputs (`GITHUB_OUTPUT`), summed over every instance:
+outputs (`GITHUB_OUTPUT`), summed over every instance, plus `partial=true` when
+a run is partial ([Partial runs](reports.md#partial-runs)):
 
 ```yaml
 - id: preflight
