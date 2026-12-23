@@ -378,5 +378,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "Never — the branch check stays advisory.",
     "warn": "The app is on another or an empty branch, no repository is linked, no scope, a trimmed or ambiguous read, or a malformed options.sourceControl.",
     "pass": "The app's repository is on the configured branch, or no branch is configured."
+  },
+  {
+    "code": "43",
+    "name": "certificate-expiry",
+    "tag": "certificateExpiry",
+    "desc": "No active certificate (sys_certificate) has expired or expires within options.certificateExpiry.days (default 30); off until that option is set. Advisory — never fails.",
+    "fail": "Never — certificate expiry stays advisory.",
+    "warn": "A certificate has expired, expires within the window or has no readable expiry, a trimmed or ambiguous read, or a malformed options.certificateExpiry.",
+    "pass": "No active certificate expires within the window, the instance holds none, or the check is not configured."
   }
 ];

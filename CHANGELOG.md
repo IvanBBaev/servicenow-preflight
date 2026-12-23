@@ -154,8 +154,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown. An empty branch, a missing repository configuration, a
   security-trimmed or ambiguous read and a malformed option warn and never
   pass. `sys_repo_config` joins `STATE_TABLES`, so an incremental run always
-  keeps the check. Advisory — never fails. The default suite now has 42
-  checks.
+  keeps the check. Advisory — never fails.
+- **`certificate-expiry` check** (N-21) — warns when an active certificate
+  on the instance (`sys_certificate`) has expired or expires in fewer than
+  `options.certificateExpiry.days` days (default 30). The check is off until
+  `options.certificateExpiry` is set (`{}` takes the default): with no
+  option it passes with a "not configured" note and reads nothing. Every row
+  is read and compared in the client, so a row whose flag or counter is not
+  in the expected form is never filtered away on the server; only an
+  explicit `active=false` skips one. `expires_in_days` is a stored counter
+  that can lag, so when `valid_to` parses the smaller of the two counts
+  wins. An empty or unparsable `expires_in_days`, a security-trimmed or
+  ambiguous read and a malformed option warn and never pass. Only `sys_id`,
+  `name`, `active`, `expires_in_days` and `valid_to` are read, never the
+  certificate itself. `sys_certificate` joins `STATE_TABLES`, so an
+  incremental run always keeps the check. Advisory — never fails. The
+  default suite now has 43 checks.
 
 ### Changed
 

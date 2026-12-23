@@ -114,6 +114,7 @@ const OPTIONS = {
   languages: ["fr"],
   baseLanguage: "en",
   sourceControl: { branch: "main" },
+  certificateExpiry: { days: 30 },
 };
 
 async function readsOf(check, http) {

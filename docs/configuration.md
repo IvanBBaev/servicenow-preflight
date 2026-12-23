@@ -29,24 +29,25 @@ especially in CI on pull requests from forks.
     "atfSuites": ["<suite_sys_id>"],
     "publicPages": { "allow": ["x_acme_app_status.do"] },
     "updateSetDataRecords": { "allow": ["core_company"] },
-    "sourceControl": { "branch": "main" }
+    "sourceControl": { "branch": "main" },
+    "certificateExpiry": { "days": 30 }
   }
 }
 ```
 
-| Field         | Type                                     | Used by                                                                                                                                                                                                         |
-| ------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `instanceUrl` | `string`                                 | Target instance (CLI `--instance` overrides).                                                                                                                                                                   |
-| `scope`       | `string`                                 | Every check whose **Needs** column in [the checks table](checks.md) names `scope`, and `update-set-collisions` when no update set is given.                                                                     |
-| `updateSetId` | `string` (sys_id)                        | `update-set-state`, `update-set-data-records`; also focuses `remote-set-preview` on that set's retrieved copy.                                                                                                  |
-| `select`      | `{ only?: string[]; skip?: string[] }`   | Check selection (CLI flags override).                                                                                                                                                                           |
-| `options`     | `object`                                 | Per-check options (`atfSuites`, `requiredApps`, `languages`, `baseLanguage`, `publicPages`, `updateSetDataRecords`, `sourceControl`, …); each one is described with its check in [the checks table](checks.md). |
-| `checks`      | `{ [check]: object }`                    | Options for one check only, shallow-merged over `options` for that check (e.g. `{ "i18n-completeness": { "languages": ["fr"] } }`); an unknown check name is a usage error (exit 2).                            |
-| `baseline`    | `string \| boolean`                      | Apply a baseline file: `true` = the default path, a string = that file (CLI `--baseline` overrides).                                                                                                            |
-| `severity`    | `{ [check]: "fail" \| "warn" \| "off" }` | Severity policy (see [below](#severity-policy)); CLI `--severity` overrides per check.                                                                                                                          |
-| `failOn`      | `"fail" \| "warn"`                       | Run-level exit threshold (see [below](#strict-runs---fail-on-warn)); `--fail-on` and `SNPF_FAIL_ON` override it.                                                                                                |
-| `proxy`       | `string`                                 | Forward proxy URL; outranks `SNPF_PROXY` and `HTTPS_PROXY` (see [HTTP(S) proxy](auth.md#https-proxy)). Keep credentials in `SNPF_PROXY`, not in this file.                                                      |
-| `noProxy`     | `string`                                 | Extra proxy-bypass entries, merged with `SNPF_NO_PROXY` and `NO_PROXY`/`no_proxy`.                                                                                                                              |
+| Field         | Type                                     | Used by                                                                                                                                                                                                                              |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `instanceUrl` | `string`                                 | Target instance (CLI `--instance` overrides).                                                                                                                                                                                        |
+| `scope`       | `string`                                 | Every check whose **Needs** column in [the checks table](checks.md) names `scope`, and `update-set-collisions` when no update set is given.                                                                                          |
+| `updateSetId` | `string` (sys_id)                        | `update-set-state`, `update-set-data-records`; also focuses `remote-set-preview` on that set's retrieved copy.                                                                                                                       |
+| `select`      | `{ only?: string[]; skip?: string[] }`   | Check selection (CLI flags override).                                                                                                                                                                                                |
+| `options`     | `object`                                 | Per-check options (`atfSuites`, `requiredApps`, `languages`, `baseLanguage`, `publicPages`, `updateSetDataRecords`, `sourceControl`, `certificateExpiry`, …); each one is described with its check in [the checks table](checks.md). |
+| `checks`      | `{ [check]: object }`                    | Options for one check only, shallow-merged over `options` for that check (e.g. `{ "i18n-completeness": { "languages": ["fr"] } }`); an unknown check name is a usage error (exit 2).                                                 |
+| `baseline`    | `string \| boolean`                      | Apply a baseline file: `true` = the default path, a string = that file (CLI `--baseline` overrides).                                                                                                                                 |
+| `severity`    | `{ [check]: "fail" \| "warn" \| "off" }` | Severity policy (see [below](#severity-policy)); CLI `--severity` overrides per check.                                                                                                                                               |
+| `failOn`      | `"fail" \| "warn"`                       | Run-level exit threshold (see [below](#strict-runs---fail-on-warn)); `--fail-on` and `SNPF_FAIL_ON` override it.                                                                                                                     |
+| `proxy`       | `string`                                 | Forward proxy URL; outranks `SNPF_PROXY` and `HTTPS_PROXY` (see [HTTP(S) proxy](auth.md#https-proxy)). Keep credentials in `SNPF_PROXY`, not in this file.                                                                           |
+| `noProxy`     | `string`                                 | Extra proxy-bypass entries, merged with `SNPF_NO_PROXY` and `NO_PROXY`/`no_proxy`.                                                                                                                                                   |
 
 ### Allow-listing public pages
 
@@ -80,6 +81,16 @@ compares the branch the app's repository configuration records in Studio with
 that name, exactly and case-sensitively, and warns on any other branch. A
 `sourceControl` value that is not `{ branch: "<non-empty string>" }` warns and
 verifies nothing.
+
+### Certificate expiry window
+
+`certificate-expiry` is off until `options.certificateExpiry` is set (or only
+for that check, `checks["certificate-expiry"].certificateExpiry`). Without it
+the check passes with a "not configured" note and makes no request. With it,
+every active certificate that has expired or expires in fewer than `days`
+days warns; `{}` takes the default of 30, and `{ "days": 0 }` warns only on
+certificates that have already expired. A value that is not an object, or a
+`days` that is not a whole number of at least 0, warns and verifies nothing.
 
 ## Validating the config
 

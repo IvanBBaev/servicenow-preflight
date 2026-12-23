@@ -37,6 +37,7 @@ export const ROLE_HINTS = {
   sys_atf_agent: ["atf_test_designer", "atf_test_admin"],
   sys_atf_test_result: ["atf_test_designer", "atf_test_admin"],
   sys_atf_test_suite_result: ["atf_test_designer", "atf_test_admin"],
+  sys_certificate: ["(not yet read on an instance)"],
   sys_choice: ["personalize_choices"],
   sys_cors_rule: ["cors_rule_admin"],
   sys_db_object: ["itil", "delegated_developer", "atf_test_designer"],

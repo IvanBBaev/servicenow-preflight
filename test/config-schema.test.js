@@ -19,6 +19,7 @@ test("every check that reads ctx.options declares an options schema", () => {
   assert.deepEqual(declared.sort(), [
     "atf-enablement",
     "atf-run",
+    "certificate-expiry",
     "i18n-completeness",
     "platform-release",
     "public-pages",
@@ -33,6 +34,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "atfSuiteNames",
     "atfSuites",
     "baseLanguage",
+    "certificateExpiry",
     "languages",
     "platform",
     "publicPages",

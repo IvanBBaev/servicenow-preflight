@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **55 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **56 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -64,6 +64,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `update-set-data-records` | updateSetId           | `sys_update_set`, `sys_update_xml`, `sys_db_object`                                                                                                                                                        |
 | `notification-recipients` | scope                 | `sysevent_email_action`, `sys_user`, `sys_user_group`, `sys_scope`                                                                                                                                         |
 | `source-control-branch`   | scope · sourceControl | `sys_repo_config`, `sys_scope`                                                                                                                                                                             |
+| `certificate-expiry`      | certificateExpiry     | `sys_certificate`                                                                                                                                                                                          |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -80,6 +81,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_atf_agent` _(optional)_    | `atf-enablement`                                                                                                                                                          | `atf_test_designer`, `atf_test_admin`              |
 | `sys_atf_test_result`           | `atf-run`                                                                                                                                                                 | `atf_test_designer`, `atf_test_admin`              |
 | `sys_atf_test_suite_result`     | `atf-run`                                                                                                                                                                 | `atf_test_designer`, `atf_test_admin`              |
+| `sys_certificate`               | `certificate-expiry`                                                                                                                                                      | not yet read on an instance                        |
 | `sys_choice`                    | `i18n-completeness`                                                                                                                                                       | `personalize_choices`                              |
 | `sys_cors_rule`                 | `cors-rules`                                                                                                                                                              | `cors_rule_admin`                                  |
 | `sys_db_object`                 | `table-crud-acl`, `table-namespace`, `acl-out-of-scope`, `table-access-settings`, `connection-credentials`, `update-set-data-records`                                     | `itil`, `delegated_developer`, `atf_test_designer` |

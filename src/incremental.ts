@@ -21,10 +21,12 @@ import { INPUT_HINT } from "./checks/needs-input.js";
 /**
  * Tables that hold instance or run state rather than application files: the
  * change journal (update sets and their changes), retrieved sets and their
- * preview problems, ATF results and the app's source control link. They never
- * appear as a changed app file, yet a check reading them judges the change as
- * a whole (the set's state, its leaks, the tests that exercise it, the branch
- * it ships from), so an incremental run always keeps it.
+ * preview problems, ATF results, the app's source control link and the
+ * instance's certificates. They never appear as a changed app file, yet a
+ * check reading them judges the change as a whole (the set's state, its
+ * leaks, the tests that exercise it, the branch it ships from) or the
+ * instance it lands on (a certificate that expires with time), so an
+ * incremental run always keeps it.
  */
 export const STATE_TABLES: readonly string[] = [
   "sys_update_set",
@@ -34,6 +36,7 @@ export const STATE_TABLES: readonly string[] = [
   "sys_atf_test_suite_result",
   "sys_atf_test_result",
   "sys_repo_config",
+  "sys_certificate",
 ];
 
 const SYS_ID_SUFFIX = /_[0-9a-f]{32}$/;

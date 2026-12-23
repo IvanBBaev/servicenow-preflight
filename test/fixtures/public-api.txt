@@ -75,6 +75,7 @@
 ./checks value atfEnablement
 ./checks value atfRun
 ./checks value capFindings
+./checks value certificateExpiry
 ./checks value changedTables
 ./checks value clientCallableAcl
 ./checks value clientScriptSafety

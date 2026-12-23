@@ -66,6 +66,7 @@ export {
   updateSetDataRecords,
   notificationRecipients,
   sourceControlBranch,
+  certificateExpiry,
   testDrift,
 } from "../checks/index.js";
 export {
