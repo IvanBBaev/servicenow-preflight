@@ -61,6 +61,7 @@ export {
   updateSetCollisions,
   connectionCredentials,
   secretInScripts,
+  publicPages,
   testDrift,
 } from "../checks/index.js";
 export {

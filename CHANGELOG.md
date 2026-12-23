@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never full coverage; the summary never changes `ok` or the exit code. The
   library gets `readGateCoverage`, `gateCoverage`, `coverageLine` and
   `withCoverage` on `holdshort/report`; `runPreflight` makes no extra reads.
+- **`public-pages` check** (N-14) — fails on every active Public Pages
+  (`sys_public`) record in the target scope, since it makes a UI page or
+  processor reachable without login. A deliberate public page is allow-listed
+  by its exact page name in `options.publicPages.allow`; inactive rows pass.
+  Fails closed: a row with no page, an `active` value other than an explicit
+  `false`, or a security-trimmed read fails; an ambiguous zero-row read or a
+  malformed `options.publicPages` warns. Messages carry page names, sys_ids
+  and counts only. The default suite now has 38 checks.
 
 ### Changed
 

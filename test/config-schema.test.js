@@ -21,6 +21,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "atf-run",
     "i18n-completeness",
     "platform-release",
+    "public-pages",
     "scoped-app-deps",
   ]);
   assert.deepEqual(Object.keys(declaredOptions(ALL)).sort(), [
@@ -32,6 +33,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "baseLanguage",
     "languages",
     "platform",
+    "publicPages",
     "requiredApps",
   ]);
 });

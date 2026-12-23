@@ -348,6 +348,27 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "public-pages": {
+          "description": "The app ships no active public page (sys_public) that is not allow-listed.",
+          "type": "object",
+          "properties": {
+            "publicPages": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "description": "Page names (the sys_public page value) that may stay reachable without login.",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -449,6 +470,20 @@
               "description": "Release family the instance is expected to run; a different one warns.",
               "type": "string",
               "minLength": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "publicPages": {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "description": "Page names (the sys_public page value) that may stay reachable without login.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           },
           "additionalProperties": false
@@ -769,6 +804,14 @@
           ]
         },
         "secret-in-scripts": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "public-pages": {
           "type": "string",
           "enum": [
             "fail",

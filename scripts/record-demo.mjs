@@ -191,6 +191,8 @@ const DATA = {
   // secret guard refused a `sys_ws_operation` row for its boolean
   // `requires_acl_authorization` field; it records them now.)
   sys_ws_operation: [],
+  // No public pages in the demo app.
+  sys_public: [],
   sys_user_role: [
     { sys_id: id(0x30), name: "x_demo_app.user" },
     { sys_id: id(0x31), name: "x_demo_app.approver" },

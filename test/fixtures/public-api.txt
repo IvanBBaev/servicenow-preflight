@@ -106,6 +106,7 @@
 ./checks value policySkips
 ./checks value portalRoles
 ./checks value propertyPrivacy
+./checks value publicPages
 ./checks value releaseFamily
 ./checks value remoteSetPreview
 ./checks value restEndpointSecurity

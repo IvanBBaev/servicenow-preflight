@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **51 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **52 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -59,6 +59,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `update-set-collisions`   | updateSetId or scope | `sys_update_set`, `sys_update_xml`, `sys_scope`                                                                                                                                                            |
 | `connection-credentials`  | scope                | `sys_db_object`, `sys_metadata`, `sys_metadata_link`, `sys_rest_message`, `sys_rest_message_fn`, `sys_alias`, `sys_scope`                                                                                  |
 | `secret-in-scripts`       | scope                | `sys_script`, `sys_script_include`, `sys_ui_action`, `sysauto_script`, `sys_ws_operation`, `sys_transform_map`, `sys_transform_script`, `sys_script_client`, `sys_ui_script`, `sys_ui_policy`, `sys_scope` |
+| `public-pages`            | scope                | `sys_public`, `sys_scope`                                                                                                                                                                                  |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -84,10 +85,11 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_metadata_link`             | `connection-credentials`                                                                                                                                                  | none table-specific (`*` ACLs → `admin`)           |
 | `sys_plugins`                   | `scoped-app-deps`                                                                                                                                                         | `upgrade_admin`                                    |
 | `sys_properties`                | `atf-enablement`, `property-privacy`, `platform-release`                                                                                                                  | `upgrade_admin`                                    |
+| `sys_public`                    | `public-pages`                                                                                                                                                            | none table-specific (`*` ACLs → `admin`)           |
 | `sys_remote_update_set`         | `remote-set-preview`                                                                                                                                                      | `update_set_previewer`, `update_set_admin`         |
 | `sys_rest_message`              | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
 | `sys_rest_message_fn`           | `connection-credentials`                                                                                                                                                  | `web_service_admin`                                |
-| `sys_scope`                     | every scope-filtered check (29)                                                                                                                                           | any authenticated user                             |
+| `sys_scope`                     | every scope-filtered check (30)                                                                                                                                           | any authenticated user                             |
 | `sys_scope_privilege`           | `cross-scope-privileges`                                                                                                                                                  | `cross_scope_privilege_admin`                      |
 | `sys_script`                    | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `business_rule_admin`                              |
 | `sys_script_client`             | `hardcoded-identifiers`, `client-script-safety`, `inactive-artifacts`, `log-leftovers`, `deprecated-apis`, `secret-in-scripts`                                            | `client_script_admin`                              |

@@ -333,5 +333,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A possible hard-coded secret in an in-scope script — inactive records and comments included, since they ship too — or a script table read was security-trimmed.",
     "warn": "No scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
     "pass": "No hard-coded secret pattern in any in-scope script (active or inactive, code or comments), or the scope ships no scripts."
+  },
+  {
+    "code": "38",
+    "name": "public-pages",
+    "tag": "scope",
+    "desc": "No active Public Pages record in scope makes a page or processor reachable without login, unless options.publicPages.allow lists it.",
+    "fail": "An active public page is not allow-listed, or the read was security-trimmed.",
+    "warn": "No scope, an ambiguous zero-row read, or a malformed options.publicPages.",
+    "pass": "Every public page in scope is inactive or allow-listed, or the scope ships none."
   }
 ];
