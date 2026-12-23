@@ -74,6 +74,7 @@
 ./checks value applyPolicy
 ./checks value atfEnablement
 ./checks value atfRun
+./checks value atfTestQuality
 ./checks value capFindings
 ./checks value certificateExpiry
 ./checks value changedTables

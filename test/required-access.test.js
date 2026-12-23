@@ -115,6 +115,7 @@ const OPTIONS = {
   baseLanguage: "en",
   sourceControl: { branch: "main" },
   certificateExpiry: { days: 30 },
+  atfTestQuality: { validationStepConfigs: [SYS_ID] },
 };
 
 async function readsOf(check, http) {

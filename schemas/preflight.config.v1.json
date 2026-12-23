@@ -440,6 +440,44 @@
           },
           "additionalProperties": false
         },
+        "atf-test-quality": {
+          "description": "The configured ATF suites hold active tests that have active steps.",
+          "type": "object",
+          "properties": {
+            "atfTestQuality": {
+              "type": "object",
+              "properties": {
+                "validationStepConfigs": {
+                  "description": "sys_atf_step_config sys_ids that count as validation steps; when set, every active test needs an active step of one of them.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "atfSuites": {
+              "description": "ATF suite sys_ids to run.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "atfSuiteId": {
+              "description": "A single ATF suite sys_id to run.",
+              "type": "string"
+            },
+            "atfSuiteNames": {
+              "description": "Narrow a state manifest's suites to these logical ids or names.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -595,6 +633,19 @@
               "type": "integer",
               "minimum": 0,
               "default": 30
+            }
+          },
+          "additionalProperties": false
+        },
+        "atfTestQuality": {
+          "type": "object",
+          "properties": {
+            "validationStepConfigs": {
+              "description": "sys_atf_step_config sys_ids that count as validation steps; when set, every active test needs an active step of one of them.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false
@@ -963,6 +1014,14 @@
           ]
         },
         "certificate-expiry": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "atf-test-quality": {
           "type": "string",
           "enum": [
             "fail",

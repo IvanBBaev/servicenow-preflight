@@ -27,6 +27,7 @@ especially in CI on pull requests from forks.
     "baseLanguage": "en",
     "requiredApps": [{ "id": "x_acme_lib", "minVersion": "2.1.0" }],
     "atfSuites": ["<suite_sys_id>"],
+    "atfTestQuality": { "validationStepConfigs": ["<step_config_sys_id>"] },
     "publicPages": { "allow": ["x_acme_app_status.do"] },
     "updateSetDataRecords": { "allow": ["core_company"] },
     "sourceControl": { "branch": "main" },
@@ -35,19 +36,19 @@ especially in CI on pull requests from forks.
 }
 ```
 
-| Field         | Type                                     | Used by                                                                                                                                                                                                                              |
-| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `instanceUrl` | `string`                                 | Target instance (CLI `--instance` overrides).                                                                                                                                                                                        |
-| `scope`       | `string`                                 | Every check whose **Needs** column in [the checks table](checks.md) names `scope`, and `update-set-collisions` when no update set is given.                                                                                          |
-| `updateSetId` | `string` (sys_id)                        | `update-set-state`, `update-set-data-records`; also focuses `remote-set-preview` on that set's retrieved copy.                                                                                                                       |
-| `select`      | `{ only?: string[]; skip?: string[] }`   | Check selection (CLI flags override).                                                                                                                                                                                                |
-| `options`     | `object`                                 | Per-check options (`atfSuites`, `requiredApps`, `languages`, `baseLanguage`, `publicPages`, `updateSetDataRecords`, `sourceControl`, `certificateExpiry`, …); each one is described with its check in [the checks table](checks.md). |
-| `checks`      | `{ [check]: object }`                    | Options for one check only, shallow-merged over `options` for that check (e.g. `{ "i18n-completeness": { "languages": ["fr"] } }`); an unknown check name is a usage error (exit 2).                                                 |
-| `baseline`    | `string \| boolean`                      | Apply a baseline file: `true` = the default path, a string = that file (CLI `--baseline` overrides).                                                                                                                                 |
-| `severity`    | `{ [check]: "fail" \| "warn" \| "off" }` | Severity policy (see [below](#severity-policy)); CLI `--severity` overrides per check.                                                                                                                                               |
-| `failOn`      | `"fail" \| "warn"`                       | Run-level exit threshold (see [below](#strict-runs---fail-on-warn)); `--fail-on` and `SNPF_FAIL_ON` override it.                                                                                                                     |
-| `proxy`       | `string`                                 | Forward proxy URL; outranks `SNPF_PROXY` and `HTTPS_PROXY` (see [HTTP(S) proxy](auth.md#https-proxy)). Keep credentials in `SNPF_PROXY`, not in this file.                                                                           |
-| `noProxy`     | `string`                                 | Extra proxy-bypass entries, merged with `SNPF_NO_PROXY` and `NO_PROXY`/`no_proxy`.                                                                                                                                                   |
+| Field         | Type                                     | Used by                                                                                                                                                                                                                                                |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `instanceUrl` | `string`                                 | Target instance (CLI `--instance` overrides).                                                                                                                                                                                                          |
+| `scope`       | `string`                                 | Every check whose **Needs** column in [the checks table](checks.md) names `scope`, and `update-set-collisions` when no update set is given.                                                                                                            |
+| `updateSetId` | `string` (sys_id)                        | `update-set-state`, `update-set-data-records`; also focuses `remote-set-preview` on that set's retrieved copy.                                                                                                                                         |
+| `select`      | `{ only?: string[]; skip?: string[] }`   | Check selection (CLI flags override).                                                                                                                                                                                                                  |
+| `options`     | `object`                                 | Per-check options (`atfSuites`, `requiredApps`, `languages`, `baseLanguage`, `publicPages`, `updateSetDataRecords`, `sourceControl`, `certificateExpiry`, `atfTestQuality`, …); each one is described with its check in [the checks table](checks.md). |
+| `checks`      | `{ [check]: object }`                    | Options for one check only, shallow-merged over `options` for that check (e.g. `{ "i18n-completeness": { "languages": ["fr"] } }`); an unknown check name is a usage error (exit 2).                                                                   |
+| `baseline`    | `string \| boolean`                      | Apply a baseline file: `true` = the default path, a string = that file (CLI `--baseline` overrides).                                                                                                                                                   |
+| `severity`    | `{ [check]: "fail" \| "warn" \| "off" }` | Severity policy (see [below](#severity-policy)); CLI `--severity` overrides per check.                                                                                                                                                                 |
+| `failOn`      | `"fail" \| "warn"`                       | Run-level exit threshold (see [below](#strict-runs---fail-on-warn)); `--fail-on` and `SNPF_FAIL_ON` override it.                                                                                                                                       |
+| `proxy`       | `string`                                 | Forward proxy URL; outranks `SNPF_PROXY` and `HTTPS_PROXY` (see [HTTP(S) proxy](auth.md#https-proxy)). Keep credentials in `SNPF_PROXY`, not in this file.                                                                                             |
+| `noProxy`     | `string`                                 | Extra proxy-bypass entries, merged with `SNPF_NO_PROXY` and `NO_PROXY`/`no_proxy`.                                                                                                                                                                     |
 
 ### Allow-listing public pages
 
@@ -91,6 +92,19 @@ every active certificate that has expired or expires in fewer than `days`
 days warns; `{}` takes the default of 30, and `{ "days": 0 }` warns only on
 certificates that have already expired. A value that is not an object, or a
 `days` that is not a whole number of at least 0, warns and verifies nothing.
+
+### ATF validation steps
+
+`atf-test-quality` judges the suites `atf-run` runs; with none configured it
+passes with a "not configured" note and makes no request. Its "no validation
+step" rule is off until `options.atfTestQuality.validationStepConfigs` lists
+the `sys_atf_step_config` sys_ids that count as validation in your tests (the
+platform has no flag that marks a step as an assertion, so the list is yours
+to curate). With it, every active test in the configured suites needs at
+least one active step of one of those configs, or the check fails. An entry
+that is not a 32-character sys_id is ignored and counted (never shown); a
+value that is not `{ validationStepConfigs?: string[] }`, or a list with no
+valid sys_id, warns and leaves the rule off, while the other rules still run.
 
 ## Validating the config
 

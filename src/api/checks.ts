@@ -67,6 +67,7 @@ export {
   notificationRecipients,
   sourceControlBranch,
   certificateExpiry,
+  atfTestQuality,
   testDrift,
 } from "../checks/index.js";
 export {

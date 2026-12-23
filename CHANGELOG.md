@@ -191,8 +191,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ambiguous read and a malformed option warn and never pass. Only `sys_id`,
   `name`, `active`, `expires_in_days` and `valid_to` are read, never the
   certificate itself. `sys_certificate` joins `STATE_TABLES`, so an
-  incremental run always keeps the check. Advisory — never fails. The
-  default suite now has 43 checks.
+  incremental run always keeps the check. Advisory — never fails.
+- **`atf-test-quality` check** (N-18) — the ATF suites the gate relies on
+  prove something. For the suites `atf-run` runs (`options.atfSuites`,
+  `atfSuiteId` or a synced state manifest) it reads the suite, its nested
+  child suites (`sys_atf_test_suite.parent`, followed to any depth, as
+  `atf-run` follows nested suite results), the member tests
+  (`sys_atf_test_suite_test`), the tests (`sys_atf_test`) and their steps
+  (`sys_atf_step`). A configured id that is not a sys_id (counted, never
+  shown), a suite that is not found, a suite with no test in its whole tree,
+  a suite with no active test and an active test with no active step fail;
+  an inactive member test, an inactive suite (an inactive nested suite and
+  its tests are not counted), a member link to no readable test and an
+  active test with `fail_on_server_error=false` or no readable value warn.
+  The platform marks no step as an assertion, so the "no validation step"
+  rule is opt-in: with `options.atfTestQuality.validationStepConfigs` (a
+  curated list of `sys_atf_step_config` sys_ids) every active test needs an
+  active step of one of them, or it fails. A security-trimmed read fails; a
+  zero-row read without a pre-trim count warns, and a finding about absence
+  ("empty", "not found", "no step") is reported only when every read it
+  rests on is complete. With no suite configured the check passes with a
+  "not configured" note and reads nothing. Only ids, names, flags and
+  `step_config` are read, never step inputs or scripts. The default suite
+  now has 44 checks.
 
 ### Changed
 

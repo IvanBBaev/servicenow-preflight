@@ -41,6 +41,7 @@ import { updateSetDataRecords } from "./update-set-data-records.js";
 import { notificationRecipients } from "./notification-recipients.js";
 import { sourceControlBranch } from "./source-control-branch.js";
 import { certificateExpiry } from "./certificate-expiry.js";
+import { atfTestQuality } from "./atf-test-quality.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -84,6 +85,7 @@ export { updateSetDataRecords } from "./update-set-data-records.js";
 export { notificationRecipients } from "./notification-recipients.js";
 export { sourceControlBranch } from "./source-control-branch.js";
 export { certificateExpiry } from "./certificate-expiry.js";
+export { atfTestQuality } from "./atf-test-quality.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -209,4 +211,5 @@ export const defaultChecks: Check[] = [
   notificationRecipients,
   sourceControlBranch,
   certificateExpiry,
+  atfTestQuality,
 ];

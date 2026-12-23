@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **56 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **60 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -65,6 +65,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `notification-recipients` | scope                 | `sysevent_email_action`, `sys_user`, `sys_user_group`, `sys_scope`                                                                                                                                         |
 | `source-control-branch`   | scope · sourceControl | `sys_repo_config`, `sys_scope`                                                                                                                                                                             |
 | `certificate-expiry`      | certificateExpiry     | `sys_certificate`                                                                                                                                                                                          |
+| `atf-test-quality`        | atfSuites             | `sys_atf_test_suite`, `sys_atf_test_suite_test`, `sys_atf_test`, `sys_atf_step`                                                                                                                            |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -79,8 +80,12 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_app_application`           | `mobile-menu-hygiene`, `module-roles`                                                                                                                                     | `atf_test_designer`, `next_experience_admin`       |
 | `sys_app_module`                | `mobile-menu-hygiene`, `module-roles`                                                                                                                                     | `atf_test_designer`, `next_experience_admin`       |
 | `sys_atf_agent` _(optional)_    | `atf-enablement`                                                                                                                                                          | `atf_test_designer`, `atf_test_admin`              |
+| `sys_atf_step`                  | `atf-test-quality`                                                                                                                                                        | not yet read on an instance                        |
+| `sys_atf_test`                  | `atf-test-quality`                                                                                                                                                        | not yet read on an instance                        |
 | `sys_atf_test_result`           | `atf-run`                                                                                                                                                                 | `atf_test_designer`, `atf_test_admin`              |
+| `sys_atf_test_suite`            | `atf-test-quality`                                                                                                                                                        | not yet read on an instance                        |
 | `sys_atf_test_suite_result`     | `atf-run`                                                                                                                                                                 | `atf_test_designer`, `atf_test_admin`              |
+| `sys_atf_test_suite_test`       | `atf-test-quality`                                                                                                                                                        | not yet read on an instance                        |
 | `sys_certificate`               | `certificate-expiry`                                                                                                                                                      | not yet read on an instance                        |
 | `sys_choice`                    | `i18n-completeness`                                                                                                                                                       | `personalize_choices`                              |
 | `sys_cors_rule`                 | `cors-rules`                                                                                                                                                              | `cors_rule_admin`                                  |

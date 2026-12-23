@@ -387,5 +387,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "Never — certificate expiry stays advisory.",
     "warn": "A certificate has expired, expires within the window or has no readable expiry, a trimmed or ambiguous read, or a malformed options.certificateExpiry.",
     "pass": "No active certificate expires within the window, the instance holds none, or the check is not configured."
+  },
+  {
+    "code": "44",
+    "name": "atf-test-quality",
+    "tag": "atfSuites",
+    "desc": "The configured ATF suites prove something: no empty or missing suite, no suite without an active test, no active test without an active step; inactive member tests and fail_on_server_error=false warn; an opt-in validation-step rule.",
+    "fail": "A configured suite id is invalid, or a suite is not found, empty or has no active test; an active test has no active (validation) step; or a read was security-trimmed.",
+    "warn": "An inactive member test or suite, a member link to no readable test, fail_on_server_error off or unreadable, an ambiguous read, or a malformed option.",
+    "pass": "Every configured suite holds active tests with active steps, or no suite is configured."
   }
 ];
