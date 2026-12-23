@@ -487,6 +487,7 @@ export const SNPF_VARIABLE_NAMES: readonly string[] = [
   "SNPF_CHECK_TIMEOUT",
   "SNPF_SUMMARY",
   "SNPF_TRACE",
+  "SNPF_REPORT_PATH",
 ];
 
 /** A URL that names its scheme (`https://…`, `http://…`, `ftp://…`). */

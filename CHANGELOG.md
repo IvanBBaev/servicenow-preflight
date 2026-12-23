@@ -40,11 +40,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   security-trimmed read fails. A contained role from another scope warns.
   Messages carry role names, sys_ids and counts only. The default suite now
   has 39 checks.
+- **`--format azure`, `--format gitlab` and `--format sonar`** (N-28) — three
+  more CI outputs, also as `--output azure|gitlab|sonar=<path>` and in
+  `--all` runs. `azure` prints one Azure Pipelines
+  `##vso[task.logissue type=error|warning;code=<check>]` line per non-pass
+  check and the summary line, the counterpart of `github`, escaped with the
+  agent's own table (`%AZP25`, `%3B`, `%0D`, `%0A`, `%5D`). `gitlab` writes a
+  Code Quality JSON array (`description`, `check_name`, a stable SHA-256
+  `fingerprint`, `severity`, `location.path`, `location.lines.begin`) for
+  `artifacts:reports:codequality`. `sonar` writes SonarQube's generic issue
+  import document (`rules` + `issues`, the format of SonarQube Server 10.3
+  and later) for `sonar.externalIssuesReportPaths`. Like `sarif`, `gitlab`
+  and `sonar` report one issue per non-pass finding plus the row where
+  needed; an error or a failed check without findings is always an issue,
+  and a failed report with no non-pass row gets one issue saying so, so a
+  failed run never looks green. Findings name ServiceNow records, not files:
+  both are anchored to line 1 of `preflight.config.json`, or of the
+  repository-relative path in the new `SNPF_REPORT_PATH` (exit `2` when it is
+  empty, absolute or contains `..`); the record goes into the message. Sonar
+  drops issues on a file it does not index, so the anchor must be inside
+  `sonar.sources` — see "Records are not files" in `docs/reports.md`. The
+  library exports `formatAzureLogIssues`, `formatGitLabCodeQuality`,
+  `formatSonarIssues` and their `…All` variants from `holdshort/report`.
 
 ### Changed
 
 - `package.json` declares `sideEffects` (only the CLI entry has any), so a
   bundler can drop the parts of the library an importer does not use.
+
+### Security
+
+- **Azure logging commands are defanged in all output** (N-28) — the output
+  neutraliser now also defangs `##vso[` anywhere in a line, as it already did
+  for `##[` and a leading `::`: the Azure Pipelines agent acts on a
+  `##vso[…]` it finds anywhere in a stdout line, so a record name such as
+  `##vso[task.setvariable …]` printed in a `pretty` report inside an Azure job
+  could set a pipeline variable.
 
 ## [1.0.0-rc.1] - 2026-12-22
 

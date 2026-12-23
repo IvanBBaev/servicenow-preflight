@@ -33,18 +33,80 @@ Selected with `--format` (or `--json`):
   instance under `--all`), then the plain summary line. Inside a GitHub job they
   become annotations on the run and the PR's Checks tab with no upload step;
   anywhere else the raw command lines are printed.
+- **`azure`** — Azure Pipelines logging commands, the counterpart of `github`:
+  one `##vso[task.logissue type=error|warning;code=<check>]<check>: <message>`
+  line per non-`pass` check (the instance in brackets under `--all`), then the
+  plain summary line. Property values and the message are escaped with the
+  agent's own table (`%` → `%AZP25`, `;` → `%3B`, CR → `%0D`, LF → `%0A`,
+  `]` → `%5D`); a job that sets `DECODE_PERCENTS=false` shows `%AZP25` where
+  a message had `%`. The issues appear on the run summary and timeline; the
+  step's result still comes from the exit code.
+- **`gitlab`** — a GitLab Code Quality report: one JSON array (no BOM) for
+  `artifacts:reports:codequality`. Each issue has `description` (the message,
+  the instance and the ServiceNow record), `check_name`, `fingerprint`,
+  `severity` and `location.path` / `location.lines.begin`. Severity: `fail` →
+  `blocker`, `error` → `critical`, `warn` → `minor` (`blocker` too when it
+  gates under `--fail-on warn`). The fingerprint is a SHA-256 of the
+  instance, the check and the finding id (or the row), never of the message,
+  so it stays the same from run to run and GitLab can tell new findings from
+  fixed ones; it is unique in the document.
+- **`sonar`** — SonarQube's generic issue import format, the `rules` +
+  `issues` document introduced in SonarQube Server 10.3 and still the
+  current one (checked against the Server 2026.6 docs), for
+  `sonar.externalIssuesReportPaths`. Rules are per check and status
+  (`acl-coverage.fail`, `acl-coverage.warn`), engine `holdshort`, with both
+  the Standard Experience fields (`type: BUG`, `severity` `BLOCKER` for fail,
+  `CRITICAL` for error, `MAJOR` for warn) and the MQR `impacts`
+  (`RELIABILITY`, `HIGH` for fail and error, `MEDIUM` for warn), all values a
+  10.3 server accepts. The older format without `rules` is not emitted.
+
+`gitlab` and `sonar` list one issue per non-`pass` finding, like `sarif`,
+plus a row-level issue when no finding carries the row's verdict or the
+finding list was truncated; a row without findings — an `error`, a failed
+check that names no record — is one issue. A report that failed without any
+non-`pass` row still gets one issue saying so, so an errored run never
+renders as an empty, green-looking report. An all-pass run is `[]` (gitlab)
+or empty `rules` / `issues` (sonar).
+
+### Records are not files
+
+Findings name ServiceNow records (`sys_script_include/<sys_id>.script:12`),
+not files in the repository, and each consumer handles that differently:
+
+| Format   | Location written                                                          | What the consumer does with it                                                                                                                                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sarif`  | `artifactLocation.uri: "holdshort"` plus the record as a logical location | Code scanning lists the alert without a source snippet; the record is in the logical location and the message.                                                                                                                                                                                   |
+| `github` | none (a title and a message)                                              | The annotation is shown on the run and the Checks tab, not on a file.                                                                                                                                                                                                                            |
+| `azure`  | none (no `sourcepath`)                                                    | The issue is shown on the run summary and timeline, not on a file.                                                                                                                                                                                                                               |
+| `gitlab` | `location.path` = the anchor file, line 1; the record in `description`    | The merge request **Reports** tab lists the issue with that path. The **Changes** view (Ultimate) annotates only lines in the diff, so these issues are not shown inline unless the anchor's line 1 changed. A path that is not in the repository is still listed, as a path that links nowhere. |
+| `sonar`  | `filePath` = the anchor file, a file-level issue; the record in `message` | The scanner **drops** an issue whose file it does not index (it logs "External issues ignored for N unknown files"). The anchor must be a file inside `sonar.sources`, or the import shows nothing.                                                                                              |
+
+The anchor file is `preflight.config.json` by default; set `SNPF_REPORT_PATH`
+(in the environment) to another repository-relative path, for example a file
+your Sonar analysis indexes. It is normalised (`\` → `/`, a leading `./`
+dropped); an empty, absolute or `..` path is exit `2` before the run, and only
+when a `gitlab` or `sonar` report is requested. A finding's own line number
+is a line in a ServiceNow field, so it goes into the message, never into the
+anchor's line. Whatever a dashboard shows, the gate is the exit code: a
+consumer that drops or hides an issue does not make a failed run pass.
 
 The row-level formats tell the same verdict as the exit code: under
 `--fail-on warn` a `warn` row no baseline accepted is a JUnit `<failure>`
-(counted in `failures`), a SARIF `error` and an `::error`, and the `github`
-summary line ends with `— failing: --fail-on warn`. A row with a status the
+(counted in `failures`), a SARIF `error`, an `::error`, an Azure
+`type=error`, a GitLab `blocker` and a Sonar `<check>.fail` rule, and the
+`github` / `azure` summary line ends with `— failing: --fail-on warn`. A row with a status the
 runner does not know counts as a failure in the summary and renders as one;
 a row without a message renders with an empty message instead of failing the
 reporter. The summary counts stay the row counts. Library callers pass the
 threshold as `{ failOn }` (`ReportFormatOptions`) to `formatJUnit(report, opts)`,
-`formatSarif(report, checks, opts)` and `formatGitHubAnnotations(report,
-instance, opts)`; in `formatJUnitSuites` / `formatGitHubAnnotationsAll` a
-`NamedReport` may carry its own `failOn`.
+`formatSarif(report, checks, opts)`, `formatGitHubAnnotations(report,
+instance, opts)` and `formatAzureLogIssues(report, instance, opts)`;
+`formatGitLabCodeQuality(report, instance, opts)` and
+`formatSonarIssues(report, instance, opts, checks)` take
+`AnchoredReportOptions` (`failOn` plus the anchor `path`). In the `…All`
+variants (`formatJUnitSuites`, `formatGitHubAnnotationsAll`,
+`formatAzureLogIssuesAll`, `formatGitLabCodeQualityAll`,
+`formatSonarIssuesAll`) a `NamedReport` may carry its own `failOn`.
 
 ```bash
 holdshort --format junit > preflight-junit.xml
@@ -52,6 +114,9 @@ holdshort --format sarif > preflight.sarif
 holdshort --json | jq '.runs[0].report.summary'
 holdshort --format markdown > preflight.md
 gh pr comment "$PR_NUMBER" --body-file preflight.md
+holdshort --format azure                      # inside an Azure Pipelines step
+holdshort --output gitlab=gl-code-quality.json
+SNPF_REPORT_PATH=src/app.js holdshort --output sonar=holdshort-sonar.json
 ```
 
 ## Coverage summary

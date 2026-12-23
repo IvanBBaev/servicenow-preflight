@@ -110,6 +110,27 @@ steps:
       args: run --baseline
 ```
 
+The templates do not add the formats below; add them to `SNPF_ARGS` / `args`
+when you want them. The issues they produce point at a file, not a record —
+see [records are not files](reports.md#records-are-not-files).
+
+- **GitLab Code Quality** (the merge request Reports tab):
+
+  ```yaml
+  holdshort:
+    variables:
+      SNPF_ARGS: run --output gitlab=gl-code-quality.json
+    artifacts:
+      reports:
+        codequality: gl-code-quality.json
+  ```
+
+- **Azure Pipelines issues** on the run summary: `args: run --format azure`
+  (stdout is then the logging commands, not the pretty report).
+- **SonarQube**: write `--output sonar=holdshort-sonar.json` with
+  `SNPF_REPORT_PATH` set to a file your analysis indexes, then pass
+  `sonar.externalIssuesReportPaths=holdshort-sonar.json` to the scanner.
+
 ## Plain `npx`
 
 For annotations without any upload step, use `--format github` instead — each

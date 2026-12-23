@@ -1,5 +1,6 @@
 import type { CheckResult, PreflightReport } from "../types.js";
 import { errorTail } from "../summary.js";
+import { nonPassRows, type IssueStatus } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
 import {
   messageOf,
@@ -25,14 +26,12 @@ function escapeProperty(value: string): string {
   return escapeData(value).replace(/:/g, "%3A").replace(/,/g, "%2C");
 }
 
-/** One annotation line, or `undefined` for a pass (passes are not annotated). */
+/** One annotation line for a non-pass row. */
 function annotation(
   result: CheckResult,
+  status: IssueStatus,
   instance: string | undefined,
-  opts: ReportFormatOptions | undefined,
-): string | undefined {
-  const status = renderedStatus(result, opts);
-  if (status === "pass") return undefined;
+): string {
   // `fail`, `error`, an unknown status (the runner counts it as a fail) and a
   // warn that gated the run under `failOn: "warn"` are all annotated as errors.
   const command = status === "warn" ? "warning" : "error";
@@ -45,9 +44,9 @@ function annotations(
   instance: string | undefined,
   opts: ReportFormatOptions | undefined,
 ): string[] {
-  return report.results
-    .map((r) => annotation(r, instance, opts))
-    .filter((line): line is string => line !== undefined);
+  return nonPassRows(report, opts).map(({ result, status }) =>
+    annotation(result, status, instance),
+  );
 }
 
 /**
@@ -55,7 +54,7 @@ function annotations(
  * warnings alone (`failOn: "warn"`), a tail says so, so "0 failed" never
  * reads as a pass next to an exit code of 1 (RR-70, REL-2).
  */
-function summaryLine(
+export function summaryLine(
   report: PreflightReport,
   opts: ReportFormatOptions | undefined,
 ): string {

@@ -124,13 +124,8 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   },
   // Check selection.
   {
-    flags: "--only <csv>",
-    desc: "Run only these checks (comma-separated names)",
-    commands: ["run", "doctor"],
-  },
-  {
-    flags: "--skip <csv>",
-    desc: "Skip these checks (comma-separated names)",
+    flags: "--only / --skip <csv>",
+    desc: "Run only, or skip, these checks (comma-separated)",
     commands: ["run", "doctor"],
   },
   {
@@ -146,7 +141,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // Output.
   {
     flags: "--format <fmt>",
-    desc: "pretty (default), json, junit, sarif, markdown, github",
+    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar",
     commands: ["run", "drift", "doctor"],
   },
   {

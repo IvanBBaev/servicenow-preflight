@@ -4,8 +4,9 @@
  *
  * Record names, update-set names, ATF output and error details are authored by
  * whoever can write to the instance. Printed raw, they can forge GitHub Actions
- * workflow commands (`::error::…`, `::add-mask::…`, `::stop-commands::…`) or
- * drive a terminal with ESC / OSC sequences (rewrite earlier lines, set the
+ * workflow commands (`::error::…`, `::add-mask::…`, `::stop-commands::…`),
+ * Azure Pipelines logging commands (`##vso[task.setvariable …]…`) or drive a
+ * terminal with ESC / OSC sequences (rewrite earlier lines, set the
  * window title, emit hyperlinks). These helpers strip what a terminal or a CI
  * log parser would act on and keep the readable text. The format escapers
  * (JUnit, Markdown, GitHub annotations) stay as a second layer.
@@ -41,10 +42,16 @@ const CONTROLS =
 const COMMAND_LINE = /^(\s*)::/gm;
 /** The legacy `##[command]` form, which the runner matches anywhere in a line. */
 const LEGACY_COMMAND = /##\[/g;
+/**
+ * An Azure Pipelines logging command (`##vso[area.action …]`): the agent finds
+ * its prefix anywhere in a stdout line (`IndexOf`, ordinal), not only at the
+ * start. Matched case-insensitively here; defanging more is harmless.
+ */
+const AZURE_COMMAND = /##vso\[/gi;
 
 /** Quick test: is there anything to rewrite at all? */
 const SUSPECT =
-  /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]|^\s*::|##\[/m;
+  /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]|^\s*::|##\[|##vso\[/im;
 
 /**
  * A zero-width space: not whitespace to the Actions runner, so `\u200b::x::` is
@@ -67,15 +74,17 @@ function neutralise(text: string, breaks: string): string {
     .replace(BREAKS, breaks)
     .replace(CONTROLS, "")
     .replace(COMMAND_LINE, `$1${DEFANG}::`)
-    .replace(LEGACY_COMMAND, `#${DEFANG}#[`);
+    .replace(LEGACY_COMMAND, `#${DEFANG}#[`)
+    .replace(AZURE_COMMAND, (m) => `#${DEFANG}${m.slice(1)}`);
 }
 
 /**
  * One line of instance-sourced text, safe to print: ESC / CSI / OSC sequences
  * and C0 / C1 controls (TAB kept) and bidi controls are removed, every line
- * break becomes a space, a leading `::` and any `##[` are defanged so a CI log
- * parser never reads a workflow command, and the result is capped at `max`
- * characters. Text with none of these is returned unchanged.
+ * break becomes a space, a leading `::`, any `##[` and any `##vso[` are
+ * defanged so a CI log parser never reads a workflow or logging command, and
+ * the result is capped at `max` characters. Text with none of these is
+ * returned unchanged.
  */
 export function sanitizeText(
   text: string,

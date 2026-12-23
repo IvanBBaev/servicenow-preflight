@@ -1,6 +1,7 @@
 /**
  * `holdshort/report` — report envelope and output formats (JSON,
- * JUnit, SARIF, Markdown, GitHub annotations), the findings baseline, the
+ * JUnit, SARIF, Markdown, GitHub annotations, Azure Pipelines logging
+ * commands, GitLab Code Quality, Sonar generic issues), the findings baseline, the
  * gate verdict (`evaluate`), and run tracing / timings.
  *
  * @packageDocumentation
@@ -40,6 +41,26 @@ export {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
 } from "../report/github.js";
+export {
+  formatAzureLogIssues,
+  formatAzureLogIssuesAll,
+} from "../report/azure.js";
+export {
+  formatGitLabCodeQuality,
+  formatGitLabCodeQualityAll,
+  type CodeQualityIssue,
+} from "../report/gitlab.js";
+export {
+  formatSonarIssues,
+  formatSonarIssuesAll,
+  type SonarIssue,
+  type SonarReport,
+  type SonarRule,
+} from "../report/sonar.js";
+export {
+  DEFAULT_REPORT_PATH,
+  type AnchoredReportOptions,
+} from "../report/issues.js";
 export {
   applyBaseline,
   baselineFromReport,

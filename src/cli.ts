@@ -90,6 +90,24 @@ import {
 } from "./report/github.js";
 import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
 import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
+import {
+  formatAzureLogIssues,
+  formatAzureLogIssuesAll,
+} from "./report/azure.js";
+import {
+  formatGitLabCodeQuality,
+  formatGitLabCodeQualityAll,
+  withCodeQualityNote,
+} from "./report/gitlab.js";
+import {
+  formatSonarIssues,
+  formatSonarIssuesAll,
+  withSonarNote,
+} from "./report/sonar.js";
+import {
+  reportPathProblem,
+  type AnchoredReportOptions,
+} from "./report/issues.js";
 import { formatSarif } from "./report/sarif.js";
 import {
   formatJson,
@@ -120,7 +138,7 @@ import {
 } from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
 import { errorTail, summarizeResults } from "./summary.js";
-import { sanitizeLines } from "./text.js";
+import { sanitizeLines, sanitizeText } from "./text.js";
 import { runDrift } from "./state/gate.js";
 import { defaultChecks, testDrift } from "./checks/index.js";
 import { DEMO_BANNER, demoFooter, runDemo } from "./demo.js";
@@ -163,7 +181,15 @@ import type {
 
 /** Output format for the report. */
 type OutputFormat =
-  "pretty" | "json" | "junit" | "sarif" | "markdown" | "github";
+  | "pretty"
+  | "json"
+  | "junit"
+  | "sarif"
+  | "markdown"
+  | "github"
+  | "azure"
+  | "gitlab"
+  | "sonar";
 
 const FORMATS: readonly OutputFormat[] = [
   "pretty",
@@ -172,6 +198,9 @@ const FORMATS: readonly OutputFormat[] = [
   "sarif",
   "markdown",
   "github",
+  "azure",
+  "gitlab",
+  "sonar",
 ];
 
 /**
@@ -1169,9 +1198,10 @@ function renderJson(runs: readonly ReportRun[]): string {
 
 /**
  * Render one report in the requested format to a string. `instance` names the
- * target in formats that show it (markdown, github, json); the others ignore
- * it. `checks` are the checks that ran; markdown uses them for remediation
- * hints. `url` is the instance URL the json envelope records (origin only).
+ * target in formats that show it (markdown, github, azure, gitlab, sonar,
+ * json); the others ignore it. `checks` are the checks that ran; markdown
+ * uses them for remediation hints. `url` is the instance URL the json
+ * envelope records (origin only).
  */
 function render(
   report: PreflightReport,
@@ -1190,6 +1220,12 @@ function render(
       return formatMarkdown(report, instance, checks ? { checks } : undefined);
     case "github":
       return formatGitHubAnnotations(report, instance, opts);
+    case "azure":
+      return formatAzureLogIssues(report, instance, opts);
+    case "gitlab":
+      return formatGitLabCodeQuality(report, instance, anchored(opts));
+    case "sonar":
+      return formatSonarIssues(report, instance, anchored(opts));
     case "json":
       return renderJson([
         {
@@ -1226,6 +1262,27 @@ function render(
       return `${lines.join("\n")}\n`;
     }
   }
+}
+
+/**
+ * `SNPF_REPORT_PATH` from the real environment: the repository-relative file
+ * gitlab and sonar issues are anchored to (N-28), or `undefined` for the
+ * default. A bad value is a usage error naming the variable.
+ */
+function reportPath(): string | undefined {
+  const raw = process.env.SNPF_REPORT_PATH;
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const problem = reportPathProblem(raw);
+  if (problem) throw new UsageError(`SNPF_REPORT_PATH ${problem}.`);
+  return raw;
+}
+
+/** Reporter options plus the gitlab / sonar anchor path. */
+function anchored(
+  opts: { failOn?: FailOn } | undefined,
+): AnchoredReportOptions | undefined {
+  const path = reportPath();
+  return path === undefined ? opts : { ...opts, path };
 }
 
 /** One instance's report, tagged with the instance name (for `--all`). */
@@ -1313,6 +1370,18 @@ function renderAll(
   if (format === "github") {
     // Every instance's annotations, then a summary line per instance.
     return formatGitHubAnnotationsAll(reports);
+  }
+  if (format === "azure") {
+    // Every instance's logging commands, then a summary line per instance.
+    return formatAzureLogIssuesAll(reports);
+  }
+  if (format === "gitlab") {
+    // One Code Quality array across instances.
+    return formatGitLabCodeQualityAll(reports, anchored(undefined));
+  }
+  if (format === "sonar") {
+    // One generic issue import document across instances.
+    return formatSonarIssuesAll(reports, anchored(undefined));
   }
   if (format === "junit") {
     // One JUnit document: a <testsuite> per instance inside one <testsuites>.
@@ -1608,8 +1677,9 @@ function warnIfCommittable(dir: string): void {
 
 /**
  * Note a replayed run in the rendered report: a first line in the text
- * formats, a notice in github, an XML comment in junit, and a `replay` object
- * on each run in json and sarif.
+ * formats (and azure), a notice in github, an XML comment in junit, a
+ * `replay` object on each run in json and sarif, and a leading note issue in
+ * gitlab and sonar.
  */
 function withReplayNote(
   out: string,
@@ -1641,6 +1711,12 @@ function withReplayNote(
     }
     case "github":
       return `::notice::${note.replace(/%/g, "%25").replace(/\r?\n/g, " ")}\n${out}`;
+    case "azure":
+      return `${sanitizeText(note)}\n${out}`;
+    case "gitlab":
+      return withCodeQualityNote(out, note, reportPath());
+    case "sonar":
+      return withSonarNote(out, note, reportPath());
     case "markdown":
       return `> ${note}\n\n${out}`;
     default:
@@ -2490,6 +2566,8 @@ function summarySwitch(): boolean {
  * created here; `writeAtomic` creates missing directories later.
  */
 function assertWritableOutputs(args: ParsedArgs, cwd: string): void {
+  const formats = [args.format, ...args.outputs.map((o) => o.format)];
+  if (formats.includes("gitlab") || formats.includes("sonar")) reportPath();
   for (const output of args.outputs) {
     const target = resolve(cwd, output.path);
     const problem = unwritableReason(target);

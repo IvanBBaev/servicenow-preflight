@@ -146,6 +146,9 @@ docs site.
 | `sarif`    | SARIF 2.1.0 for code scanning, one result per finding.             |
 | `markdown` | A table for a pull-request comment.                                |
 | `github`   | GitHub Actions annotations.                                        |
+| `azure`    | Azure Pipelines `##vso[task.logissue]` lines.                      |
+| `gitlab`   | GitLab Code Quality JSON for the merge-request Reports tab.        |
+| `sonar`    | SonarQube generic issue import (`rules` + `issues`, 10.3+).        |
 
 `--output <format>=<path>` (repeatable) writes more formats in the same run. Details:
 [exit codes](docs/checks.md), [report formats](docs/reports.md).

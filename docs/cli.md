@@ -54,7 +54,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
-| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github` (`list`/`explain`: `pretty` or `json`).                                                                       |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github`, `azure`, `gitlab`, `sonar` (`list`/`explain`: `pretty` or `json`; see [report formats](reports.md)).         |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
 | `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                    |
 | `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
@@ -261,8 +261,10 @@ the recording does not hold fails its check with
 `Replay miss: the recording in <dir> has no response for GET /api/now/table/…. Re-record it: holdshort run --record <dir> --instance <url>`,
 so a check that changed what it reads fails closed rather than passing. The
 report notes where it came from — a first line in `pretty` and `markdown`, a
-`::notice::` in `github`, an XML comment in `junit` and a `replay` object
-(`dir`, `recordedAt`) on each run in `json` and `sarif`. `--record` and
+`::notice::` in `github`, a first line in `azure`, an XML comment in `junit`,
+a `replay` object (`dir`, `recordedAt`) on each run in `json` and `sarif`, and
+a leading note issue in `gitlab` (severity `info`) and `sonar` (rule
+`holdshort.note`). `--record` and
 `--replay` take one instance, so they cannot be combined with each other or
 with `--all`.
 

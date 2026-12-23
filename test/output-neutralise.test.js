@@ -71,8 +71,33 @@ test("sanitizeText defangs a leading command and the legacy ##[ form", () => {
   assert.equal(sanitizeText("a::b"), "a::b");
 });
 
+test("sanitizeText defangs an Azure ##vso[ logging command anywhere in a line", () => {
+  // The Azure agent finds `##vso[` anywhere in a stdout line (N-28).
+  assert.equal(
+    sanitizeText("name ##vso[task.setvariable variable=X]y"),
+    "name #\u200b#vso[task.setvariable variable=X]y",
+  );
+  assert.equal(
+    sanitizeText("##VSO[task.complete]"),
+    "#\u200b#VSO[task.complete]",
+  );
+  assert.equal(
+    sanitizeLines("a\n##vso[task.complete result=Succeeded]"),
+    "a\n#\u200b#vso[task.complete result=Succeeded]",
+  );
+  // `##vso` without the bracket is plain text.
+  assert.equal(sanitizeText("see ##vso docs"), "see ##vso docs");
+});
+
 test("sanitizeText is idempotent and leaves clean text untouched", () => {
-  for (const s of [HOSTILE, "  ::x::y", "##[group]", "a\u001b]0;t", "plain"]) {
+  for (const s of [
+    HOSTILE,
+    "  ::x::y",
+    "##[group]",
+    "##vso[a.b]c",
+    "a\u001b]0;t",
+    "plain",
+  ]) {
     const once = sanitizeText(s);
     assert.equal(sanitizeText(once), once);
   }
