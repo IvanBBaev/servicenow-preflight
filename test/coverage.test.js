@@ -79,6 +79,13 @@ test("only rows of a check that executed its reads examine", () => {
     assert.equal(rowExamines({ name: "a", status: "warn", message }), false);
   }
   assert.equal(rowExamines(row("a", "bogus")), false);
+  const off =
+    "X check not configured — set options.x to enable it; nothing was read.";
+  assert.equal(
+    rowExamines({ name: "a", status: "pass", message: off }),
+    false,
+    "an opt-in check that is off",
+  );
 });
 
 test("examinedTables unions tables and optional tables of executed checks", () => {

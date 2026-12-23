@@ -65,6 +65,7 @@ export {
   roleContainment,
   updateSetDataRecords,
   notificationRecipients,
+  sourceControlBranch,
   testDrift,
 } from "../checks/index.js";
 export {

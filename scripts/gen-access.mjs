@@ -48,6 +48,7 @@ export const ROLE_HINTS = {
   sys_properties: ["upgrade_admin"],
   sys_public: [],
   sys_remote_update_set: ["update_set_previewer", "update_set_admin"],
+  sys_repo_config: ["(not yet read on an instance)"],
   sys_rest_message: ["web_service_admin"],
   sys_rest_message_fn: ["web_service_admin"],
   sys_scope: ["(any authenticated user)"],

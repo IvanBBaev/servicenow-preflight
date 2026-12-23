@@ -113,6 +113,7 @@ const OPTIONS = {
   atfEnablement: { requireClientTestRunner: true },
   languages: ["fr"],
   baseLanguage: "en",
+  sourceControl: { branch: "main" },
 };
 
 async function readsOf(check, http) {

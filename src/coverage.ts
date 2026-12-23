@@ -53,15 +53,22 @@ const SKIP_WORDING =
   /^Skipped\b|\bwas skipped\b|\bskipping\b|\bnothing to verify\b|^No credentials configured\b|\binsufficient rights\b/i;
 
 /**
+ * Wording of the row an opt-in check returns while its option is unset: it
+ * passes, but it read nothing.
+ */
+const OFF_WORDING = /\bnot configured\b.*\bnothing was read\.$/s;
+
+/**
  * Whether `row` shows its check executing its reads. Runner and baseline rows,
  * `error` rows (the read failed, so nothing was examined) and skip rows
- * (`needs`, or a `warn` worded as a skip) do not.
+ * (`needs`, a `warn` worded as a skip, or an opt-in check that is off) do not.
  */
 export function rowExamines(row: CheckResult): boolean {
   if (row.kind !== undefined && row.kind !== "check") return false;
   if (row.status === "error") return false;
   if (row.needs !== undefined) return false;
   if (row.status === "warn" && SKIP_WORDING.test(row.message)) return false;
+  if (OFF_WORDING.test(row.message)) return false;
   return (
     row.status === "pass" || row.status === "warn" || row.status === "fail"
   );

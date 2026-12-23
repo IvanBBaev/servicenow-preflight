@@ -23,6 +23,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "platform-release",
     "public-pages",
     "scoped-app-deps",
+    "source-control-branch",
     "update-set-data-records",
   ]);
   assert.deepEqual(Object.keys(declaredOptions(ALL)).sort(), [
@@ -36,6 +37,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "platform",
     "publicPages",
     "requiredApps",
+    "sourceControl",
     "updateSetDataRecords",
   ]);
 });

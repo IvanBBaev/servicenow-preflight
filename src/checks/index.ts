@@ -39,6 +39,7 @@ import { publicPages } from "./public-pages.js";
 import { roleContainment } from "./role-containment.js";
 import { updateSetDataRecords } from "./update-set-data-records.js";
 import { notificationRecipients } from "./notification-recipients.js";
+import { sourceControlBranch } from "./source-control-branch.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -80,6 +81,7 @@ export { publicPages } from "./public-pages.js";
 export { roleContainment } from "./role-containment.js";
 export { updateSetDataRecords } from "./update-set-data-records.js";
 export { notificationRecipients } from "./notification-recipients.js";
+export { sourceControlBranch } from "./source-control-branch.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -203,4 +205,5 @@ export const defaultChecks: Check[] = [
   roleContainment,
   updateSetDataRecords,
   notificationRecipients,
+  sourceControlBranch,
 ];

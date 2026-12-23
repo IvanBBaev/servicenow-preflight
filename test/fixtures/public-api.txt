@@ -119,6 +119,7 @@
 ./checks value secretInScripts
 ./checks value selectByTables
 ./checks value selectChecks
+./checks value sourceControlBranch
 ./checks value tableAccessSettings
 ./checks value tableCrudAcl
 ./checks value tableNamespace

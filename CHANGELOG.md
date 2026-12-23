@@ -107,8 +107,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   id that did not come back from a security-trimmed or uncounted user or
   group read is reported as unverifiable, not missing; a trimmed or
   ambiguous Notification read warns and never passes. Messages carry
-  Notification names, sys_ids and counts only. Advisory — never fails. The
-  default suite now has 41 checks.
+  Notification names, sys_ids and counts only. Advisory — never fails.
 - **`--format release`** (N-24) — a Markdown summary of what the gated
   release contains, for a change advisory board or a Change Request, also as
   `--output release=<file>` and in `--all` runs (a verdict roll-up, then a
@@ -145,6 +144,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--json` prints it as JSON. Only record keys are read, never the record XML,
   and instance names are neutralised. `update-set-collisions` now shares its
   chunked `IN` read with the planner (no behaviour change).
+- **`source-control-branch` check** (N-20) — warns when the Git repository
+  the app in scope is linked to in Studio (`sys_repo_config`) is not on the
+  branch the release expects, `options.sourceControl.branch` (exact,
+  case-sensitive). The check is off until that option is set: with no option
+  it passes with a "not configured" note and reads nothing. Only `sys_id`,
+  `sys_app` and `current_branch` are read, never the repository URL or its
+  credential, and a branch name outside the usual branch characters is never
+  shown. An empty branch, a missing repository configuration, a
+  security-trimmed or ambiguous read and a malformed option warn and never
+  pass. `sys_repo_config` joins `STATE_TABLES`, so an incremental run always
+  keeps the check. Advisory — never fails. The default suite now has 42
+  checks.
 
 ### Changed
 

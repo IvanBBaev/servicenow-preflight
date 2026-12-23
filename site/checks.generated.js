@@ -369,5 +369,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "Never — recipient hygiene stays advisory.",
     "warn": "A recipient sys_id does not resolve or could not be verified, a Notification hard-codes users or non-sys_id entries, no scope, or a trimmed or ambiguous read.",
     "pass": "Every hard-coded recipient of an active Notification in scope is a group that resolves, or none hard-codes one."
+  },
+  {
+    "code": "42",
+    "name": "source-control-branch",
+    "tag": "scope · sourceControl",
+    "desc": "The app's linked Git repository (sys_repo_config.current_branch) is on options.sourceControl.branch; off until that option is set. Advisory — never fails.",
+    "fail": "Never — the branch check stays advisory.",
+    "warn": "The app is on another or an empty branch, no repository is linked, no scope, a trimmed or ambiguous read, or a malformed options.sourceControl.",
+    "pass": "The app's repository is on the configured branch, or no branch is configured."
   }
 ];
