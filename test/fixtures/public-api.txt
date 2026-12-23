@@ -188,12 +188,17 @@
 ./report type MarkdownOptions
 ./report type NamedReport
 ./report value REPORT_SCHEMA_VERSION
+./report type ReleaseArtifact
+./report type ReleaseContent
+./report type ReleaseFormatOptions
 ./report type ReleaseRecords
+./report type ReleaseRun
 ./report type ReleaseSeal
 ./report type ReportEnvelope
 ./report type ReportFormatOptions
 ./report type ReportRun
 ./report type RunTimings
+./report value SCHEMA_CLASSES
 ./report value SEAL_ALGORITHM
 ./report type SealInput
 ./report type SealVerdict
@@ -224,6 +229,8 @@
 ./report value formatJson
 ./report value formatMarkdown
 ./report value formatMarkdownAll
+./report value formatRelease
+./report value formatReleaseAll
 ./report value formatSarif
 ./report value formatSonarIssues
 ./report value formatSonarIssuesAll
@@ -231,6 +238,7 @@
 ./report value gateCoverage
 ./report value readBaseline
 ./report value readGateCoverage
+./report value readReleaseContent
 ./report value readReleaseSeal
 ./report value rowExamines
 ./report value sealDigest

@@ -59,6 +59,11 @@ Selected with `--format` (or `--json`):
   `CRITICAL` for error, `MAJOR` for warn) and the MQR `impacts`
   (`RELIABILITY`, `HIGH` for fail and error, `MEDIUM` for warn), all values a
   10.3 server accepts. The older format without `rules` is not emitted.
+- **`release`** _(`run` only)_ — a Markdown summary of what the release
+  contains, for a change advisory board or a Change Request: the gate
+  verdict, then the records by class and action, the deletes, the schema
+  changes, the data records, the custom table definitions and who authored
+  each record. See [Release content summary](#release-content-summary).
 
 `gitlab` and `sonar` list one issue per non-`pass` finding, like `sarif`,
 plus a row-level issue when no finding carries the row's verdict or the
@@ -208,6 +213,72 @@ just before the commit.
 - **Not a signature:** the digest is unsigned. It detects a release that
   changed after the gate, not someone who can edit both the report and its
   seal; keep the report where only the pipeline can write it.
+
+## Release content summary
+
+`--format release` (or `--output release=<file>`) describes what the gated
+release contains, for a change advisory board or a Change Request: the other
+formats say whether the release passed, this one says what is in it.
+
+```sh
+npx holdshort run prod --update-set <sys_id> --output release=release.md
+```
+
+- **The release:** with an update set, its `sys_update_xml` rows and those
+  of the sets batched under it; otherwise the scope's `sys_metadata` rows.
+  The update set wins when both are given. A record's class comes from the
+  same resolver as the [coverage summary](#coverage-summary).
+- **Sections:** the gate verdict line (the report's own `ok` and counts,
+  with a note under `--fail-on warn`) and the coverage line; then
+  _Artifacts by class and action_ (one column per `action`); _Deletes_
+  (`DELETE` rows and who deleted them); _Schema changes_ (table definitions,
+  Dictionary, dictionary override and index records); _Data records_
+  (records whose class does not extend `sys_metadata`, with role and group
+  grants marked, plus the records whose class could not be traced or
+  resolved); _Custom tables_; _Authors_ (per author, how many records they
+  created and last updated); and _Authors per artifact_ (every record with
+  its `sys_created_by` / `sys_updated_by`, folded in `<details>`). In update
+  set mode the authors are those of the customer update record.
+- **Custom tables, honestly:** a table definition is a `sys_db_object`
+  record in the release; its sys_id is looked up in `sys_db_object` to name
+  the table, and a name starting with `u_` or `x_` counts as custom. A
+  definition travels both when a table is created and when it is changed,
+  so the summary lists the custom tables whose definition is in the release
+  and says that it cannot tell which are new on the target. A definition
+  whose table cannot be resolved is listed as such.
+- **Scope mode** lists application files only: deletes are not visible
+  (a scope holds the files that exist) and a scope holds no data records;
+  both sections say so.
+- **Never presented as complete when it is not:** a read that is
+  ACL-trimmed, hits the row cap, fails or returns no rows without a pre-trim
+  count puts a `⚠️ Incomplete` (or `not available`) line, with the reason,
+  before any list. A run without an instance URL, an interrupted run and an
+  instance whose run stopped say that the release was not read. A run with
+  neither an update set nor a scope says there is no release to describe.
+- **Escaped:** display names, author names and record keys come from the
+  instance and are escaped like the `markdown` cells (links, images,
+  emphasis, `|`, HTML and `@` mentions are neutralised).
+- **Only when asked for:** the content is read after the checks only when
+  `release` is the `--format` or an `--output` format, so other runs make no
+  extra request. It never adds a result row and never changes `ok` or the
+  exit code. It is never attached to the report, so author names appear in
+  this format only, not in `json`, `sarif`, the other formats or the
+  `--trace` file. A `--record` recording stores the release read with
+  `sys_created_by` / `sys_updated_by` pseudonymised (unless `--record-raw`).
+- **`--all`:** a roll-up of the verdicts (`**dev** ✅ · **prod** ❌`), then
+  one block per instance, each with its own release.
+- **Reads:** update set mode reads `sys_update_set`, `sys_update_xml`
+  (`sys_id`, `name`, `action`, `target_name`, `sys_created_by`,
+  `sys_updated_by`) and, when the set has records, every `sys_db_object` row
+  once; scope mode reads `sys_scope`, `sys_metadata` (`sys_id`,
+  `sys_class_name`, `sys_name`, `sys_created_by`, `sys_updated_by`) and,
+  when the scope has table definitions, `sys_db_object`. The payload is
+  never requested. An author field hidden by a field ACL shows as
+  _unknown_.
+- **Markdown only:** there is no JSON variant. The `json` format already
+  carries the verdict, the coverage summary and the seal, and keeping author
+  names out of it keeps them out of every machine-readable artifact; library
+  callers get the structured content from `readReleaseContent`.
 
 ## JSON output
 

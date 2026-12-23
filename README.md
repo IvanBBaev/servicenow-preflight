@@ -149,6 +149,7 @@ docs site.
 | `azure`    | Azure Pipelines `##vso[task.logissue]` lines.                      |
 | `gitlab`   | GitLab Code Quality JSON for the merge-request Reports tab.        |
 | `sonar`    | SonarQube generic issue import (`rules` + `issues`, 10.3+).        |
+| `release`  | What the release contains, for a change advisory board (`run`).    |
 
 `--output <format>=<path>` (repeatable) writes more formats in the same run. Details:
 [exit codes](docs/checks.md), [report formats](docs/reports.md).

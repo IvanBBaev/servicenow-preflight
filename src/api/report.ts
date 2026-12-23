@@ -3,7 +3,8 @@
  * JUnit, SARIF, Markdown, GitHub annotations, Azure Pipelines logging
  * commands, GitLab Code Quality, Sonar generic issues), the findings baseline, the
  * gate verdict (`evaluate`), the release seal (`readReleaseSeal`,
- * `verifySeal`), and run tracing / timings.
+ * `verifySeal`), the release content summary (`readReleaseContent`,
+ * `formatRelease`), and run tracing / timings.
  *
  * @packageDocumentation
  */
@@ -48,6 +49,18 @@ export {
   type SealVerdict,
 } from "../seal.js";
 export type { ReleaseSeal } from "../types.js";
+export {
+  readReleaseContent,
+  type ReleaseArtifact,
+  type ReleaseContent,
+} from "../release-content.js";
+export {
+  formatRelease,
+  formatReleaseAll,
+  SCHEMA_CLASSES,
+  type ReleaseFormatOptions,
+  type ReleaseRun,
+} from "../report/release.js";
 export {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,

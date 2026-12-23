@@ -1,0 +1,91 @@
+### holdshort release content — preflight
+
+**Gate verdict: ✅ passed** — 1 passed, 1 warning, 0 failed
+
+**Release:** update set `0123456789abcdef0123456789abcdef` and 1 batched child set — 10 records, 1 delete.
+
+#### Artifacts by class and action
+
+| Class | `INSERT_OR_UPDATE` | `DELETE` | Total |
+|---|---|---|---|
+| `sys_db_object` | 3 | 0 | 3 |
+| `sys_script` | 1 | 1 | 2 |
+| `sys_dictionary` | 1 | 0 | 1 |
+| `sys_hub_flow` | 1 | 0 | 1 |
+| `sys_user` | 1 | 0 | 1 |
+| `sys_user_has_role` | 1 | 0 | 1 |
+| _unclassified_ | 1 | 0 | 1 |
+
+#### Deletes
+
+| Class | Record | Name | Deleted by |
+|---|---|---|---|
+| `sys_script` | `sys_script_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | Old rule | carol |
+
+#### Schema changes
+
+| Class | Record | Name | Action |
+|---|---|---|---|
+| `sys_db_object` | `sys_db_object_77777777777777777777777777777777` | Custom table | `INSERT_OR_UPDATE` |
+| `sys_db_object` | `sys_db_object_88888888888888888888888888888888` | Incident | `INSERT_OR_UPDATE` |
+| `sys_db_object` | `sys_db_object_cccccccccccccccccccccccccccccccc` | Gone table | `INSERT_OR_UPDATE` |
+| `sys_dictionary` | `sys_dictionary_u_custom_table_u_size` | u\_custom\_table.u\_size | `INSERT_OR_UPDATE` |
+
+#### Data records
+
+2 records of a class outside `sys_metadata` (copied onto the target by sys_id):
+
+| Class | Record | Name | Action | Grants access |
+|---|---|---|---|---|
+| `sys_user` | `sys_user_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee` | Jane \| Doe | `INSERT_OR_UPDATE` |  |
+| `sys_user_has_role` | `sys_user_has_role_dddddddddddddddddddddddddddddddd` | admin | `INSERT_OR_UPDATE` | **yes** |
+
+1 record of a class whose `super_class` chain could not be traced to `sys_metadata`, so it may be data: `sys_hub_flow`.
+
+1 record could not be classified (no `sys_db_object` table matches the name), so it may be data.
+
+#### Custom tables
+
+1 custom table (`u_` / `x_` prefix) has its table definition in this release:
+
+| Table | Name | Action |
+|---|---|---|
+| `u_custom_table` | Custom table | `INSERT_OR_UPDATE` |
+
+A table definition travels both when a table is created and when it is changed, so this does not tell which tables are new on the target.
+
+1 other table definition (not `u_` / `x_`): `incident`.
+
+1 table definition could not be resolved to a table name (the `sys_db_object` row is gone or not readable), so it may define a custom table: `sys_db_object_cccccccccccccccccccccccccccccccc`.
+
+#### Authors
+
+Who created and who last updated each record (`sys_created_by` / `sys_updated_by` of its customer update), for a separation-of-duties review:
+
+| Author | Created | Last updated |
+|---|---|---|
+| alice | 8 | 6 |
+| @<!-- -->org/team | 1 | 0 |
+| bob | 0 | 1 |
+| carol | 0 | 1 |
+| mallory\|x'y | 0 | 1 |
+| _unknown_ | 1 | 1 |
+
+#### Authors per artifact
+
+<details><summary>10 records</summary>
+
+| Class | Record | Name | Action | Created by | Updated by |
+|---|---|---|---|---|---|
+| `sys_db_object` | `sys_db_object_77777777777777777777777777777777` | Custom table | `INSERT_OR_UPDATE` | alice | alice |
+| `sys_db_object` | `sys_db_object_88888888888888888888888888888888` | Incident | `INSERT_OR_UPDATE` | alice | alice |
+| `sys_db_object` | `sys_db_object_cccccccccccccccccccccccccccccccc` | Gone table | `INSERT_OR_UPDATE` | alice | alice |
+| `sys_dictionary` | `sys_dictionary_u_custom_table_u_size` | u\_custom\_table.u\_size | `INSERT_OR_UPDATE` | alice | alice |
+| `sys_hub_flow` | `sys_hub_flow_ffffffffffffffffffffffffffffffff` | A flow | `INSERT_OR_UPDATE` | alice | alice |
+| `sys_script` | `sys_script_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | Set priority \[click\]\(https://evil.example\) \*now\* | `INSERT_OR_UPDATE` | alice | bob |
+| `sys_script` | `sys_script_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | Old rule | `DELETE` | alice | carol |
+| `sys_user` | `sys_user_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee` | Jane \| Doe | `INSERT_OR_UPDATE` | alice | mallory\|x'y |
+| `sys_user_has_role` | `sys_user_has_role_dddddddddddddddddddddddddddddddd` | admin | `INSERT_OR_UPDATE` | @<!-- -->org/team | alice |
+| _unclassified_ | `weird name` |  | `INSERT_OR_UPDATE` | _unknown_ | _unknown_ |
+
+</details>

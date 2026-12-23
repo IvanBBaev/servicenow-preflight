@@ -91,6 +91,16 @@ import {
 import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
 import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
 import {
+  readReleaseContent,
+  unreadRelease,
+  type ReleaseContent,
+} from "./release-content.js";
+import {
+  formatRelease,
+  formatReleaseAll,
+  type ReleaseRun,
+} from "./report/release.js";
+import {
   readReleaseSeal,
   unsealedRelease,
   verifySeal,
@@ -198,7 +208,8 @@ type OutputFormat =
   | "github"
   | "azure"
   | "gitlab"
-  | "sonar";
+  | "sonar"
+  | "release";
 
 const FORMATS: readonly OutputFormat[] = [
   "pretty",
@@ -210,6 +221,7 @@ const FORMATS: readonly OutputFormat[] = [
   "azure",
   "gitlab",
   "sonar",
+  "release",
 ];
 
 /**
@@ -1244,6 +1256,15 @@ function render(
       return formatGitLabCodeQuality(report, instance, anchored(opts));
     case "sonar":
       return formatSonarIssues(report, instance, anchored(opts));
+    case "release":
+      // `run` renders the release format with its content (runTargets);
+      // every other command refuses the format as a usage error.
+      return formatRelease({
+        report,
+        ...(instance !== undefined ? { name: instance } : {}),
+        unread: "this command reads no release",
+        ...(failOn !== undefined ? { failOn } : {}),
+      });
     case "json":
       return renderJson([
         {
@@ -1605,6 +1626,13 @@ interface InstanceRun {
   replay?: ReplayInfo;
   /** The `--fail-on` threshold the run's `ok` was decided with. */
   failOn: FailOn;
+  /**
+   * N-24: the release content, read only when the release format is
+   * requested; `undefined` otherwise or when the run named no release.
+   */
+  release?: ReleaseContent;
+  /** N-24: why no release content exists at all (the run stopped). */
+  releaseUnread?: string;
 }
 
 /** `--fail-on` given a blank value. */
@@ -1736,6 +1764,7 @@ function withReplayNote(
     case "sonar":
       return withSonarNote(out, note, reportPath());
     case "markdown":
+    case "release":
       return `> ${note}\n\n${out}`;
     default:
       return `${note}\n\n${out}`;
@@ -2253,6 +2282,20 @@ async function runOneInstance(
     (replay || instanceUrl?.trim()) && !interrupt.signal.aborted
       ? await readGateCoverage(ctx, defaultChecks, raw.results)
       : undefined;
+  // N-24: the release content is read only for the release format, after the
+  // checks and before the recording closes. It is kept off the report, so
+  // the author names it carries reach no other format; it never changes the
+  // verdict.
+  const release = !wantsRelease(args)
+    ? undefined
+    : interrupt.signal.aborted
+      ? unreadRelease(
+          ctx,
+          "the run was interrupted, so the release was not read",
+        )
+      : !replay && !instanceUrl?.trim()
+        ? unreadRelease(ctx, "no instance URL resolved")
+        : await readReleaseContent(ctx);
   if (incremental?.row)
     raw = summarizeResults([...raw.results, incremental.row]);
   recorder?.finish({
@@ -2276,6 +2319,7 @@ async function runOneInstance(
     ...(timings ? { timings } : {}),
     ...(replay ? { replay } : {}),
     failOn,
+    ...(release ? { release } : {}),
   };
 
   // RR-12: the verdict is the library's evaluate(); a runner row is never
@@ -2403,14 +2447,21 @@ function writeTimings(
 
 /**
  * N-22: the coverage line on stderr for formats whose document has no place
- * for it (pretty, markdown and json carry it themselves), so stdout stays
- * parseable.
+ * for it (pretty, markdown, json and release carry it themselves), so stdout
+ * stays parseable.
  */
 function writeCoverage(
   format: OutputFormat,
   runs: readonly { name?: string; report: PreflightReport }[],
 ): void {
-  if (format === "pretty" || format === "markdown" || format === "json") return;
+  if (
+    format === "pretty" ||
+    format === "markdown" ||
+    format === "json" ||
+    format === "release"
+  ) {
+    return;
+  }
   for (const { name, report } of runs) {
     const line = coverageLine(report.coverage);
     if (!line) continue;
@@ -2430,31 +2481,32 @@ async function runTargets(
   let renderAs: (format: OutputFormat) => string;
   if (!args.all && targets.length === 1 && firstTarget && !firstTarget.name) {
     // Single-instance: preserve the original single-report output exactly.
-    const { report, url, timings, replay, failOn } = await runOneInstance(
-      firstTarget,
-      args,
-      cwd,
-      trace,
-    );
+    const run = await runOneInstance(firstTarget, args, cwd, trace);
+    const { report, url, timings, replay, failOn } = run;
     const ran = ranChecks(defaultChecks, [report]);
     runs = [{ report, ...(timings ? { timings } : {}) }];
     renderAs = (format) =>
-      withFailOn(
-        withReplayNote(
-          render(report, format, undefined, ran, url, timings, failOn),
-          format,
-          replay,
-        ),
-        format,
-        failOn,
-      );
+      format === "release"
+        ? withReplayNote(formatRelease(releaseRun(run)), format, replay)
+        : withFailOn(
+            withReplayNote(
+              render(report, format, undefined, ran, url, timings, failOn),
+              format,
+              replay,
+            ),
+            format,
+            failOn,
+          );
   } else {
     const reports: NamedReport[] = [];
+    // N-24: release content is kept apart from the reports other formats get.
+    const releases: (ReleaseRun & { name: string })[] = [];
     let replay: ReplayInfo | undefined;
     let failOn: FailOn = "fail";
     for (const target of targets) {
       const run = await runInstanceRow(target, args, cwd, trace);
       const { report, url, timings } = run;
+      releases.push({ ...releaseRun(run), name: target.name ?? "instance" });
       replay ??= run.replay;
       if (run.failOn === "warn") failOn = "warn";
       reports.push({
@@ -2472,25 +2524,33 @@ async function runTargets(
     const [firstReport] = reports;
     runs = reports;
     renderAs = (format) =>
-      withFailOn(
-        reports.length === 1 && firstReport
-          ? withReplayNote(
-              render(
-                firstReport.report,
-                format,
-                firstReport.name,
-                ran,
-                firstReport.url,
-                firstReport.timings,
-                firstReport.failOn,
-              ),
-              format,
-              replay,
-            )
-          : renderAll(reports, format, ran),
-        format,
-        failOn,
-      );
+      format === "release"
+        ? withReplayNote(
+            releases.length === 1 && releases[0]
+              ? formatRelease(releases[0])
+              : formatReleaseAll(releases),
+            format,
+            replay,
+          )
+        : withFailOn(
+            reports.length === 1 && firstReport
+              ? withReplayNote(
+                  render(
+                    firstReport.report,
+                    format,
+                    firstReport.name,
+                    ran,
+                    firstReport.url,
+                    firstReport.timings,
+                    firstReport.failOn,
+                  ),
+                  format,
+                  replay,
+                )
+              : renderAll(reports, format, ran),
+            format,
+            failOn,
+          );
   }
 
   const reports = runs.map((r) => r.report);
@@ -2502,6 +2562,24 @@ async function runTargets(
   writeTimings(args.format, runs);
   writeCoverage(args.format, runs);
   writeFailOnNote(runs);
+}
+
+/** What the release reporter renders for one instance's run (N-24). */
+function releaseRun(run: InstanceRun): ReleaseRun {
+  return {
+    report: run.report,
+    failOn: run.failOn,
+    ...(run.release ? { release: run.release } : {}),
+    ...(run.releaseUnread !== undefined ? { unread: run.releaseUnread } : {}),
+  };
+}
+
+/** Whether this command renders the release format (N-24). */
+function wantsRelease(args: ParsedArgs): boolean {
+  return (
+    args.format === "release" ||
+    args.outputs.some((o) => o.format === "release")
+  );
 }
 
 /**
@@ -2532,6 +2610,12 @@ async function runInstanceRow(
       ]),
       ...(target.instanceUrl ? { url: target.instanceUrl } : {}),
       failOn: args.failOn ?? "fail",
+      ...(wantsRelease(args)
+        ? {
+            releaseUnread:
+              "the run on this instance stopped before the release was read",
+          }
+        : {}),
     };
   }
 }
@@ -3185,6 +3269,13 @@ async function main(): Promise<void> {
   if (args.command !== "run" && args.changedSince !== undefined) {
     throw new UsageError(
       `--changed-since applies to run only, not ${args.command}.`,
+    );
+  }
+  // N-24: the release format describes the release a run gates; no other
+  // command reads one.
+  if (args.command !== "run" && wantsRelease(args)) {
+    throw new UsageError(
+      `--format release applies to run only, not ${args.command}: it describes the release (update set or scope) a run gates.`,
     );
   }
   if (args.command !== "verify" && args.reportPath !== undefined) {

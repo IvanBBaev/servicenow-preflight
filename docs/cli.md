@@ -56,7 +56,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                      |
-| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github`, `azure`, `gitlab`, `sonar` (`list`/`explain`: `pretty` or `json`; see [report formats](reports.md)).         |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `github`, `azure`, `gitlab`, `sonar`, `release` (`run`); `list`/`explain`: `pretty`, `json` ([formats](reports.md)).   |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                       |
 | `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                    |
 | `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                      |
@@ -281,7 +281,8 @@ A recording is redacted as it is written:
   `?apikey=…`);
 - the instance host becomes `instance.invalid`; `index.json` keeps only a
   hash of it;
-- `sys_user` / `sys_user_group` names, user names and emails become stable
+- `sys_user` / `sys_user_group` names, user names and emails, and the
+  `sys_created_by` / `sys_updated_by` fields of any table, become stable
   pseudonyms (`user-0001`, `user-0001@example.invalid`) — `--record-raw`
   keeps them. The request key stored with each exchange and the `link`
   header get the same treatment: a secret-named query parameter becomes
@@ -307,13 +308,17 @@ Replay matches requests exactly (method, path, query and body). A request
 the recording does not hold fails its check with
 `Replay miss: the recording in <dir> has no response for GET /api/now/table/…. Re-record it: holdshort run --record <dir> --instance <url>`,
 so a check that changed what it reads fails closed rather than passing. The
-report notes where it came from — a first line in `pretty` and `markdown`, a
+report notes where it came from — a first line in `pretty`, `markdown` and
+`release`, a
 `::notice::` in `github`, a first line in `azure`, an XML comment in `junit`,
 a `replay` object (`dir`, `recordedAt`) on each run in `json` and `sarif`, and
 a leading note issue in `gitlab` (severity `info`) and `sonar` (rule
 `holdshort.note`). `--record` and
 `--replay` take one instance, so they cannot be combined with each other or
-with `--all`.
+with `--all`. The [release content](reports.md#release-content-summary) is
+read only when `--format release` (or `--output release=<file>`) is asked
+for, so record with it to replay with it; a recording made without it
+replays with a note that the release read is not in the recording.
 
 Library callers use `createReplayClient(dir)` (from
 `holdshort/testing`) as `ctx.http`, with

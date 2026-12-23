@@ -52,9 +52,9 @@ const DEFAULT_TITLE = "holdshort";
  * PR comment either (RR-70, REL-9): `[ ] ( ) !` (links and tracking images),
  * `* _ ~` (emphasis) and a backslash (which would undo an escape) are escaped,
  * and an `@` gets an empty HTML comment after it, so `@user` / `@org/team`
- * notify no one.
+ * notify no one. Also used by the release reporter.
  */
-function escapeMarkdownCell(value: string): string {
+export function escapeMarkdownCell(value: string): string {
   return value
     .replace(/\r\n|\r|\n/g, " ")
     .replace(/&/g, "&amp;")
@@ -70,7 +70,7 @@ function escapeMarkdownCell(value: string): string {
  * content literally (no links, emphasis, mentions or entities), so only what
  * would end the span or the cell is changed: newlines, `|` and backticks.
  */
-function escapeCodeSpan(value: string): string {
+export function escapeCodeSpan(value: string): string {
   return value
     .replace(/\r\n|\r|\n/g, " ")
     .replace(/\|/g, "\\|")

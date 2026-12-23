@@ -145,8 +145,13 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // Output.
   {
     flags: "--format <fmt>",
+    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar, release",
+    commands: ["run"],
+  },
+  {
+    flags: "--format <fmt>",
     desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar",
-    commands: ["run", "drift", "doctor"],
+    commands: ["drift", "doctor"],
   },
   {
     flags: "--format <fmt>",

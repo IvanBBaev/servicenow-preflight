@@ -4,8 +4,9 @@
  *
  * - a Table API response keeps only the fields the request asked for
  *   (`sysparm_fields`);
- * - `name` / `email` / `user_name` on `sys_user` and `sys_user_group` become
- *   stable pseudonyms (`user-0001`), unless the recording is raw;
+ * - `name` / `email` / `user_name` on `sys_user` and `sys_user_group`, and
+ *   `sys_created_by` / `sys_updated_by` on any table, become stable
+ *   pseudonyms (`user-0001`), unless the recording is raw;
  * - any value that looks like a password, token, key or JWT, and any value
  *   under a secret-looking field name, becomes `"<redacted>"` (raw or not);
  * - the instance host becomes `instance.invalid` everywhere;
@@ -140,6 +141,9 @@ const PEOPLE_TABLES: Readonly<Record<string, string>> = {
   sys_user_group: "group",
 };
 const PEOPLE_FIELDS = new Set(["name", "email", "user_name"]);
+
+/** Fields that hold a user name on every table (N-24: release authors). */
+const AUTHOR_FIELDS = new Set(["sys_created_by", "sys_updated_by"]);
 
 /** The pseudonym prefix of a people table (own keys only). */
 function peoplePrefix(table: string | undefined): string | undefined {
@@ -364,7 +368,12 @@ export function createRedactor(opts: RedactorOptions): Redactor {
     for (const [key, field] of Object.entries(value)) {
       if (keep && !keep.has(key)) continue;
       const secret = secretName(key) || (named && key === "value");
-      const people = prefix && PEOPLE_FIELDS.has(key) ? prefix : undefined;
+      const people =
+        prefix && PEOPLE_FIELDS.has(key)
+          ? prefix
+          : !opts.raw && AUTHOR_FIELDS.has(key)
+            ? "user"
+            : undefined;
       if (people && key === "email") {
         out[key] = mapEmail(field, people, secret);
       } else {

@@ -129,6 +129,30 @@ test("CFG-5: secret-looking field names are redacted in a body", () => {
   );
 });
 
+test("N-24: author fields on any table become pseudonyms unless raw", () => {
+  const row = {
+    name: "sys_script_x",
+    sys_created_by: "jane.doe",
+    sys_updated_by: "john.roe",
+  };
+  const r = createRedactor({ origin: ORIGIN });
+  const out = r.body({ result: [row] }, { table: "sys_update_xml" }).result[0];
+  assert.equal(out.name, "sys_script_x");
+  assert.match(out.sys_created_by, /^user-\d{4}$/);
+  assert.match(out.sys_updated_by, /^user-\d{4}$/);
+  assert.notEqual(out.sys_created_by, out.sys_updated_by);
+  // The same person maps to the same pseudonym as in a query.
+  assert.equal(
+    r.query("sysparm_query", "sys_created_by=jane.doe", "sys_metadata"),
+    `sys_created_by=${out.sys_created_by}`,
+  );
+  const raw = createRedactor({ origin: ORIGIN, raw: true });
+  assert.deepEqual(
+    raw.body({ result: [row] }, { table: "sys_update_xml" }).result[0],
+    row,
+  );
+});
+
 test("CFG-5: the request key and link header carry pseudonyms, not people", async () => {
   const dir = join(tempDir(), "rec");
   try {

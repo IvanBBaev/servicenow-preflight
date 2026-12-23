@@ -109,11 +109,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ambiguous Notification read warns and never passes. Messages carry
   Notification names, sys_ids and counts only. Advisory — never fails. The
   default suite now has 41 checks.
+- **`--format release`** (N-24) — a Markdown summary of what the gated
+  release contains, for a change advisory board or a Change Request, also as
+  `--output release=<file>` and in `--all` runs (a verdict roll-up, then a
+  block per instance). It states the gate verdict and the coverage line,
+  then lists the artifacts by class and action, the deletes, the schema
+  changes (table definitions, Dictionary, dictionary overrides, indexes),
+  the data records (role and group grants marked), the custom (`u_` / `x_`)
+  table definitions, and the authors per artifact (`sys_created_by` /
+  `sys_updated_by`). A table definition travels when a table is created and
+  when it is changed, so the summary does not claim a table is new. The
+  release (update set and batched children, else the scope's
+  `sys_metadata`) is read after the checks, only when the format is
+  requested; the payload is never requested. A trimmed, capped, failed or
+  ambiguous read is stated before any list and never shown as the whole
+  release; a run with no update set or scope says there is nothing to
+  describe. Instance text is escaped like the `markdown` cells. The format
+  never changes `ok` or the exit code, and the content is never attached to
+  the report, so author names appear in no other format or trace.
+  Markdown only: the `json` format already carries the verdict, coverage
+  and seal. `run` only; `drift`, `doctor` and the other commands refuse it
+  (exit `2`). The library gets `readReleaseContent`, `formatRelease`,
+  `formatReleaseAll` and `SCHEMA_CLASSES` on `holdshort/report`.
 
 ### Changed
 
 - `package.json` declares `sideEffects` (only the CLI entry has any), so a
   bundler can drop the parts of the library an importer does not use.
+- A `--record` recording now pseudonymises the `sys_created_by` and
+  `sys_updated_by` fields of every table (N-24), as it already did for
+  `sys_user` and `sys_user_group` names; `--record-raw` keeps them.
 
 ### Security
 

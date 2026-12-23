@@ -93,6 +93,18 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
   `"unreadable"` (the release cannot be read in full now). Only a complete
   seal and a complete read can match. `sealDigest(input)` is the pure digest
   step and `SEAL_ALGORITHM` its id.
+- **`readReleaseContent(ctx)`** (`holdshort/report`) →
+  `Promise<ReleaseContent | undefined>`: what the release contains (the
+  records with their class, `action`, display name and
+  `sys_created_by` / `sys_updated_by`), the data behind
+  [`--format release`](reports.md#release-content-summary). `runPreflight`
+  and `runGate` never read it; it reads only when `ctx.updateSetId` or
+  `ctx.scope` is set and never rejects (a trimmed, capped or failed read
+  comes back with `complete: false` and a `note`). It is not attached to the
+  report. **`formatRelease({ report, release, failOn })`** renders it as
+  Markdown with the gate verdict, and `formatReleaseAll(runs)` renders
+  several named runs with a roll-up; `SCHEMA_CLASSES` lists the classes the
+  schema section covers.
 
   ```ts
   import { runGate } from "holdshort";
