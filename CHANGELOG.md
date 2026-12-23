@@ -236,6 +236,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never turns it into a pass, on any instance of an `--all` run; in the
   `--controls` table a passing check of such a run is `not run`, so no
   control passes. It cannot be combined with `--write-baseline` (exit `2`).
+- **`run --rerun-failed <report>`** (N-31) — runs again only the checks
+  whose row failed or errored in an earlier JSON report, as `--only` would.
+  The report is untrusted input, read like `verify` reads one (bounded
+  regular file, v1 envelope, every row checked); only check names and the
+  run's instance origin are taken from it, and the configured instance must
+  be the one it names. Runner and baseline rows are not re-run; a check the
+  runner cut short is. The new report is always partial
+  (`partialReasons: ["rerun-failed"]`) in every format, its exit `0` says
+  only that the re-run checks pass, its seal is incomplete (the release is
+  not read for it), and `verify` now refuses any report marked partial.
+  Checks the re-run left out are `not run` in the `--controls` table. A
+  report with nothing to re-run, an unknown check name, another instance or
+  an unusable report exits `2`, as do `--only`, `--skip`, `--changed-since`,
+  `--all` and `--write-baseline` with it; with `--all` reports, name the
+  instance. `--plan` shows what it would re-run. In `run --help`, `--scope`
+  and `--update-set` share a row.
 - **Partial-run marker** (N-29) — a report that did not cover the whole gate
   carries `partial: true` and `partialReasons` (JSON schema updated; the
   envelope gets `partial` too), and every format says so: a leading line in

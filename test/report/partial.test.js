@@ -172,3 +172,28 @@ test("gitlab and sonar: a leading issue carrying the note", () => {
   assert.match(sonar.issues[0].primaryLocation.message, /^Partial run/);
   assert.deepEqual(JSON.parse(formatSonarIssues(greenReport())).issues, []);
 });
+
+test("N-31: a re-run is partial with its own reason, and both reasons merge in order", () => {
+  const rerun = withPartial(greenReport(), ["rerun-failed"]);
+  assert.match(
+    partialNote(rerun),
+    /^Partial run \(--rerun-failed\): only the checks that failed/,
+  );
+  const both = withPartial(rerun, ["max-requests"]);
+  assert.deepEqual(both.partialReasons, ["max-requests", "rerun-failed"]);
+  assert.match(
+    partialNote(both),
+    /^Partial run \(--max-requests, --rerun-failed\): /,
+  );
+  // A green re-run did finish: its SARIF invocation succeeded.
+  const run = JSON.parse(formatSarif(rerun)).runs[0];
+  assert.equal(run.invocations[0].executionSuccessful, true);
+  assert.equal(
+    run.invocations[0].toolExecutionNotifications[0].level,
+    "warning",
+  );
+  assert.match(
+    formatRelease({ report: rerun }),
+    /Partial run, not the gate verdict/,
+  );
+});

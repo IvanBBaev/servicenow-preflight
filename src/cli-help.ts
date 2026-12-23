@@ -90,13 +90,8 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["init"],
   },
   {
-    flags: "--scope <app>",
-    desc: "Target app scope (name or sys_id) for this run",
-    commands: ["run"],
-  },
-  {
-    flags: "--update-set <sys_id>",
-    desc: "Target update set for this run",
+    flags: "--scope, --update-set",
+    desc: "This run's app scope (name or sys_id) / update set",
     commands: ["run"],
   },
   {
@@ -238,6 +233,11 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["run"],
   },
   // Diagnostics and offline runs.
+  {
+    flags: "--rerun-failed <file>",
+    desc: "Re-run a JSON report's failed checks (partial run)",
+    commands: ["run"],
+  },
   {
     flags: "--plan",
     desc: "Show the checks, tables and roles; make no request",

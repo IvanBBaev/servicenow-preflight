@@ -51,7 +51,7 @@ function isCount(value: unknown): value is number {
 }
 
 /** A name safe to print back (registry names are short plain words). */
-function printable(name: unknown): string | undefined {
+export function printable(name: unknown): string | undefined {
   return typeof name === "string" &&
     name.length <= 64 &&
     /^[A-Za-z0-9_.-]+$/.test(name)
@@ -117,27 +117,33 @@ function checkSeal(raw: unknown): ReleaseSeal {
   };
 }
 
+/** Makes the error a report reader throws (its message is user-facing). */
+export type ReportErrorClass = new (message: string) => Error;
+
 /**
- * The run of `envelope` to verify. A report with one run uses it (a name
- * given must match its instance, when it records one). A multi-instance
- * report (`run --all`) needs the instance name and uses the run of that
- * name.
+ * The run of `envelope` to use. A report with one run uses it (a name given
+ * must match its instance, when it records one). A multi-instance report
+ * (`run --all`) needs the instance name and uses the run of that name;
+ * `hint` ends the "name the instance" message. Shared with
+ * `run --rerun-failed` (N-31).
  */
-function pickRun(
+export function pickRun(
   runs: readonly unknown[],
   name: string | undefined,
+  hint = "name the instance to verify: holdshort verify <env> --report <file>, once per instance",
+  Err: ReportErrorClass = SealReportError,
 ): Record<string, unknown> {
   const instanceOf = (run: Record<string, unknown>): unknown => run.instance;
   const records = runs.filter(isRecord);
   if (records.length !== runs.length) {
-    throw new SealReportError("The report has a run that is not an object.");
+    throw new Err("The report has a run that is not an object.");
   }
   if (records.length === 1) {
     const [only] = records as [Record<string, unknown>];
     const recorded = instanceOf(only);
     if (name !== undefined && recorded !== undefined && recorded !== name) {
       const shown = printable(recorded);
-      throw new SealReportError(
+      throw new Err(
         `The report's run is for ${shown !== undefined ? `instance "${shown}"` : "another instance"}, not "${name}".`,
       );
     }
@@ -147,19 +153,55 @@ function pickRun(
     .map((r) => printable(instanceOf(r)) ?? "(unnamed)")
     .join(", ");
   if (name === undefined) {
-    throw new SealReportError(
-      `The report holds ${String(records.length)} runs (${names}); name the instance to verify: holdshort verify <env> --report <file>, once per instance.`,
+    throw new Err(
+      `The report holds ${String(records.length)} runs (${names}); ${hint}.`,
     );
   }
   const matches = records.filter((r) => instanceOf(r) === name);
   if (matches.length !== 1) {
-    throw new SealReportError(
+    throw new Err(
       matches.length === 0
         ? `The report has no run for instance "${name}" (runs: ${names}).`
         : `The report has ${String(matches.length)} runs for instance "${name}".`,
     );
   }
   return matches[0] as Record<string, unknown>;
+}
+
+/**
+ * The runs of a holdshort v1 JSON report's text: valid JSON, the envelope's
+ * `schemaVersion`, tool name and a `runs` array of 1 to 1000 entries.
+ * Throws `Err` (default {@link SealReportError}) otherwise; the message never
+ * echoes the text.
+ */
+export function parseReportRuns(
+  text: string,
+  Err: ReportErrorClass = SealReportError,
+): unknown[] {
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(text);
+  } catch {
+    throw new Err("The report is not valid JSON.");
+  }
+  if (
+    !isRecord(envelope) ||
+    envelope.schemaVersion !== 1 ||
+    !isRecord(envelope.tool) ||
+    envelope.tool.name !== "holdshort" ||
+    !Array.isArray(envelope.runs)
+  ) {
+    throw new Err(
+      "The report is not a holdshort JSON report (schemaVersion 1): write it with run --format json or --output json=<file>.",
+    );
+  }
+  const runs: unknown[] = envelope.runs;
+  if (runs.length === 0 || runs.length > MAX_RUNS) {
+    throw new Err(
+      `The report holds ${String(runs.length)} runs; expected 1 to ${String(MAX_RUNS)}.`,
+    );
+  }
+  return runs;
 }
 
 /**
@@ -172,32 +214,16 @@ export function parseSealedRun(
   text: string,
   name: string | undefined,
 ): SealedRun {
-  let envelope: unknown;
-  try {
-    envelope = JSON.parse(text);
-  } catch {
-    throw new SealReportError("The report is not valid JSON.");
-  }
-  if (
-    !isRecord(envelope) ||
-    envelope.schemaVersion !== 1 ||
-    !isRecord(envelope.tool) ||
-    envelope.tool.name !== "holdshort" ||
-    !Array.isArray(envelope.runs)
-  ) {
-    throw new SealReportError(
-      "The report is not a holdshort JSON report (schemaVersion 1): write it with run --format json or --output json=<file>.",
-    );
-  }
-  const runs: unknown[] = envelope.runs;
-  if (runs.length === 0 || runs.length > MAX_RUNS) {
-    throw new SealReportError(
-      `The report holds ${String(runs.length)} runs; expected 1 to ${String(MAX_RUNS)}.`,
-    );
-  }
-  const run = pickRun(runs, name);
+  const run = pickRun(parseReportRuns(text), name);
   if (!isRecord(run.report)) {
     throw new SealReportError("The report's run has no report object.");
+  }
+  // N-31 / N-29: a partial run did not gate the release in full. Its seal is
+  // incomplete already; the marker is refused too, so neither alone decides.
+  if (run.report.partial !== undefined) {
+    throw new SealReportError(
+      "The report is of a partial run (--rerun-failed or a spent --max-requests budget): it did not gate the release in full, so there is nothing to verify. Verify the report of a full run.",
+    );
   }
   const seal = checkSeal(run.report.seal);
   const url =
@@ -222,8 +248,21 @@ export function readSealedRun(
   path: string,
   name: string | undefined,
 ): SealedRun {
-  const tooLarge = (): SealReportError =>
-    new SealReportError(
+  return parseSealedRun(readReportText(path), name);
+}
+
+/**
+ * The text of the report at `path`: a regular file of at most
+ * {@link MAX_REPORT_BYTES}, read with a bounded read, so a file that grows
+ * after the size check is refused too. Throws `Err` (default
+ * {@link SealReportError}) for anything else.
+ */
+export function readReportText(
+  path: string,
+  Err: ReportErrorClass = SealReportError,
+): string {
+  const tooLarge = (): Error =>
+    new Err(
       `The report ${path} is larger than ${String(MAX_REPORT_BYTES / 1024 / 1024)} MiB.`,
     );
   let text: string;
@@ -231,7 +270,7 @@ export function readSealedRun(
   try {
     // Checked before the open, so a FIFO or a device never blocks it.
     if (!statSync(path).isFile()) {
-      throw new SealReportError(`The report ${path} is not a regular file.`);
+      throw new Err(`The report ${path} is not a regular file.`);
     }
     fd = openSync(path, "r");
     if (fstatSync(fd).size > MAX_REPORT_BYTES) throw tooLarge();
@@ -245,13 +284,13 @@ export function readSealedRun(
     }
     text = buffer.toString("utf8", 0, length);
   } catch (err) {
-    if (err instanceof SealReportError) throw err;
+    if (err instanceof Err) throw err;
     const code = (err as NodeJS.ErrnoException).code;
-    throw new SealReportError(
+    throw new Err(
       `Cannot read the report ${path}${typeof code === "string" ? ` (${code})` : ""}.`,
     );
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
-  return parseSealedRun(text, name);
+  return text;
 }

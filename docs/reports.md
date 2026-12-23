@@ -284,8 +284,9 @@ just before the commit.
   returns no rows without a pre-trim count, or returns rows it cannot digest
   (no `sys_id`, a duplicate, an empty `sys_updated_on` or `sys_mod_count`)
   gives `complete: false`, no `digest` and a `note` saying why. So does a
-  run without an instance URL, a `--replay` run and an interrupted run.
-  `verify` never accepts such a seal.
+  run without an instance URL, a `--replay` run, an interrupted run and a
+  [partial run](#partial-runs). `verify` never accepts such a seal, nor any
+  report marked partial.
 - **Never a verdict:** the seal adds no result row and never changes `ok`
   or the exit code. It is written only into `json` (stdout or
   `--output json=<file>`).
@@ -361,9 +362,11 @@ npx holdshort run prod --update-set <sys_id> --output release=release.md
 
 ## Partial runs
 
-A run that did not cover the whole gate is **partial**: today, a run whose
-request budget ran out (`--max-requests`, see
-[Plan and request budget](cli.md#plan-and-request-budget)). Its `ok` says only
+A run that did not cover the whole gate is **partial**: a run whose request
+budget ran out (`--max-requests`, see
+[Plan and request budget](cli.md#plan-and-request-budget)), and a re-run of
+an earlier report's failures (`--rerun-failed`, see
+[Re-run failures](cli.md#re-run-failures)). Its `ok` says only
 how the checks that ran ended, never that the gate is green, and every format
 says so:
 
@@ -381,8 +384,9 @@ says so:
 | `release`  | `Partial run, not the gate verdict` in place of `Gate verdict`, and the note below it                |
 
 `partialReasons` names why: `max-requests` (the budget was spent; the run also
-has a `preflight:max-requests` `error` row and exits `3`). A partial run's
-seal is incomplete, so `verify` refuses it. Inside GitHub Actions the step
+has a `preflight:max-requests` `error` row and exits `3`) and `rerun-failed`
+(only the earlier failures ran; exit `0` says only that they pass now). A partial run's
+seal is incomplete, and `verify` refuses any report marked partial. Inside GitHub Actions the step
 outputs get `partial=true` as well.
 
 ## JSON output

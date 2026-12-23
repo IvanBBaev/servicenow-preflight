@@ -75,6 +75,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--no-cache`                  | `run`: fetch every read, instead of sharing identical reads between checks. Also `SNPF_CACHE=0`.                                                                                 |
 | `--max-requests <n>`          | `run`: send at most `<n>` requests to each instance (pages, retries, token requests); once spent the run stops, is partial and exits `3`. See [below](#plan-and-request-budget). |
 | `--plan`                      | `run`: print which checks would run or skip and why, the tables they read and the roles they need; makes no request. See [below](#plan-and-request-budget).                      |
+| `--rerun-failed <file>`       | `run`: run again only the checks that failed or errored in that JSON report, on its instance; the report is always partial. See [below](#re-run-failures).                       |
 | `--timings`                   | `run`: print per-check time, requests, retries and cache hits to stderr; with `--format json`, a `timings` object per run.                                                       |
 | `--trace <path>`              | `run`: write a local NDJSON trace of the run (mode `0600`). Also `SNPF_TRACE`. See [Diagnostics](#diagnostics).                                                                  |
 | `--record <dir>`              | `run`: also save every response, redacted, to `<dir>` for a later `--replay`. See [Record and replay](#record-and-replay).                                                       |
@@ -291,6 +292,32 @@ caught a refused request and returned `pass` or `warn` does not make the run
 pass, and neither does a baseline, a severity policy or `--fail-on`. It cannot
 be combined with `--write-baseline` (exit `2`), since the baseline would be
 partial.
+
+## Re-run failures
+
+`run --rerun-failed <file>` reads an earlier JSON report (`--format json` or
+`--output json=<file>`) and runs only the checks whose row failed or errored
+there, as `--only` would (the config's `select.skip` and a severity of `off`
+still apply). Rows the runner or the baseline wrote (`preflight`,
+`preflight:*`, `baseline`) are not checks and are not re-run; a check the
+runner cut short (timed out, aborted, never started) is. The report is
+untrusted input and is read like `verify` reads one: a regular file of at
+most 32 MiB, a holdshort v1 envelope, every result row with a name and a
+known status; only the check names and the run's instance origin are taken
+from it, and the configured instance must be the one the report names
+(under `--replay` the origin is not compared). For an `--all` report, name
+the instance (`run <env> --rerun-failed <file>`).
+
+The new report is always [partial](reports.md#partial-runs)
+(`partialReasons: ["rerun-failed"]`), in every format. Exit `0` says only
+that the re-run checks pass now, never that the gate is green; a release
+format shows `Partial run, not the gate verdict`, the seal is incomplete (the
+release is not read for it), so `verify` refuses the report, and a
+`--controls` table shows every check the re-run left out as `not run`. A
+report with no failed or errored check, a check name this release does not
+run, a report for another instance, or an unreadable or malformed report is
+exit `2`, as are `--only`, `--skip`, `--changed-since`, `--all` and
+`--write-baseline` with it. With `--plan` it shows the checks it would re-run.
 
 ## Diagnostics
 

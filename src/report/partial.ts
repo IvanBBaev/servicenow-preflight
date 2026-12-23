@@ -9,12 +9,15 @@ import type { PartialReason, PreflightReport } from "../types.js";
 /** The flag behind each reason, as the note names it. */
 const REASON_FLAG: Readonly<Record<PartialReason, string>> = {
   "max-requests": "--max-requests",
+  "rerun-failed": "--rerun-failed",
 };
 
 /** What each reason left out, as a clause. */
 const REASON_TEXT: Readonly<Record<PartialReason, string>> = {
   "max-requests":
     "the request budget was spent, so the run stopped before every check finished and what it did not finish verified nothing",
+  "rerun-failed":
+    "only the checks that failed or errored in an earlier report were run again, so a pass says only that those checks pass now",
 };
 
 /** Whether `report` is marked partial. */

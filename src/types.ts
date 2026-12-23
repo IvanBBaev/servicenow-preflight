@@ -290,9 +290,11 @@ export interface PreflightReport {
 /**
  * Why a run is partial. `"max-requests"`: the request budget
  * (`--max-requests`) was spent, so the run stopped before every check
- * finished and the run exits `3`.
+ * finished and the run exits `3`. `"rerun-failed"`: the run re-ran only the
+ * checks that failed or errored in an earlier report (`--rerun-failed`), so
+ * a pass says only that those checks pass now.
  */
-export type PartialReason = "max-requests";
+export type PartialReason = "max-requests" | "rerun-failed";
 
 /** Where the gate coverage summary read the release's records from. */
 export type CoverageSource = "update set" | "scope";

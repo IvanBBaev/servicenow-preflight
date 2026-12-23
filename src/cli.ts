@@ -119,6 +119,7 @@ import { formatOrderPlan, readCommitPlan } from "./order.js";
 import { readControlMapping, type ControlMapping } from "./controls.js";
 import { CWE_NAMES } from "./cwe.js";
 import { formatPlan, formatPlanJson, planRun, type RunPlan } from "./plan.js";
+import { readFailedRun, RerunReportError, type FailedRun } from "./rerun.js";
 import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
@@ -272,6 +273,7 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--rps",
   "--controls",
   "--max-requests",
+  "--rerun-failed",
 ]);
 /**
  * Value flags whose parser took an empty value as "unset" or passed it on
@@ -289,6 +291,7 @@ const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
   "--rps",
   "--controls",
   "--max-requests",
+  "--rerun-failed",
 ]);
 const SHORT_FLAGS: Readonly<Record<string, string>> = {
   "-i": "--instance",
@@ -338,6 +341,10 @@ interface ParsedArgs {
   maxRequests?: number;
   /** `run`: `--plan` — print what the run would do, without any request (N-29). */
   plan: boolean;
+  /** `run`: `--rerun-failed <report>` — the JSON report whose failures to re-run (N-31). */
+  rerunFailed?: string;
+  /** `run`: the checks `--rerun-failed` read from that report (set by `commandRun`). */
+  rerun?: FailedRun;
   /** `run`: `--no-cache` — fetch every read, even a repeated one (F-X-2). */
   noCache: boolean;
   /** `run`: `--timings` — per-check request and timing counts (F-X-5). */
@@ -871,6 +878,9 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--plan":
         args.plan = true;
         break;
+      case "--rerun-failed":
+        args.rerunFailed = takeValue(arg);
+        break;
       case "--max-requests":
         args.maxRequests = parseMaxRequests(takeValue(arg));
         break;
@@ -974,6 +984,8 @@ function parseArgs(argv: string[]): ParsedArgs {
             arg.slice("--max-inflight=".length),
             "--max-inflight",
           );
+        } else if (arg?.startsWith("--rerun-failed=")) {
+          args.rerunFailed = arg.slice("--rerun-failed=".length);
         } else if (arg?.startsWith("--max-requests=")) {
           args.maxRequests = parseMaxRequests(
             arg.slice("--max-requests=".length),
@@ -2209,10 +2221,12 @@ async function resolveRun(
   warnConfigIssues(loaded.config);
   const offByPolicy = policySkips(policy);
   const baseSkip = args.skip ?? loaded.config.select?.skip;
-  const baseOnly = args.only ?? loaded.config.select?.only;
+  // N-31: --rerun-failed selects as --only would, from the earlier report.
+  const baseOnly =
+    args.rerun?.checks ?? args.only ?? loaded.config.select?.only;
   assertKnownSelection(
     { only: baseOnly, skip: baseSkip },
-    { only: !args.only, skip: !args.skip },
+    { only: !args.only && !args.rerun, skip: !args.skip },
   );
   const select = {
     only: baseOnly,
@@ -2244,6 +2258,7 @@ async function runOneInstance(
       : undefined;
   const { loaded, instanceUrl, scope, manifest, policy, checkOptions, select } =
     await resolveRun(target, args, cwd, replay);
+  if (args.rerun && !replay) assertRerunTarget(args.rerun, instanceUrl);
 
   // Resolve the baseline before any network call, so a missing or malformed
   // file (or a refused overwrite) is a usage error up front, not after a run.
@@ -2400,9 +2415,14 @@ async function runOneInstance(
         ctx,
         "the run was replayed from a recording, so no instance was sealed",
       )
-    : !instanceUrl?.trim()
-      ? unsealedRelease(ctx, "no instance URL resolved")
-      : await readReleaseSeal(ctx);
+    : args.rerun
+      ? unsealedRelease(
+          ctx,
+          "the run re-ran only the checks that failed earlier (--rerun-failed), so it did not gate the release",
+        )
+      : !instanceUrl?.trim()
+        ? unsealedRelease(ctx, "no instance URL resolved")
+        : await readReleaseSeal(ctx);
   const collector = args.timings ? collectTimings() : undefined;
   let timings: RunTimings | undefined;
   let raw: PreflightReport;
@@ -2473,6 +2493,8 @@ async function runOneInstance(
         )
       : sealed;
   raw = withSeal(withCoverage(raw, coverage), seal);
+  // N-31: never the gate's verdict, whatever the re-run checks say.
+  if (args.rerun) raw = withPartial(raw, ["rerun-failed"]);
   const failOn: FailOn =
     args.failOn ?? loaded.failOn ?? loaded.config.failOn ?? "fail";
   const extra = {
@@ -2559,10 +2581,13 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
       "--max-requests and --write-baseline cannot be combined: a run that stops when its budget is spent would record a partial baseline.",
     );
   }
+  assertRerunArgs(args);
   if (args.plan) {
     assertPlanArgs(args);
     const registry = await loadRegistry(cwd, args.registryPath);
-    await commandPlan(resolveRunTargets(args, registry), args, cwd);
+    const targets = resolveRunTargets(args, registry);
+    readRerun(args, cwd, targets);
+    await commandPlan(targets, args, cwd);
     return;
   }
   // CLI-7: a sink that cannot be written, or a malformed SNPF_SUMMARY, is a
@@ -2572,12 +2597,77 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
   const controls = loadControls(args, cwd);
   const registry = await loadRegistry(cwd, args.registryPath);
   const targets = resolveRunTargets(args, registry);
+  readRerun(args, cwd, targets);
 
   const trace: TraceSink = {};
   try {
     await runTargets(targets, args, cwd, trace, controls);
   } finally {
     closeTrace(trace);
+  }
+}
+
+/**
+ * N-31: `--rerun-failed` selects the checks itself and re-runs one
+ * instance's failures, so refuse what would select too, sweep several
+ * instances or record a partial baseline.
+ */
+function assertRerunArgs(args: ParsedArgs): void {
+  if (args.rerunFailed === undefined) return;
+  if (args.rerunFailed.trim() === "") {
+    throw new UsageError("--rerun-failed needs the path of a JSON report.");
+  }
+  const refused: [boolean, string][] = [
+    [args.only !== undefined || args.skip !== undefined, "--only / --skip"],
+    [args.changedSince !== undefined, "--changed-since"],
+    [args.all, "--all"],
+    [args.writeBaseline !== undefined, "--write-baseline"],
+  ];
+  const given = refused.filter(([set]) => set).map(([, flag]) => flag);
+  if (given.length > 0) {
+    throw new UsageError(
+      `${given.join(", ")} cannot be combined with --rerun-failed: it re-runs the checks that failed on one instance in the report, and the run is partial. For an --all report, name the instance.`,
+    );
+  }
+}
+
+/** N-31: read the `--rerun-failed` report (exit 2 when it is unusable). */
+function readRerun(
+  args: ParsedArgs,
+  cwd: string,
+  targets: readonly RunTarget[],
+): void {
+  if (args.rerunFailed === undefined) return;
+  try {
+    args.rerun = readFailedRun(
+      resolve(cwd, args.rerunFailed),
+      targets[0]?.name,
+      defaultChecks.map((c) => c.name),
+    );
+  } catch (err) {
+    if (err instanceof RerunReportError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
+/**
+ * N-31: the failures of one instance re-run on that instance only. Compared
+ * before any request, so the report never sends credentials elsewhere; it
+ * only names the instance, it never chooses it.
+ */
+function assertRerunTarget(
+  rerun: FailedRun,
+  instanceUrl: string | undefined,
+): void {
+  if (rerun.url === undefined) {
+    throw new UsageError(
+      "The --rerun-failed report's run names no instance URL, so it cannot be matched to the instance to run on.",
+    );
+  }
+  if (reportUrl(instanceUrl) !== rerun.url) {
+    throw new UsageError(
+      "The --rerun-failed report was written for another instance than the configured one. Re-run the failures on the instance the report names.",
+    );
   }
 }
 
@@ -2668,7 +2758,11 @@ async function commandPlan(
         select,
         offByPolicy: resolved.offByPolicy,
         source: {
-          only: args.only ? "--only" : "select.only in the config file",
+          only: args.rerun
+            ? "the failures --rerun-failed read from the report"
+            : args.only
+              ? "--only"
+              : "select.only in the config file",
           skip: args.skip ? "--skip" : "select.skip in the config file",
         },
         ...(args.changedSince !== undefined
@@ -3698,9 +3792,14 @@ async function main(): Promise<void> {
       `--changed-since applies to run only, not ${args.command}.`,
     );
   }
-  if (args.command !== "run" && (args.plan || args.maxRequests !== undefined)) {
+  if (
+    args.command !== "run" &&
+    (args.plan ||
+      args.maxRequests !== undefined ||
+      args.rerunFailed !== undefined)
+  ) {
     throw new UsageError(
-      `--plan / --max-requests apply to run only, not ${args.command}.`,
+      `--plan / --max-requests / --rerun-failed apply to run only, not ${args.command}.`,
     );
   }
   // N-24: the release format describes the release a run gates; no other

@@ -316,7 +316,10 @@ test("CLI: --plan refuses what makes no sense with it (exit 2), and validates as
           cwd: dir,
         });
         assert.equal(res.status, 2, res.stderr);
-        assert.match(res.stderr, /--plan \/ --max-requests apply to run only/);
+        assert.match(
+          res.stderr,
+          /--plan \/ --max-requests \/ --rerun-failed apply to run only/,
+        );
       }
     });
     assert.equal(instance.state.requests, 0);
