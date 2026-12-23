@@ -25,7 +25,9 @@ examples and exit codes.
 network. `list` prints one line per check (`test-drift` is marked `(drift only)`);
 `--format json` prints the full catalogue. `explain` shows the check's
 certification rule and its title, the tables it reads, the wording of each
-verdict and what to change on the instance to make it pass. An unknown name is
+verdict and what to change on the instance to make it pass. Rule numbers refer to
+this project's [certification checklist](../ci/certification/CHECKLIST.md), not to
+an official ServiceNow numbering. An unknown name is
 exit `2` with up to three close matches (`Did you mean: table-crud-acl?`). Both
 accept only `--format pretty` or `json`. The `config` actions are described in
 [Validating the config](configuration.md#validating-the-config); they need no credentials or

@@ -15,9 +15,11 @@ and your changes _before_ you ship them. Point it at an instance and it catches
 what quietly breaks a deploy: an update set that isn't really complete, failing
 ATF tests, a missing plugin dependency, untranslated strings, a wide-open ACL.
 
-- **A Store-certification pre-check.** Most app checks map to a numbered
-  ServiceNow Store certification rule (ACLs, REST and script exposure, CORS,
-  secrets, namespacing). Run them before you submit, not after a rejection;
+- **A Store-certification pre-check.** Most app checks map to a numbered rule
+  in this project's own [certification checklist](ci/certification/CHECKLIST.md),
+  distilled from recurring certification findings (ACLs, REST and script
+  exposure, CORS, secrets, namespacing). The numbers are ours, not
+  ServiceNow's. Run them before you submit, not after a rejection;
   `holdshort explain <check>` names the rule.
 - **A CI gate.** One command, non-zero exit on a blocking finding, SARIF,
   JUnit and Markdown output, and a GitHub Action.

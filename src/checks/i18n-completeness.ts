@@ -60,7 +60,7 @@ const TRANSLATION_TABLES: readonly TranslationTable[] = [
   // source string); `label` holds the translation. The earlier
   // `tablename`/`documentkey`/`fieldname` columns do not exist on this table,
   // so the projection came back empty and every key collapsed into one (SN-12).
-  // live-verified 2026-11-24 on ven03019 via sys_dictionary: columns are
+  // live-verified 2026-11-24 via sys_dictionary: columns are
   // name, element, value, label, language, id; the table extends
   // sys_metadata, so the sys_scope filter applies.
   { table: "sys_translated", keyColumns: ["name", "element", "value"] },
