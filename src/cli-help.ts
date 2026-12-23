@@ -192,6 +192,11 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["run"],
   },
   {
+    flags: "--controls <path>",
+    desc: "Add a control status table to markdown (JSON file)",
+    commands: ["run"],
+  },
+  {
     flags: "--timings",
     desc: "Print per-check time, requests, retries and cache hits",
     commands: ["run"],
@@ -255,13 +260,10 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["run"],
   },
   {
+    // With --force (the init row documents the flag): one line, so `run
+    // --help` stays within its 50 lines.
     flags: "--write-baseline[=path]",
-    desc: "Record every non-pass result as a baseline",
-    commands: ["run"],
-  },
-  {
-    flags: "--force",
-    desc: "With --write-baseline, overwrite an existing baseline",
+    desc: "Write a baseline of non-pass rows (--force overwrites)",
     commands: ["run"],
   },
   // sync.

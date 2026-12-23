@@ -65,6 +65,11 @@ evidence that a finding went away. Checks never throw (transport/auth/API
 errors map to a result), and are read-mostly (the sole write is running the ATF
 suites you configure).
 
+Security checks that clearly detect a CWE weakness declare it, and the SARIF
+report carries it (see [CWE mapping](reports.md#cwe-mapping)); `holdshort
+explain <check>` lists it. To map checks to your own controls (an ITGC, an ISO
+27001 or SOC 2 item), see [Control mapping](reports.md#control-mapping).
+
 **Exit codes:** `0` when no check `fail`ed or `error`ed; `1` when a check `fail`ed
 or `error`ed (or, under
 `--fail-on warn`, when a row `warn`ed that no baseline accepted), when a

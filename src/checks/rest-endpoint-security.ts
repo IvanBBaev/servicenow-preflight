@@ -159,6 +159,7 @@ export const restEndpointSecurity: Check = {
       "Scripted REST resources require authentication and enforce ACL authorization.",
     rule: "1.3",
     severity: "blocker",
+    cwe: [306, 862],
     tables: [
       "sys_ws_operation",
       "sys_ws_definition",

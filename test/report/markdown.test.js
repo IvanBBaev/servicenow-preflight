@@ -263,3 +263,134 @@ test("the Markdown formatters are part of the public API", () => {
   assert.equal(api.formatMarkdown, formatMarkdown);
   assert.equal(api.formatMarkdownAll, formatMarkdownAll);
 });
+
+// --- N-27: control table ----------------------------------------------------
+
+const errored = (name) => ({ name, status: "error", message: "read failed" });
+
+/** The control table's lines (header excluded), from the control header on. */
+function controlRows(md) {
+  const lines = md.split("\n");
+  const start = lines.indexOf("| | Control | Status | Checks |");
+  assert.ok(start >= 0, "the control table is rendered");
+  const out = [];
+  for (const line of lines.slice(start + 2)) {
+    if (!line.startsWith("| ")) break;
+    out.push(line);
+  }
+  return out;
+}
+
+test("formatMarkdown renders a control table with honest statuses (N-27)", () => {
+  const report = summarize([
+    pass("a"),
+    pass("b"),
+    warn("c", "Skipped: no scope set"),
+    fail("d"),
+    errored("e"),
+  ]);
+  const controls = api.parseControlMapping(
+    JSON.stringify({
+      "All green": ["a", "b"],
+      "Has a skip": ["a", "c"],
+      "Has a failure": ["d", "c"],
+      "Has an error": ["e", "d"],
+      "Partly not run": ["a", "z"],
+    }),
+    ["a", "b", "c", "d", "e", "z"],
+  );
+  const md = formatMarkdown(report, "dev", { controls });
+  assert.ok(
+    md.includes(
+      "⚠️ **Controls: 1 of 5 passed (1 failed, 1 error, 1 not run, 1 warning)**",
+    ),
+  );
+  assert.deepEqual(controlRows(md), [
+    "| ✅ | All green | passed | ✅ `a` passed<br>✅ `b` passed |",
+    "| ⚠️ | Has a skip | warning | ✅ `a` passed<br>⚠️ `c` warning |",
+    "| ❌ | Has a failure | failed | ❌ `d` failed<br>⚠️ `c` warning |",
+    "| 🛑 | Has an error | error | 🛑 `e` error<br>❌ `d` failed |",
+    "| ⏸️ | Partly not run | not run | ✅ `a` passed<br>⏸️ `z` not run |",
+  ]);
+  // The table comes after the check results.
+  assert.ok(md.indexOf("| | Check | Result |") < md.indexOf("| | Control |"));
+});
+
+test("formatMarkdown counts a control passed only when all its checks passed (N-27)", () => {
+  const controls = api.parseControlMapping('{"C1":["a"],"C2":["b"]}', [
+    "a",
+    "b",
+  ]);
+  const md = formatMarkdown(summarize([pass("a"), pass("b")]), "dev", {
+    controls,
+  });
+  assert.ok(md.includes("\n**Controls: 2 of 2 passed**\n"));
+  // A partial run (b deselected) never reads as a pass.
+  const partial = formatMarkdown(summarize([pass("a")]), "dev", { controls });
+  assert.ok(partial.includes("⚠️ **Controls: 1 of 2 passed (1 not run)**"));
+  // No checks ran at all: every control is not run.
+  const none = formatMarkdown(summarize([]), "dev", { controls });
+  assert.ok(none.includes("_No checks ran._"));
+  assert.ok(none.includes("⚠️ **Controls: 0 of 2 passed (2 not run)**"));
+});
+
+test("formatMarkdown takes the worst row of a repeated name and fails an unknown status (N-27)", () => {
+  const controls = api.parseControlMapping('{"C":["a"]}', ["a"]);
+  const twice = formatMarkdown(summarize([pass("a"), warn("a")]), "dev", {
+    controls,
+  });
+  assert.deepEqual(controlRows(twice), [
+    "| ⚠️ | C | warning | ⚠️ `a` warning |",
+  ]);
+  const odd = formatMarkdown(
+    summarize([{ name: "a", status: "bogus", message: "?" }]),
+    "dev",
+    { controls },
+  );
+  assert.deepEqual(controlRows(odd), ["| ❌ | C | failed | ❌ `a` failed |"]);
+  // A baselined row is a warn, never a pass.
+  const baselined = formatMarkdown(
+    summarize([
+      { name: "a", status: "warn", kind: "baseline", message: "Baselined" },
+    ]),
+    "dev",
+    { controls },
+  );
+  assert.deepEqual(controlRows(baselined), [
+    "| ⚠️ | C | warning | ⚠️ `a` warning |",
+  ]);
+});
+
+test("formatMarkdown neutralises control names (N-27)", () => {
+  const name =
+    "SOX | [click](https://x.test) ![i](y) @org/team <b>&</b> `c` *e*\u001b[31m\u202e\nnext";
+  const controls = api.parseControlMapping(JSON.stringify({ [name]: ["a"] }), [
+    "a",
+  ]);
+  const [row] = controlRows(
+    formatMarkdown(summarize([pass("a")]), "dev", { controls }),
+  );
+  assert.equal(
+    row,
+    "| ✅ | SOX \\| \\[click\\]\\(https://x.test\\) \\!\\[i\\]\\(y\\) @<!-- -->org/team &lt;b&gt;&amp;&lt;/b&gt; 'c' \\*e\\* next | passed | ✅ `a` passed |",
+  );
+});
+
+test("formatMarkdownAll renders a control table per instance (N-27)", () => {
+  const controls = api.parseControlMapping('{"C":["a"]}', ["a"]);
+  const md = formatMarkdownAll(
+    [
+      { name: "dev", report: summarize([pass("a")]) },
+      { name: "prod", report: summarize([fail("a")]) },
+    ],
+    { controls },
+  );
+  assert.ok(md.includes("**Controls: 1 of 1 passed**"));
+  assert.ok(md.includes("⚠️ **Controls: 0 of 1 passed (1 failed)**"));
+});
+
+test("formatMarkdown without controls renders no control table (N-27)", () => {
+  const md = formatMarkdown(summarize([pass("a")]), "dev");
+  assert.ok(!md.includes("Controls:"));
+  assert.ok(!md.includes("| Control |"));
+});

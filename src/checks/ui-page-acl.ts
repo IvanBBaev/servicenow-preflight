@@ -72,6 +72,7 @@ export const uiPageAcl: Check = {
       "Every custom UI Page is protected by an active read ACL named for its endpoint.",
     rule: "2.2",
     severity: "blocker",
+    cwe: [862],
     tables: ["sys_ui_page", "sys_security_acl"],
     remediation:
       "Create an active read ACL of type ui_page named for each UI Page endpoint (the URI without .do, for example x_<vendor>_<app>_<page>) and bind it to an app role.",

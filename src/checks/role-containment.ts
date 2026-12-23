@@ -226,6 +226,7 @@ export const roleContainment: Check = {
     summary:
       "No role in scope contains, directly or transitively, admin, security_admin or an elevated-privilege role; containing a role from another scope warns.",
     severity: "blocker",
+    cwe: [266],
     tables: [ROLE_TABLE, CONTAINS_TABLE],
     remediation:
       "Remove the listed contained roles from each shipped role's Contains Roles list (sys_user_role_contains), or break the chain that leads to them; assign a privileged role to users directly when it is really needed, and replace a contained role from another scope with one the app ships.",

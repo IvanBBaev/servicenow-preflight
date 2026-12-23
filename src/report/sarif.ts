@@ -1,4 +1,5 @@
 import { defaultChecks, testDrift } from "../checks/index.js";
+import { CWE_NAMES, CWE_VERSION, cweUri } from "../cwe.js";
 import type {
   Check,
   CheckResult,
@@ -135,16 +136,97 @@ function rowResults(
   return out;
 }
 
+/** A rule's link to one CWE taxon (a `reportingDescriptorRelationship`). */
+interface SarifRelationship {
+  target: {
+    id: string;
+    index: number;
+    toolComponent: { name: string; guid: string };
+  };
+  kinds: string[];
+}
+
 /** A SARIF `reportingDescriptor` as this reporter emits it. */
 interface SarifRule {
   id: string;
   shortDescription?: { text: string };
   fullDescription?: { text: string };
-  properties?: { rule?: string; severity?: string; tables?: string[] };
+  relationships?: SarifRelationship[];
+  properties?: {
+    rule?: string;
+    severity?: string;
+    tables?: string[];
+    tags?: string[];
+  };
+}
+
+/** A CWE taxon (`reportingDescriptor` in `taxonomies[].taxa`). */
+interface SarifTaxon {
+  id: string;
+  shortDescription: { text: string };
+  helpUri: string;
+}
+
+/** The CWE taxonomy's name and the stable guid this tool gives it. */
+const CWE_TAXONOMY = {
+  name: "CWE",
+  guid: "a87e82ca-49b1-42dc-9272-200bee42554d",
+} as const;
+
+/**
+ * The CWE taxa of one log: one per distinct id the log's rules declare, in
+ * first-seen order. `index` gives a taxon's position, which each rule's
+ * relationship target carries.
+ */
+class CweTaxa {
+  readonly taxa: SarifTaxon[] = [];
+  private readonly positions = new Map<number, number>();
+
+  /** The taxon index of `id`, adding the taxon on first use. */
+  index(id: number): number {
+    const known = this.positions.get(id);
+    if (known !== undefined) return known;
+    const at = this.taxa.length;
+    this.positions.set(id, at);
+    this.taxa.push({
+      id: String(id),
+      shortDescription: { text: CWE_NAMES[id] ?? `CWE-${String(id)}` },
+      helpUri: cweUri(id),
+    });
+    return at;
+  }
+
+  /** The run's `taxonomies` entry, or `undefined` when no rule maps to CWE. */
+  taxonomy(): Record<string, unknown> | undefined {
+    if (this.taxa.length === 0) return undefined;
+    return {
+      ...CWE_TAXONOMY,
+      organization: "MITRE",
+      version: CWE_VERSION,
+      informationUri: "https://cwe.mitre.org/",
+      shortDescription: { text: "The MITRE Common Weakness Enumeration" },
+      isComprehensive: false,
+      taxa: this.taxa,
+    };
+  }
+}
+
+/** The declared CWE ids of a check: distinct positive integers, in order. */
+function cweIds(check: Check): number[] {
+  const ids: unknown = check.meta?.cwe;
+  if (!Array.isArray(ids)) return [];
+  const valid = (ids as unknown[]).filter(
+    (id): id is number => Number.isInteger(id) && (id as number) > 0,
+  );
+  return [...new Set(valid)];
 }
 
 /** Build the rule descriptor for `id`, enriched when the check is known. */
-function ruleFor(id: string, check: Check | undefined): SarifRule {
+function ruleFor(
+  id: string,
+  check: Check | undefined,
+  cwe: CweTaxa,
+): SarifRule {
   if (!check) return { id };
   const rule: SarifRule = {
     id,
@@ -156,6 +238,19 @@ function ruleFor(id: string, check: Check | undefined): SarifRule {
   if (meta?.rule !== undefined) properties.rule = meta.rule;
   if (meta?.severity !== undefined) properties.severity = meta.severity;
   if (meta?.tables !== undefined) properties.tables = [...meta.tables];
+  const ids = cweIds(check);
+  if (ids.length > 0) {
+    rule.relationships = ids.map((n) => ({
+      target: {
+        id: String(n),
+        index: cwe.index(n),
+        toolComponent: { ...CWE_TAXONOMY },
+      },
+      kinds: ["relevant"],
+    }));
+    // GitHub code scanning reads CWE from these tags, not from taxonomies.
+    properties.tags = ids.map((n) => `external/cwe/cwe-${String(n)}`);
+  }
   if (Object.keys(properties).length > 0) rule.properties = properties;
   return rule;
 }
@@ -181,6 +276,12 @@ function ruleFor(id: string, check: Check | undefined): SarifRule {
  * `fullDescription` (its `meta.remediation`, when declared) and `properties`
  * (`rule`, `severity`, `tables`, when declared). An unknown name keeps the
  * bare `{ id }` descriptor.
+ *
+ * A known check that declares `meta.cwe` also gets rule `relationships` (kind
+ * `relevant`) to taxa of a `CWE` entry in the run's `taxonomies`, and
+ * `properties.tags` of the form `external/cwe/cwe-<id>`. The taxonomy lists
+ * only the CWE ids the log's rules reference and is omitted when there are
+ * none. Rule ids, results and fingerprints do not change.
  */
 export function formatSarif(
   report: PreflightReport,
@@ -205,12 +306,14 @@ export function formatSarif(
   // first-seen order. `results[].ruleId` references these by `id`.
   const seen = new Set<string>();
   const rules: SarifRule[] = [];
+  const cwe = new CweTaxa();
   for (const { result } of nonPass) {
     if (!seen.has(result.name)) {
       seen.add(result.name);
-      rules.push(ruleFor(result.name, byName.get(result.name)));
+      rules.push(ruleFor(result.name, byName.get(result.name), cwe));
     }
   }
+  const taxonomy = cwe.taxonomy();
 
   const log = {
     version: "2.1.0",
@@ -225,6 +328,7 @@ export function formatSarif(
           },
         },
         results,
+        ...(taxonomy ? { taxonomies: [taxonomy] } : {}),
       },
     ],
   };

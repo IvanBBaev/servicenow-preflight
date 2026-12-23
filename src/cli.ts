@@ -108,6 +108,8 @@ import {
 } from "./seal.js";
 import { readSealedRun, SealReportError } from "./seal-report.js";
 import { formatOrderPlan, readCommitPlan } from "./order.js";
+import { readControlMapping, type ControlMapping } from "./controls.js";
+import { CWE_NAMES } from "./cwe.js";
 import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
@@ -257,6 +259,7 @@ const VALUE_FLAGS: ReadonlySet<string> = new Set([
   "--fail-on",
   "--max-inflight",
   "--rps",
+  "--controls",
 ]);
 /**
  * Value flags whose parser took an empty value as "unset" or passed it on
@@ -272,6 +275,7 @@ const NON_EMPTY_FLAGS: ReadonlySet<string> = new Set([
   "--concurrency",
   "--max-inflight",
   "--rps",
+  "--controls",
 ]);
 const SHORT_FLAGS: Readonly<Record<string, string>> = {
   "-i": "--instance",
@@ -335,6 +339,8 @@ interface ParsedArgs {
   outputs: OutputFile[];
   /** `run`: `--no-summary` — skip the GitHub step summary (`SNPF_SUMMARY=0`). */
   noSummary: boolean;
+  /** `run`: `--controls <path>` — a control mapping for the markdown report (N-27). */
+  controlsPath?: string;
   /** `drift`: downgrade a skipped pipeline stage from fail to warn. */
   allowStageSkip: boolean;
   /** `drift`: a source test whose last run did not pass fails instead of warning (RR-65). */
@@ -829,6 +835,9 @@ function parseArgs(argv: string[]): ParsedArgs {
       case "--no-summary":
         args.noSummary = true;
         break;
+      case "--controls":
+        args.controlsPath = takeValue(arg);
+        break;
       case "--output":
         args.outputs.push(outputArg(takeValue(arg), args.outputs));
         break;
@@ -872,6 +881,8 @@ function parseArgs(argv: string[]): ParsedArgs {
           args.configPath = arg.slice("--config=".length);
         } else if (arg?.startsWith("--report=")) {
           args.reportPath = arg.slice("--report=".length);
+        } else if (arg?.startsWith("--controls=")) {
+          args.controlsPath = arg.slice("--controls=".length);
         } else if (arg?.startsWith("--registry=")) {
           args.registryPath = arg.slice("--registry=".length);
         } else if (arg?.startsWith("--only=")) {
@@ -1242,13 +1253,17 @@ function render(
   url?: string,
   timings?: RunTimings,
   failOn?: FailOn,
+  controls?: ControlMapping,
 ): string {
   // RR-70: JUnit, SARIF and annotations render a warn that gated the exit
   // (`--fail-on warn`) as a failure.
   const opts = failOn !== undefined ? { failOn } : undefined;
   switch (format) {
     case "markdown":
-      return formatMarkdown(report, instance, checks ? { checks } : undefined);
+      return formatMarkdown(report, instance, {
+        ...(checks ? { checks } : {}),
+        ...(controls ? { controls } : {}),
+      });
     case "github":
       return formatGitHubAnnotations(report, instance, opts);
     case "azure":
@@ -1381,6 +1396,7 @@ function renderAll(
   reports: NamedReport[],
   format: OutputFormat,
   checks?: readonly Check[],
+  controls?: ControlMapping,
 ): string {
   const ok = reports.every((r) => r.report.ok);
   if (format === "json") {
@@ -1405,7 +1421,10 @@ function renderAll(
   }
   if (format === "markdown") {
     // One Markdown document: a roll-up line, then a block per instance.
-    return formatMarkdownAll(reports, checks ? { checks } : undefined);
+    return formatMarkdownAll(reports, {
+      ...(checks ? { checks } : {}),
+      ...(controls ? { controls } : {}),
+    });
   }
   if (format === "github") {
     // Every instance's annotations, then a summary line per instance.
@@ -2398,15 +2417,41 @@ async function commandRun(args: ParsedArgs, cwd: string): Promise<void> {
   // usage error before the run, not a crash after the report.
   assertWritableOutputs(args, cwd);
   summarySwitch();
+  const controls = loadControls(args, cwd);
   const registry = await loadRegistry(cwd, args.registryPath);
   const targets = resolveRunTargets(args, registry);
 
   const trace: TraceSink = {};
   try {
-    await runTargets(targets, args, cwd, trace);
+    await runTargets(targets, args, cwd, trace, controls);
   } finally {
     closeTrace(trace);
   }
+}
+
+/**
+ * N-27: the `--controls` mapping, read and checked before any request. The
+ * control table exists only in markdown, so the flag needs a markdown
+ * report (`--format markdown` or `--output markdown=<path>`); otherwise it
+ * would be silently ignored.
+ */
+function loadControls(
+  args: ParsedArgs,
+  cwd: string,
+): ControlMapping | undefined {
+  if (args.controlsPath === undefined) return undefined;
+  if (
+    args.format !== "markdown" &&
+    !args.outputs.some((o) => o.format === "markdown")
+  ) {
+    throw new UsageError(
+      "--controls adds a table to the markdown report; use it with --format markdown or --output markdown=<path>.",
+    );
+  }
+  return readControlMapping(
+    resolve(cwd, args.controlsPath),
+    defaultChecks.map((c) => c.name),
+  );
 }
 
 /** Record a `--fail-on warn` threshold in the json envelope (F-X-17). */
@@ -2476,6 +2521,7 @@ async function runTargets(
   args: ParsedArgs,
   cwd: string,
   trace: TraceSink,
+  controls?: ControlMapping,
 ): Promise<void> {
   const [firstTarget] = targets;
   let runs: { name?: string; report: PreflightReport; timings?: RunTimings }[];
@@ -2491,7 +2537,16 @@ async function runTargets(
         ? withReplayNote(formatRelease(releaseRun(run)), format, replay)
         : withFailOn(
             withReplayNote(
-              render(report, format, undefined, ran, url, timings, failOn),
+              render(
+                report,
+                format,
+                undefined,
+                ran,
+                url,
+                timings,
+                failOn,
+                controls,
+              ),
               format,
               replay,
             ),
@@ -2544,11 +2599,12 @@ async function runTargets(
                     firstReport.url,
                     firstReport.timings,
                     firstReport.failOn,
+                    controls,
                   ),
                   format,
                   replay,
                 )
-              : renderAll(reports, format, ran),
+              : renderAll(reports, format, ran, controls),
             format,
             failOn,
           );
@@ -3279,6 +3335,10 @@ function commandExplain(args: ParsedArgs): void {
     lines.push(`Rule:        ${m.rule}${title ? ` — ${title}` : ""}`);
   }
   lines.push(`Severity:    ${m.severity ?? "-"}`);
+  if (m.cwe && m.cwe.length > 0) {
+    const cwe = m.cwe.map((n) => `CWE-${String(n)} ${CWE_NAMES[n] ?? ""}`);
+    lines.push(`CWE:         ${cwe.map((c) => c.trim()).join("; ")}`);
+  }
   lines.push(
     `Tables:      ${m.tables && m.tables.length > 0 ? m.tables.join(", ") : "-"}`,
   );
@@ -3376,6 +3436,11 @@ async function main(): Promise<void> {
   ) {
     throw new UsageError(
       `--fail-on / --output apply to run and drift only, not ${args.command}.`,
+    );
+  }
+  if (args.command !== "run" && args.controlsPath !== undefined) {
+    throw new UsageError(
+      `--controls applies to run only, not ${args.command}.`,
     );
   }
   if (args.command !== "run" && args.changedSince !== undefined) {

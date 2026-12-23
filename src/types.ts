@@ -204,6 +204,12 @@ export interface CheckMeta {
   rule?: string;
   /** "blocker" checks may return fail; "advisory" checks return warn at most (by design, not by policy). */
   severity?: CheckSeverity;
+  /**
+   * CWE weakness ids (numbers, e.g. `862` for CWE-862) the check detects;
+   * declared only where the mapping clearly fits. SARIF emits them as rule
+   * `relationships` into a CWE `taxonomies` entry. Absent: no mapping.
+   */
+  cwe?: readonly number[];
   /** Tables the check reads (used for offline eligibility, docs, SARIF). */
   tables?: readonly string[];
   /**

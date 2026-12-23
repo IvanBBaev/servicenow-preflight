@@ -171,8 +171,9 @@ maxInFlight?, rps?, cache? }`),
   bundled check declares an optional `meta` (`CheckMeta`): its certification
   `rule` id, `severity` (`"blocker"` or `"advisory"` — advisory checks never
   fail on a finding), the `tables` it reads, the `optionalTables` among them
-  (tables a plugin provides, which may be absent), a `remediation` paragraph
-  and the `verdicts` wording for pass / warn / fail. A table read that answers
+  (tables a plugin provides, which may be absent), the `cwe` weakness ids it
+  detects (security checks only, where the mapping fits), a `remediation`
+  paragraph and the `verdicts` wording for pass / warn / fail. A table read that answers
   HTTP 404 (or 400 "Invalid table") with the ServiceNow JSON error body
   (`error.message`) is a "plugin not installed" skip `warn` only for a table
   in `optionalTables`; any other missing table turns the check's row into
@@ -183,7 +184,8 @@ maxInFlight?, rps?, cache? }`),
   envelope by default; `fail.body` sets another (`{ raw: "…" }` for a proxy
   page, `null` for an empty body). `formatSarif(report, checks?, opts?)`
   uses it to fill each SARIF rule's `shortDescription`, `fullDescription` and
-  `properties`; a check without `meta` keeps working everywhere.
+  `properties`, and `meta.cwe` for the rule's CWE `relationships` and the
+  run's `taxonomies`; a check without `meta` keeps working everywhere.
 
 Checks _always_ call `ctx.http`, never `fetch` directly, so `createFakeSnClient`
 (an in-memory `SnClient`, from `holdshort/testing`) unit-tests them with no network — seed table rows and

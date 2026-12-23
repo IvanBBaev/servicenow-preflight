@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **CWE taxonomies in SARIF and `--controls`** (N-27) — security checks that
+  clearly detect a CWE weakness declare it in the new optional `meta.cwe`
+  (`table-crud-acl`, `client-callable-acl`, `ui-page-acl`,
+  `script-field-exposure` and `acl-role-sanity` → CWE-862;
+  `rest-endpoint-security` → CWE-306 and CWE-862; `public-pages` → CWE-306;
+  `secret-in-scripts` and `connection-credentials` → CWE-798;
+  `role-containment` → CWE-266; `cors-rules` → CWE-942;
+  `client-script-safety` → CWE-95). `sarif` gives those rules
+  `relationships` into a `CWE` entry of the run's `taxonomies` (CWE 5.1, only
+  the ids the log references) and `external/cwe/cwe-<id>` tags; rule ids,
+  results and fingerprints are unchanged, and a log without such a rule has
+  no `taxonomies`. `explain` prints a `CWE:` line. `run --controls <file>`
+  reads a JSON object that maps each of your controls to check names and adds
+  a control → checks → status table to the markdown report (also the
+  `--output markdown=` file and the GitHub step summary). A control passes
+  only when every mapped check ran and passed; a skipped, warned, errored or
+  not-run check (deselected, left out by `--changed-since`, or not reached)
+  shows as such, and the summary line names every outcome that is not a
+  pass. A missing, oversized (over 1 MiB), empty, malformed or wrongly shaped
+  file, an unknown check name, or `--controls` without a markdown report is
+  exit `2` before any request. Holdshort ships no framework content. The
+  library gets `parseControlMapping` and `controlStates` on
+  `holdshort/report` and a `controls` option on `formatMarkdown`.
 - **Gate coverage summary** (N-22) — `run` with an update set or a scope now
   says what the gate did not look at: "examined N of M records; K records of
   T types were not examined by any check (top 3 types)". The release's

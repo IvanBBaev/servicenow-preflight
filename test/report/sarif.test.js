@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { formatSarif } from "../../build/report/sarif.js";
+import { defaultChecks, testDrift } from "../../build/checks/index.js";
 
 /** Build a PreflightReport from a list of results (summary derived). */
 function report(results) {
@@ -165,4 +166,258 @@ test("formatSarif carries a synthetic row's kind in result properties (F-R-17)",
   const byRule = Object.fromEntries(runs[0].results.map((r) => [r.ruleId, r]));
   assert.deepEqual(byRule.preflight.properties, { kind: "runner" });
   assert.equal(Object.hasOwn(byRule.updateSetOpen, "properties"), false);
+});
+
+// --- N-27: CWE taxonomies ---------------------------------------------------
+//
+// The SARIF 2.1.0 schema is not vendored (and no validator is a dependency),
+// so these assert the structure the spec and its schema require: run
+// `taxonomies` is an array of toolComponent objects (`name` required), taxa
+// are reportingDescriptors (`id` required), a rule relationship has a
+// `target` reportingDescriptorReference (`id` / `index` / `guid`, at least
+// one) whose `toolComponent` names the taxonomy, every object carries only
+// properties the schema defines (additionalProperties is false), and guids
+// match the schema's pattern.
+
+const GUID =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
+
+/** Assert `obj` has only `allowed` keys (the schema's additionalProperties: false). */
+function onlyKeys(obj, allowed, what) {
+  for (const key of Object.keys(obj)) {
+    assert.ok(allowed.includes(key), `${what} has unexpected property ${key}`);
+  }
+}
+
+const TOOL_COMPONENT_KEYS = [
+  "guid",
+  "name",
+  "organization",
+  "product",
+  "productSuite",
+  "shortDescription",
+  "fullDescription",
+  "fullName",
+  "version",
+  "semanticVersion",
+  "dottedQuadFileVersion",
+  "releaseDateUtc",
+  "downloadUri",
+  "informationUri",
+  "globalMessageStrings",
+  "notifications",
+  "rules",
+  "taxa",
+  "locations",
+  "language",
+  "contents",
+  "isComprehensive",
+  "localizedDataSemanticVersion",
+  "minimumRequiredLocalizedDataSemanticVersion",
+  "associatedComponent",
+  "translationMetadata",
+  "supportedTaxonomies",
+  "properties",
+];
+const DESCRIPTOR_KEYS = [
+  "id",
+  "deprecatedIds",
+  "guid",
+  "deprecatedGuids",
+  "name",
+  "deprecatedNames",
+  "shortDescription",
+  "fullDescription",
+  "messageStrings",
+  "defaultConfiguration",
+  "helpUri",
+  "help",
+  "relationships",
+  "properties",
+];
+
+/** Validate one SARIF run's taxonomies and rule relationships structurally. */
+function assertTaxonomyStructure(run) {
+  assert.ok(Array.isArray(run.taxonomies), "run.taxonomies is an array");
+  const names = run.taxonomies.map((t) => t.name);
+  assert.equal(new Set(names).size, names.length, "taxonomies are unique");
+  for (const t of run.taxonomies) {
+    onlyKeys(t, TOOL_COMPONENT_KEYS, "taxonomy");
+    assert.equal(typeof t.name, "string");
+    assert.match(t.guid, GUID);
+    assert.equal(typeof t.version, "string");
+    assert.ok(URL.canParse(t.informationUri), "informationUri is a URI");
+    assert.equal(typeof t.shortDescription.text, "string");
+    assert.ok(Array.isArray(t.taxa) && t.taxa.length > 0);
+    const ids = t.taxa.map((x) => x.id);
+    assert.equal(new Set(ids).size, ids.length, "taxa are unique");
+    for (const taxon of t.taxa) {
+      onlyKeys(taxon, DESCRIPTOR_KEYS, "taxon");
+      assert.match(taxon.id, /^[1-9][0-9]*$/);
+      assert.ok(taxon.shortDescription.text.length > 0);
+      assert.ok(URL.canParse(taxon.helpUri), "helpUri is a URI");
+    }
+  }
+  for (const rule of run.tool.driver.rules) {
+    onlyKeys(rule, DESCRIPTOR_KEYS, "rule");
+    if (rule.relationships === undefined) continue;
+    assert.ok(Array.isArray(rule.relationships));
+    for (const rel of rule.relationships) {
+      onlyKeys(rel, ["target", "kinds", "description", "properties"], "rel");
+      onlyKeys(
+        rel.target,
+        ["id", "index", "guid", "toolComponent", "properties"],
+        "target",
+      );
+      onlyKeys(
+        rel.target.toolComponent,
+        ["name", "index", "guid", "properties"],
+        "toolComponent",
+      );
+      assert.ok(Array.isArray(rel.kinds));
+      assert.equal(new Set(rel.kinds).size, rel.kinds.length);
+      const taxonomy = run.taxonomies.find(
+        (t) =>
+          t.name === rel.target.toolComponent.name &&
+          t.guid === rel.target.toolComponent.guid,
+      );
+      assert.ok(taxonomy, `${rule.id} references a taxonomy of the run`);
+      assert.ok(Number.isInteger(rel.target.index));
+      assert.equal(taxonomy.taxa[rel.target.index]?.id, rel.target.id);
+    }
+    const tags = rule.properties?.tags;
+    if (tags !== undefined) assert.equal(new Set(tags).size, tags.length);
+  }
+}
+
+const SECURITY = report([
+  {
+    name: "table-crud-acl",
+    status: "fail",
+    message: "1 table lacks ACLs",
+    findings: [
+      {
+        id: "f1:0123456789abcdef",
+        kind: "acl-missing:create",
+        message: "x_t has no create ACL",
+        location: { table: "sys_db_object", sysId: "a".repeat(32) },
+      },
+    ],
+  },
+  { name: "rest-endpoint-security", status: "warn", message: "opted out" },
+  { name: "ui-page-acl", status: "fail", message: "1 page lacks a read ACL" },
+  { name: "update-set-state", status: "fail", message: "in progress" },
+  { name: "cors-rules", status: "pass", message: "ok" },
+]);
+
+test("formatSarif emits a CWE taxonomy that the rules reference (N-27)", () => {
+  const log = JSON.parse(formatSarif(SECURITY));
+  assert.equal(log.version, "2.1.0");
+  const [run] = log.runs;
+  assertTaxonomyStructure(run);
+  const [cwe] = run.taxonomies;
+  assert.equal(run.taxonomies.length, 1);
+  assert.equal(cwe.name, "CWE");
+  assert.equal(cwe.organization, "MITRE");
+  assert.equal(cwe.isComprehensive, false);
+  // Only the ids the log's rules reference, first-seen order, deduplicated:
+  // table-crud-acl (862), rest-endpoint-security (306, 862), ui-page-acl (862).
+  assert.deepEqual(
+    cwe.taxa.map((t) => [t.id, t.shortDescription.text]),
+    [
+      ["862", "Missing Authorization"],
+      ["306", "Missing Authentication for Critical Functionality"],
+    ],
+  );
+  assert.equal(
+    cwe.taxa[0].helpUri,
+    "https://cwe.mitre.org/data/definitions/862.html",
+  );
+  // cors-rules passed, so it has no rule and its CWE-942 is not listed.
+  assert.ok(!cwe.taxa.some((t) => t.id === "942"));
+
+  const byId = Object.fromEntries(run.tool.driver.rules.map((r) => [r.id, r]));
+  assert.deepEqual(
+    byId["rest-endpoint-security"].relationships.map((r) => [
+      r.target.id,
+      r.target.index,
+      r.target.toolComponent.name,
+      r.kinds,
+    ]),
+    [
+      ["306", 1, "CWE", ["relevant"]],
+      ["862", 0, "CWE", ["relevant"]],
+    ],
+  );
+  assert.deepEqual(byId["rest-endpoint-security"].properties.tags, [
+    "external/cwe/cwe-306",
+    "external/cwe/cwe-862",
+  ]);
+  assert.deepEqual(byId["table-crud-acl"].properties.tags, [
+    "external/cwe/cwe-862",
+  ]);
+  // A check without CWE keeps its descriptor as before.
+  assert.equal(Object.hasOwn(byId["update-set-state"], "relationships"), false);
+  assert.equal(
+    Object.hasOwn(byId["update-set-state"].properties ?? {}, "tags"),
+    false,
+  );
+});
+
+test("formatSarif keeps rule ids, results and fingerprints when CWE is added (N-27)", () => {
+  const withCwe = JSON.parse(formatSarif(SECURITY)).runs[0];
+  const stripped = [...defaultChecks, testDrift].map((c) => {
+    if (!c.meta?.cwe) return c;
+    const meta = { ...c.meta };
+    delete meta.cwe;
+    return { ...c, meta };
+  });
+  const without = JSON.parse(formatSarif(SECURITY, stripped)).runs[0];
+  assert.deepEqual(withCwe.results, without.results);
+  assert.deepEqual(
+    withCwe.tool.driver.rules.map((r) => r.id),
+    without.tool.driver.rules.map((r) => r.id),
+  );
+  assert.equal(
+    withCwe.results.find((r) => r.ruleId === "table-crud-acl")
+      .partialFingerprints["findingId/v1"],
+    "f1:0123456789abcdef",
+  );
+  // Without any CWE rule the run has no taxonomies at all.
+  assert.equal(Object.hasOwn(without, "taxonomies"), false);
+  assert.equal(
+    Object.hasOwn(JSON.parse(formatSarif(MIXED)).runs[0], "taxonomies"),
+    false,
+  );
+});
+
+test("formatSarif ignores malformed cwe entries of a library check (N-27)", () => {
+  const odd = {
+    name: "odd",
+    description: "Odd check.",
+    meta: { cwe: [862, 862, 0, -1, 1.5, "79"] },
+    run: () => ({}),
+  };
+  const run = JSON.parse(
+    formatSarif(report([{ name: "odd", status: "fail", message: "x" }]), [odd]),
+  ).runs[0];
+  assertTaxonomyStructure(run);
+  assert.deepEqual(
+    run.tool.driver.rules[0].relationships.map((r) => r.target.id),
+    ["862"],
+  );
+  const none = {
+    ...odd,
+    meta: { cwe: [0, "x"] },
+  };
+  const bare = JSON.parse(
+    formatSarif(report([{ name: "odd", status: "fail", message: "x" }]), [
+      none,
+    ]),
+  ).runs[0];
+  assert.equal(Object.hasOwn(bare, "taxonomies"), false);
+  assert.deepEqual(bare.tool.driver.rules[0], {
+    id: "odd",
+    shortDescription: { text: "Odd check." },
+  });
 });

@@ -68,6 +68,7 @@ export const scriptFieldExposure: Check = {
     requires: "scope",
     rule: "1.4",
     severity: "blocker",
+    cwe: [862],
     tables: ["sys_dictionary", "sys_security_acl", "sys_security_acl_role"],
     remediation:
       "Add an active field-level write ACL (<table>.<column>) for every script-typed column in the app, restricted to an admin role, so non-admins cannot write executable code.",

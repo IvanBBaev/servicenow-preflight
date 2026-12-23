@@ -324,6 +324,7 @@ export const connectionCredentials: Check = {
       "No credential, OAuth provider or auth-profile record ships as an application file of the scope; REST messages and functions do not hard-code their endpoint host.",
     rule: "1.7",
     severity: "blocker",
+    cwe: [798],
     tables: [
       CLASSES,
       METADATA,

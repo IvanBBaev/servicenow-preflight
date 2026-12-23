@@ -1,7 +1,8 @@
 /**
  * `holdshort/report` — report envelope and output formats (JSON,
  * JUnit, SARIF, Markdown, GitHub annotations, Azure Pipelines logging
- * commands, GitLab Code Quality, Sonar generic issues), the findings baseline, the
+ * commands, GitLab Code Quality, Sonar generic issues), the control mapping
+ * for the markdown report, the findings baseline, the
  * gate verdict (`evaluate`), the release seal (`readReleaseSeal`,
  * `verifySeal`), the release content summary (`readReleaseContent`,
  * `formatRelease`), and run tracing / timings.
@@ -29,6 +30,14 @@ export {
   formatMarkdownAll,
   type MarkdownOptions,
 } from "../report/markdown.js";
+export {
+  controlStates,
+  parseControlMapping,
+  type ControlMapping,
+  type ControlState,
+  type MappedCheckStatus,
+  type MappedControl,
+} from "../controls.js";
 export {
   coverageLine,
   examinedTables,

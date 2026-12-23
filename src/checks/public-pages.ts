@@ -126,6 +126,7 @@ export const publicPages: Check = {
     summary:
       "No active Public Pages record in scope makes a page or processor reachable without login, unless options.publicPages.allow lists it.",
     severity: "blocker",
+    cwe: [306],
     tables: [TABLE],
     remediation:
       "Deactivate or delete each listed sys_public record so the page requires login, or, when the page must be public, add its page name to options.publicPages.allow.",

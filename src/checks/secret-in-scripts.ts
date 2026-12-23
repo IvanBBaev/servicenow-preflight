@@ -335,6 +335,7 @@ export const secretInScripts: Check = {
     requires: "scope",
     rule: "1.7",
     severity: "blocker",
+    cwe: [798],
     tables: sourceTables(ALL_SCRIPT_SOURCES),
     remediation:
       "Move secrets out of scripts: store them in a Connection & Credential alias or a password2-typed system property, read them at run time (for example through sn_cc.ConnectionInfoProvider or gs.getProperty), and rotate any secret that has already shipped.",

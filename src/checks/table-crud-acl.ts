@@ -243,6 +243,7 @@ export const tableCrudAcl: Check = {
     requires: "scope",
     rule: "1.1",
     severity: "blocker",
+    cwe: [862],
     tables: ["sys_db_object", "sys_security_acl"],
     remediation:
       "Create active table-level create, read, write and delete ACLs for every custom table in the app scope and bind each to an app role (not public); an extended table may inherit from its parent, but declare its own ACLs when it needs different access.",

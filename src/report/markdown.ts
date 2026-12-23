@@ -5,6 +5,12 @@ import type {
   PreflightReport,
 } from "../types.js";
 import { coverageLine } from "../coverage.js";
+import {
+  controlStates,
+  type ControlMapping,
+  type MappedCheckStatus,
+} from "../controls.js";
+import { sanitizeText } from "../text.js";
 import { errorTail } from "../summary.js";
 import type { NamedReport } from "./junit.js";
 import { messageOf } from "./verdict.js";
@@ -23,6 +29,13 @@ export interface MarkdownOptions {
    * remediation hints are rendered.
    */
   checks?: readonly Check[];
+  /**
+   * A control mapping (`parseControlMapping`). When given, each block gets a
+   * control table after the check results: every control with its status
+   * and each mapped check's status. A control passes only when every mapped
+   * check ran and passed.
+   */
+  controls?: ControlMapping;
 }
 
 /** Remediation text by check name; only checks that carry one are included. */
@@ -138,6 +151,58 @@ function coverageSection(c: GateCoverage | undefined): string | undefined {
   return `${head}\n\n<details><summary>${plural(c.types.length, "record type")}</summary>\n\n${rows.join("\n")}\n\n</details>`;
 }
 
+/** Icon of a control or mapped-check status; `not run` has its own. */
+function controlIcon(status: MappedCheckStatus): string {
+  return status === "not run" ? "⏸️" : icon(status);
+}
+
+/** The word a control's status reads as. */
+const CONTROL_WORD: Readonly<Record<MappedCheckStatus, string>> = {
+  pass: "passed",
+  warn: "warning",
+  fail: "failed",
+  error: "error",
+  "not run": "not run",
+};
+
+/**
+ * The control table (N-27): a summary line, then one row per control in file
+ * order with its status and every mapped check's status. The summary counts
+ * only fully passed controls as passed and names every other outcome, so a
+ * partial run never reads as a pass.
+ */
+function controlsSection(
+  report: PreflightReport,
+  mapping: ControlMapping | undefined,
+): string | undefined {
+  if (!mapping || mapping.length === 0) return undefined;
+  const states = controlStates(report, mapping);
+  const counts = new Map<MappedCheckStatus, number>();
+  for (const s of states) counts.set(s.status, (counts.get(s.status) ?? 0) + 1);
+  const passed = counts.get("pass") ?? 0;
+  const others = (["fail", "error", "not run", "warn"] as const)
+    .filter((k) => (counts.get(k) ?? 0) > 0)
+    .map((k) => `${String(counts.get(k))} ${CONTROL_WORD[k]}`);
+  const line = `Controls: ${String(passed)} of ${String(states.length)} passed${
+    others.length > 0 ? ` (${others.join(", ")})` : ""
+  }`;
+  const head = passed === states.length ? `**${line}**` : `⚠️ **${line}**`;
+  const rows = ["| | Control | Status | Checks |", "|---|---|---|---|"];
+  for (const s of states) {
+    const name = escapeMarkdownCell(sanitizeText(s.name, 200));
+    const checks = s.checks
+      .map(
+        (c) =>
+          `${controlIcon(c.status)} \`${escapeCodeSpan(c.name)}\` ${CONTROL_WORD[c.status]}`,
+      )
+      .join("<br>");
+    rows.push(
+      `| ${controlIcon(s.status)} | ${name} | ${CONTROL_WORD[s.status]} | ${checks} |`,
+    );
+  }
+  return `${head}\n\n${rows.join("\n")}`;
+}
+
 /** Render one report as a Markdown block (no trailing newline). */
 function block(
   report: PreflightReport,
@@ -154,8 +219,10 @@ function block(
   ];
 
   const coverage = coverageSection(report.coverage);
+  const controls = controlsSection(report, opts?.controls);
   if (report.results.length === 0) {
     parts.push("_No checks ran._");
+    if (controls) parts.push(controls);
     if (coverage) parts.push(coverage);
     return parts.join("\n\n");
   }
@@ -178,6 +245,7 @@ function block(
       `<details><summary>${passes.length} passed</summary>\n\n${table(passes, fixes)}\n\n</details>`,
     );
   }
+  if (controls) parts.push(controls);
   if (coverage) parts.push(coverage);
   return parts.join("\n\n");
 }
@@ -186,7 +254,8 @@ function block(
  * Format a report as GitHub-flavoured Markdown, suitable for a pull-request
  * comment (`gh pr comment --body-file`). Rows are ordered error → fail → warn → pass;
  * more than five pass rows are folded into a `<details>` element. With
- * `opts.checks`, fail and warn rows also carry the check's remediation hint.
+ * `opts.checks`, fail and warn rows also carry the check's remediation hint;
+ * with `opts.controls`, a control table follows the results.
  */
 export function formatMarkdown(
   report: PreflightReport,

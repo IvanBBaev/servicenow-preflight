@@ -105,3 +105,19 @@ test("list/explain refuse bad arguments with exit 2", () => {
     assert.equal(res.status, 2, args.join(" "));
   }
 });
+
+test("explain lists a check's CWE mapping, and only when it has one (N-27)", () => {
+  const res = runCli(["explain", "rest-endpoint-security"]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(
+    res.stdout,
+    /^CWE: {9}CWE-306 Missing Authentication for Critical Functionality; CWE-862 Missing Authorization$/m,
+  );
+  const json = JSON.parse(
+    runCli(["explain", "rest-endpoint-security", "--json"]).stdout,
+  );
+  assert.deepEqual(json.meta.cwe, [306, 862]);
+  const none = runCli(["explain", "update-set-state"]);
+  assert.equal(none.status, 0, none.stderr);
+  assert.doesNotMatch(none.stdout, /^CWE:/m);
+});

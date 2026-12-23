@@ -60,6 +60,7 @@ export const clientCallableAcl: Check = {
     requires: "scope",
     rule: "1.2",
     severity: "blocker",
+    cwe: [862],
     tables: ["sys_script_include", "sys_security_acl"],
     remediation:
       "Create an active execute ACL of type client_callable_script_include named for each client-callable Script Include and bind it to an app role, or turn off Client callable on includes that the browser never calls.",

@@ -117,6 +117,7 @@ export const corsRules: Check = {
       "Active CORS rules in scope or on the app's REST APIs name an exact origin — never `*`, a bare-TLD or a public-suffix wildcard.",
     rule: "2.7",
     severity: "blocker",
+    cwe: [942],
     tables: ["sys_cors_rule"],
     remediation:
       "Set each CORS rule's Domain to the fully-qualified origin that calls the API (e.g. https://app.customer.example.com) instead of * or a wildcard; ship one rule per trusted origin.",

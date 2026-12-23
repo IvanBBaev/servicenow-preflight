@@ -18,7 +18,11 @@ Selected with `--format` (or `--json`):
   `partialFingerprints["findingId/v1"]` and the record as a logical location
   (`table/sys_id.field:line`), so code scanning tracks findings one by one; a
   row without findings yields one result, and a row whose finding list was
-  truncated keeps a row result that counts the rest.
+  truncated keeps a row result that counts the rest. A security check that
+  maps to a CWE weakness (`holdshort explain <check>` lists it) adds rule
+  `relationships` to a `CWE` entry in the run's `taxonomies` and
+  `external/cwe/cwe-<id>` rule tags, which code scanning shows as the CWE; see
+  [CWE mapping](#cwe-mapping).
 - **`markdown`** — a GitHub-flavoured Markdown block for a pull-request comment:
   a `###` heading with the instance and verdict, the bold summary, and a table
   ordered fail → warn → pass (more than five pass rows fold into `<details>`).
@@ -123,6 +127,79 @@ holdshort --format azure                      # inside an Azure Pipelines step
 holdshort --output gitlab=gl-code-quality.json
 SNPF_REPORT_PATH=src/app.js holdshort --output sonar=holdshort-sonar.json
 ```
+
+## CWE mapping
+
+Some security checks declare the CWE weaknesses they detect (`meta.cwe`),
+only where the mapping clearly fits what the check finds:
+
+| CWE                                                                             | Checks                                                                                                                       |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [CWE-95](https://cwe.mitre.org/data/definitions/95.html) Eval injection         | `client-script-safety`                                                                                                       |
+| [CWE-266](https://cwe.mitre.org/data/definitions/266.html) Privilege assignment | `role-containment`                                                                                                           |
+| [CWE-306](https://cwe.mitre.org/data/definitions/306.html) Missing authn        | `rest-endpoint-security`, `public-pages`                                                                                     |
+| [CWE-798](https://cwe.mitre.org/data/definitions/798.html) Hard-coded creds     | `secret-in-scripts`, `connection-credentials`                                                                                |
+| [CWE-862](https://cwe.mitre.org/data/definitions/862.html) Missing authz        | `table-crud-acl`, `client-callable-acl`, `ui-page-acl`, `script-field-exposure`, `acl-role-sanity`, `rest-endpoint-security` |
+| [CWE-942](https://cwe.mitre.org/data/definitions/942.html) Permissive CORS      | `cors-rules`                                                                                                                 |
+
+In `sarif`, each such rule gets one `relationships[]` entry per CWE
+(`target.id` the CWE number, `target.index` its taxon,
+`target.toolComponent.name` `CWE`, kind `relevant`) and a matching
+`external/cwe/cwe-<id>` tag in `properties.tags`. The run's `taxonomies`
+holds one `CWE` component (organization `MITRE`, version `5.1`) whose `taxa`
+are the CWE ids the log's rules reference, each with its name and its
+cwe.mitre.org page. A log with no such rule has no `taxonomies`. Rule ids,
+results and fingerprints are the same as before.
+
+## Control mapping
+
+Holdshort ships no compliance framework. To show which of your controls a run
+evidences, write a JSON file that maps each control to the checks that cover
+it, and pass it to `run` with `--controls`:
+
+```json
+{
+  "Change management: access to app tables": ["table-crud-acl", "ui-page-acl"],
+  "Logical access: no shared credentials": ["secret-in-scripts"],
+  "Release readiness": ["update-set-state", "remote-set-preview"]
+}
+```
+
+```bash
+holdshort run prod --format markdown --controls controls.json
+holdshort run prod --format sarif --output markdown=preflight.md --controls controls.json
+```
+
+The markdown report then adds a table after the check results: each control
+in file order with its status, and each mapped check with its own status.
+
+- **A control passes only when every mapped check ran and passed.** Its
+  status is the worst of its checks: `error`, then `failed`, then `not run`,
+  then `warning`. A check with no row in the report (deselected with `--only`
+  / `--skip`, left out by `--changed-since`, or not reached because the run
+  stopped) is `not run`. A check that skipped, warned or had its finding
+  accepted by a baseline is a `warning`. The summary line, for example
+  "Controls: 2 of 3 passed (1 not run)", names every outcome that is not a
+  pass.
+- **Strict file:** a JSON object whose keys are control names (at most 200
+  characters, not empty) and whose values are non-empty lists of distinct
+  check names of the default suite. A file that is missing, not a regular
+  file, larger than 1 MiB, empty, not JSON or shaped otherwise, or that names
+  an unknown check, is exit `2` before any request. Messages name the path,
+  the control's position and a check name, never other text of the file.
+  Give each control name once: JSON keeps only the last list of a repeated
+  name, and that is not reported.
+- **Markdown only:** the table exists only in markdown, so `--controls` needs
+  `--format markdown` or an `--output markdown=<path>`; otherwise it is exit
+  `2`. The GitHub step summary, which is markdown, shows the table too. With
+  `--all`, every instance block has its own table.
+- **Never a verdict:** the table changes no row, no summary count and not the
+  exit code. Control names are neutralised like every other cell.
+
+The library takes the same mapping: `parseControlMapping(text)` (from
+`holdshort/report`) returns it, the `controls` option of `formatMarkdown` and
+`formatMarkdownAll` renders it, and `controlStates(report, controls)` gives
+the states.
 
 ## Coverage summary
 

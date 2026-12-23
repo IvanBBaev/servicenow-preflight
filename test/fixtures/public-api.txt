@@ -180,6 +180,8 @@
 ./report type BaselineTarget
 ./report type CheckTiming
 ./report type CodeQualityIssue
+./report type ControlMapping
+./report type ControlState
 ./report type CoverageSource
 ./report type CoverageType
 ./report value DEFAULT_REPORT_PATH
@@ -187,6 +189,8 @@
 ./report type EvaluateOptions
 ./report type FailOn
 ./report type GateCoverage
+./report type MappedCheckStatus
+./report type MappedControl
 ./report type MarkdownOptions
 ./report type NamedReport
 ./report value REPORT_SCHEMA_VERSION
@@ -216,6 +220,7 @@
 ./report value baselineFromReport
 ./report value baselinePath
 ./report value collectTimings
+./report value controlStates
 ./report value coverageLine
 ./report value createTracer
 ./report value evaluate
@@ -238,6 +243,7 @@
 ./report value formatSonarIssuesAll
 ./report value formatTimings
 ./report value gateCoverage
+./report value parseControlMapping
 ./report value readBaseline
 ./report value readGateCoverage
 ./report value readReleaseContent

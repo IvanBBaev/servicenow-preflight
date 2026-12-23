@@ -118,6 +118,7 @@ export const clientScriptSafety: Check = {
     requires: "scope",
     rule: "2.8",
     severity: "blocker",
+    cwe: [95],
     tables: sourceTables([...CLIENT_SCRIPT_SOURCES, ...SERVER_SCRIPT_SOURCES]),
     remediation:
       "Remove eval() and new Function() from client code; fetch server data through GlideAjax with a client-callable Script Include or pass it via g_scratchpad instead of a client GlideRecord; never evaluate dynamic script with GlideScopedEvaluator.",

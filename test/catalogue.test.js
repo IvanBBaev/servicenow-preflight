@@ -123,3 +123,42 @@ test("RULE_TITLES covers every rule a check declares", async () => {
     }
   }
 });
+
+test("meta.cwe is declared only on the mapped security checks, each id named (N-27)", async () => {
+  const { CWE_NAMES } = await import("../build/cwe.js");
+  const declared = Object.fromEntries(
+    [...defaultChecks, testDrift]
+      .filter((c) => c.meta?.cwe !== undefined)
+      .map((c) => [c.name, [...c.meta.cwe]]),
+  );
+  // Pinned on purpose: a new mapping is a reviewed decision, not a drive-by.
+  assert.deepEqual(declared, {
+    "acl-role-sanity": [862],
+    "client-callable-acl": [862],
+    "client-script-safety": [95],
+    "connection-credentials": [798],
+    "cors-rules": [942],
+    "public-pages": [306],
+    "rest-endpoint-security": [306, 862],
+    "role-containment": [266],
+    "script-field-exposure": [862],
+    "secret-in-scripts": [798],
+    "table-crud-acl": [862],
+    "ui-page-acl": [862],
+  });
+  for (const [name, ids] of Object.entries(declared)) {
+    assert.equal(new Set(ids).size, ids.length, name);
+    for (const id of ids) {
+      assert.ok(Number.isInteger(id) && id > 0, name);
+      assert.equal(typeof CWE_NAMES[id], "string", `${name}: CWE-${id}`);
+    }
+  }
+  // The name table holds only ids some check uses.
+  const used = new Set(Object.values(declared).flat());
+  assert.deepEqual(
+    Object.keys(CWE_NAMES)
+      .map(Number)
+      .sort((a, b) => a - b),
+    [...used].sort((a, b) => a - b),
+  );
+});
