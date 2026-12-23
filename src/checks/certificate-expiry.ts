@@ -74,16 +74,16 @@ function counterDays(row: Record<string, unknown>): number | undefined {
 }
 
 /**
- * Whole days from `now` until `valid_to` (`YYYY-MM-DD` or `YYYY-MM-DD
+ * Whole days from `now` until `expires` (`YYYY-MM-DD` or `YYYY-MM-DD
  * HH:MM:SS`, UTC as the Table API returns it), rounded down; negative once it
  * has passed. `undefined` when the field is absent or not in that form.
  */
-function validToDays(
+function expiresDays(
   row: Record<string, unknown>,
   now: number,
 ): number | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?$/.exec(
-    str(row, "valid_to"),
+    str(row, "expires"),
   );
   if (!m) return undefined;
   const [, y, mo, d, h = "0", mi = "0", s = "0"] = m;
@@ -104,7 +104,7 @@ interface Flagged {
   label: string;
   /** Effective days left; negative once expired. */
   days: number;
-  /** The stored counter when `valid_to` showed fewer days (a stale counter). */
+  /** The stored counter when `expires` showed fewer days (a stale counter). */
   staleCounter?: number;
 }
 
@@ -147,10 +147,10 @@ function listing(entries: readonly string[]): string {
  * whose flag or counter is empty or not in the expected form, and a dropped
  * row reads as "nothing expires". Only an explicit `active=false` skips a
  * certificate. `expires_in_days` is a stored counter the platform refreshes
- * on a schedule, so it can lag; when `valid_to` is returned and parses, the
+ * on a schedule, so it can lag; when `expires` is returned and parses, the
  * smaller of the two counts wins, so a stale counter never hides an expiry.
  * An empty or unparsable `expires_in_days` warns. Only `sys_id`, `name`,
- * `active`, `expires_in_days` and `valid_to` are requested — never the
+ * `active`, `expires_in_days` and `expires` are requested — never the
  * certificate itself, its key store or any other content.
  *
  * - **warn** — a certificate has expired, expires within the window or has
@@ -213,7 +213,7 @@ export const certificateExpiry: Check = {
       // No `sysparm_query` and no `sysparm_limit`: every row is read and
       // judged here (see above), and auto-pagination returns them all.
       const meta = await ctx.http.table(TABLE).queryWithMeta({
-        sysparm_fields: "sys_id,name,active,expires_in_days,valid_to",
+        sysparm_fields: "sys_id,name,active,expires_in_days,expires",
       });
 
       if (meta.rows.length === 0) {
@@ -270,7 +270,7 @@ export const certificateExpiry: Check = {
           );
           continue;
         }
-        const fromDate = validToDays(row, now);
+        const fromDate = expiresDays(row, now);
         const effective =
           fromDate !== undefined ? Math.min(counter, fromDate) : counter;
         if (effective >= days) continue;

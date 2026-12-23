@@ -186,10 +186,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is read and compared in the client, so a row whose flag or counter is not
   in the expected form is never filtered away on the server; only an
   explicit `active=false` skips one. `expires_in_days` is a stored counter
-  that can lag, so when `valid_to` parses the smaller of the two counts
+  that can lag, so when `expires` parses the smaller of the two counts
   wins. An empty or unparsable `expires_in_days`, a security-trimmed or
   ambiguous read and a malformed option warn and never pass. Only `sys_id`,
-  `name`, `active`, `expires_in_days` and `valid_to` are read, never the
+  `name`, `active`, `expires_in_days` and `expires` are read, never the
   certificate itself. `sys_certificate` joins `STATE_TABLES`, so an
   incremental run always keeps the check. Advisory — never fails.
 - **`atf-test-quality` check** (N-18) — the ATF suites the gate relies on

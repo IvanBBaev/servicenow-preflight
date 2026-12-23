@@ -11,7 +11,7 @@ import { STATE_TABLES } from "../../build/incremental.js";
 const INSTANCE = "https://dev12345.service-now.com";
 const SENTINEL = "SENTINEL_9f3a";
 const TABLE = "sys_certificate";
-const FIELDS = "sys_id,name,active,expires_in_days,valid_to";
+const FIELDS = "sys_id,name,active,expires_in_days,expires";
 const OPTIONS = { certificateExpiry: { days: 30 } };
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -20,7 +20,7 @@ function sid(n) {
   return n.toString(16).padStart(32, "0");
 }
 
-/** `valid_to` as the Table API returns it, `days` (fractional) from now. */
+/** `expires` as the Table API returns it, `days` (fractional) from now. */
 function validTo(days) {
   return new Date(Date.now() + days * DAY)
     .toISOString()
@@ -30,7 +30,7 @@ function validTo(days) {
 
 /**
  * A certificate row. `days` sets `expires_in_days` (pass a string to seed a
- * raw value); `validDays` sets `valid_to` that many days from now (half a day
+ * raw value); `validDays` sets `expires` that many days from now (half a day
  * later, so rounding down lands on `validDays`).
  */
 function cert(n, name, { days, validDays, active = "true" } = {}) {
@@ -43,7 +43,7 @@ function cert(n, name, { days, validDays, active = "true" } = {}) {
     pem_certificate: `-----BEGIN CERTIFICATE-----${SENTINEL}`,
     short_description: SENTINEL,
   };
-  if (validDays !== undefined) row.valid_to = validTo(validDays + 0.5);
+  if (validDays !== undefined) row.expires = validTo(validDays + 0.5);
   return row;
 }
 
@@ -234,7 +234,7 @@ test("an already negative counter warns as expired", async () => {
   assert.equal(result.findings[0].location.sysId, sid(0x10));
 });
 
-test("a stale counter loses to valid_to", async () => {
+test("a stale counter loses to expires", async () => {
   const { http } = makeHttp({
     certs: [
       cert(0x10, "Stale soon", { days: 200, validDays: 5 }),
@@ -254,7 +254,7 @@ test("a stale counter loses to valid_to", async () => {
   assert.deepEqual(kinds(result), ["expired", "expiring"]);
 });
 
-test("a later valid_to never raises the counter", async () => {
+test("a later expires never raises the counter", async () => {
   const { http } = makeHttp({
     certs: [cert(0x10, "Soon", { days: 3, validDays: 300 })],
   });
@@ -263,9 +263,9 @@ test("a later valid_to never raises the counter", async () => {
   assert.match(result.message, /Soon \(expires in 3 days\)/);
 });
 
-test("an unparsable valid_to falls back to the counter", async () => {
+test("an unparsable expires falls back to the counter", async () => {
   const row = cert(0x10, "Fine", { days: 300 });
-  row.valid_to = "next spring";
+  row.expires = "next spring";
   const { http } = makeHttp({ certs: [row] });
   const result = await run(http);
   assert.equal(result.status, "pass");
