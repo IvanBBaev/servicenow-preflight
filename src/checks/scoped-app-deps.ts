@@ -44,7 +44,7 @@ interface Resolution {
 
 /** The identity fields we try, in order, when matching a required id to a row. */
 const STORE_ID_FIELDS = ["scope", "source", "name", "sys_id"] as const;
-const PLUGIN_ID_FIELDS = ["id", "source", "name", "sys_id"] as const;
+const PLUGIN_ID_FIELDS = ["source", "name", "sys_id"] as const;
 
 /** Columns read from `sys_store_app` / `sys_app` (identity, flag, version). */
 const APP_READ_FIELDS = [...STORE_ID_FIELDS, "active", "version"].join(",");

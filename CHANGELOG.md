@@ -423,6 +423,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers with every other matching row, so a suite could be judged on another
   run's tests. It now reads the rows whose `parent` is the run's own suite
   result.
+- **No more reads of columns that do not exist** (GA-5, GA-6) — `sync` stops
+  asking the ATF tables for coverage columns, `connection-credentials` for
+  `use_mid_server`, and `scoped-app-deps` for `id` on `sys_plugins`. None of
+  them ever returned a value on a real instance.
 
 ### Security
 

@@ -203,7 +203,7 @@ test("walks the credential classes, then reads the scoped tables with the card's
     sys_metadata: "sys_id,sys_name,sys_class_name",
     sys_metadata_link: "sys_id,sys_name,tablename,documentkey",
     sys_rest_message:
-      "sys_id,name,rest_endpoint,authentication_type,basic_auth_profile,use_mid_server",
+      "sys_id,name,rest_endpoint,authentication_type,basic_auth_profile",
     sys_rest_message_fn:
       "sys_id,rest_message,function_name,rest_endpoint,authentication_type",
     sys_alias: "sys_id,name,type",

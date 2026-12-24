@@ -57,7 +57,7 @@ const FIELDS = {
   [METADATA]: "sys_id,sys_name,sys_class_name",
   [METADATA_LINK]: "sys_id,sys_name,tablename,documentkey",
   [REST_MESSAGE]:
-    "sys_id,name,rest_endpoint,authentication_type,basic_auth_profile,use_mid_server",
+    "sys_id,name,rest_endpoint,authentication_type,basic_auth_profile",
   [REST_FUNCTION]:
     "sys_id,rest_message,function_name,rest_endpoint,authentication_type",
   [ALIAS]: "sys_id,name,type",

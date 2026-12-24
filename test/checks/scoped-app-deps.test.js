@@ -109,7 +109,7 @@ test("passes when a required plugin is present and active and meets minVersion",
         sys_plugins: [
           {
             sys_id: "p1",
-            id: "com.snc.discovery",
+            source: "com.snc.discovery",
             active: "true",
             version: "2.4.0",
           },
@@ -131,7 +131,7 @@ test("passes when multiple deps are all satisfied", async () => {
             { sys_id: "1", scope: "x_acme_core", version: "3.2.1" },
           ],
           sys_plugins: [
-            { sys_id: "p1", id: "com.snc.discovery", active: "true" },
+            { sys_id: "p1", source: "com.snc.discovery", active: "true" },
           ],
         },
       },
@@ -159,7 +159,7 @@ test("fails when a required plugin is present but inactive", async () => {
       tables: {
         sys_store_app: [],
         sys_plugins: [
-          { sys_id: "p1", id: "com.snc.discovery", active: "false" },
+          { sys_id: "p1", source: "com.snc.discovery", active: "false" },
         ],
       },
     }),
@@ -174,7 +174,7 @@ test("fails when a required plugin has the string-choice flag 'inactive' (SN-13)
       tables: {
         sys_store_app: [],
         sys_plugins: [
-          { sys_id: "p1", id: "com.snc.discovery", active: "inactive" },
+          { sys_id: "p1", source: "com.snc.discovery", active: "inactive" },
         ],
       },
     }),
@@ -192,7 +192,7 @@ test("passes when a required plugin has the string-choice flag 'active' (SN-13)"
         sys_plugins: [
           {
             sys_id: "p1",
-            id: "com.snc.discovery",
+            source: "com.snc.discovery",
             active: "active",
             version: "1.2.0",
           },
@@ -242,8 +242,9 @@ test("reads every dependency table unfiltered on active and projected to the loo
       assert.ok(fields.includes(f), `${table} must read ${f}`);
     }
   }
+  // `sys_plugins` has no `id` column; the plugin id is in `source` (GA-5).
   assert.ok(
-    byTable.get("sys_plugins").sysparm_fields.split(",").includes("id"),
+    !byTable.get("sys_plugins").sysparm_fields.split(",").includes("id"),
   );
   assert.ok(
     byTable.get("sys_store_app").sysparm_fields.split(",").includes("scope"),
@@ -368,7 +369,7 @@ test("treats an empty active flag as active (CC-44)", async () => {
         sys_plugins: [
           {
             sys_id: "p1",
-            id: "com.snc.discovery",
+            source: "com.snc.discovery",
             active: "",
             version: "1.0.0",
           },

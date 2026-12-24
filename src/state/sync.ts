@@ -6,7 +6,6 @@ import {
   emptyManifest,
   logicalId,
   mergeManifest,
-  type AtfCoverage,
   type AtfRunRef,
   type AtfSuiteState,
   type AtfTestState,
@@ -47,14 +46,12 @@ const WAR_PROPERTY = "glide.war";
  * one: it dot-walks to the scope **name** (e.g. `x_acme_app`). Without it the
  * Table API returns `sys_scope` as a 32-hex sys_id — which is per-instance — and
  * every logical `id` would prefix by that sys_id, producing 100% false drift
- * across instances. The coverage hints are included so a real instance still
- * populates `covers` when the fields exist (the fake ignores `sysparm_fields`).
+ * across instances.
  */
-const TEST_FIELDS =
-  "sys_id,name,active,sys_scope.scope,scope,covers_type,covers_name,coverage_type,coverage_name";
+const TEST_FIELDS = "sys_id,name,active,sys_scope.scope";
 
 /** Fields requested for the suite read — scope name pinned like the tests (CC-15). */
-const SUITE_FIELDS = "sys_id,name,sys_scope.scope,scope";
+const SUITE_FIELDS = "sys_id,name,sys_scope.scope";
 
 /** Options controlling a {@link pullManifest} run. */
 export interface SyncOptions {
@@ -262,14 +259,6 @@ function rowScope(
   );
 }
 
-/** Optional coverage hint carried on a test row (best-effort; often absent). */
-function rowCoverage(row: Record<string, unknown>): AtfCoverage | undefined {
-  const type = str(row.covers_type) || str(row.coverage_type);
-  const name = str(row.covers_name) || str(row.coverage_name);
-  if (type && name) return { type, name };
-  return undefined;
-}
-
 /**
  * Build the `sysparm_query` for a scoped table read. The scope is turned into a
  * single-term filter by {@link scopeFilterClause} — a scope NAME dot-walks
@@ -303,20 +292,17 @@ async function pullTests(
   const unreadable: string[] = [];
   const tests = read.rows
     .filter((r) => str(r.sys_id))
-    .map((r) => {
+    .map((r): AtfTestState => {
       const name = str(r.name) || str(r.sys_id);
       const scope = rowScope(r, opts.scope);
       const active = bool(r.active);
       if (active === undefined) unreadable.push(name);
-      const test: AtfTestState = {
+      return {
         id: logicalId(scope, name),
         sysId: str(r.sys_id),
         name,
         active: active ?? false,
       };
-      const covers = rowCoverage(r);
-      if (covers) test.covers = covers;
-      return test;
     });
   if (unreadable.length > 0) {
     const shown = unreadable

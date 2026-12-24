@@ -413,42 +413,13 @@ test("pullManifest with no scope filter pulls everything; ids derive from each r
   ]);
 });
 
-test("pullManifest carries a coverage hint through onto the test state", async () => {
-  const client = createFakeSnClient({
-    tables: {
-      sys_atf_test: [
-        {
-          sys_id: "t1",
-          name: "Covers SI",
-          active: "true",
-          "sys_scope.scope": "x_acme_app",
-          covers_type: "script_include",
-          covers_name: "AcmeUtils",
-        },
-        // A test with only a partial coverage hint → no `covers` attached.
-        {
-          sys_id: "t2",
-          name: "No Cover",
-          active: "true",
-          "sys_scope.scope": "x_acme_app",
-          coverage_type: "business_rule",
-        },
-      ],
-      sys_atf_test_suite: [],
-      sys_atf_test_suite_test: [],
-    },
-  });
-  const m = await pullManifest(client, "dev", undefined, {
-    scope: "x_acme_app",
-  });
-
-  const covered = m.tests.find((t) => t.id === "x_acme_app/covers-si");
-  assert.deepEqual(covered.covers, {
-    type: "script_include",
-    name: "AcmeUtils",
-  });
-  const uncovered = m.tests.find((t) => t.id === "x_acme_app/no-cover");
-  assert.equal(uncovered.covers, undefined);
+test("pullManifest reads only columns the ATF tables have (GA-5)", async () => {
+  const { client, calls } = tracked(createFakeSnClient());
+  await pullManifest(client, "dev", undefined, { scope: "x_acme_app" });
+  const fieldsOf = (table) =>
+    calls.find((c) => c.table === table).params.sysparm_fields;
+  assert.equal(fieldsOf("sys_atf_test"), "sys_id,name,active,sys_scope.scope");
+  assert.equal(fieldsOf("sys_atf_test_suite"), "sys_id,name,sys_scope.scope");
 });
 
 test("pullManifest reads reference fields in {value, display_value} form", async () => {
