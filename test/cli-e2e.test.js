@@ -1540,6 +1540,9 @@ test("CLI reports are identical at --concurrency 1 and 4 in every format", async
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ result: [] }));
   });
+  // Node drops an idle connection after 5 s. On a loaded machine the CLI pauses
+  // longer than that, and a request sent as the stub closes gets ECONNRESET.
+  server.keepAliveTimeout = 120_000;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -1579,6 +1582,9 @@ async function startEmptyInstance() {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ result: [] }));
   });
+  // Node drops an idle connection after 5 s. On a loaded machine the CLI pauses
+  // longer than that, and a request sent as the stub closes gets ECONNRESET.
+  server.keepAliveTimeout = 120_000;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
