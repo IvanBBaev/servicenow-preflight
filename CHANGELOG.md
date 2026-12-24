@@ -423,6 +423,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers with every other matching row, so a suite could be judged on another
   run's tests. It now reads the rows whose `parent` is the run's own suite
   result.
+- **`cors-rules` finds the app's own rules** (GA-2) — `rest_api` is a plain
+  string, not a reference, so the dot-walk to its scope was dropped and every
+  active rule on the instance matched. The check reads the app's
+  `sys_ws_definition` records first and then the rules on them, in batches of 100. It no longer reads `http_method`, which does not exist, and it warns
+  when REST API records are hidden from the user.
 - **No more reads of columns that do not exist** (GA-5, GA-6) — `sync` stops
   asking the ATF tables for coverage columns, `connection-credentials` for
   `use_mid_server`, and `scoped-app-deps` for `id` on `sys_plugins`. None of

@@ -643,7 +643,7 @@ function typoFixture() {
         inScope({ sys_id: "c1", name: "any", domain: "*", active: "true" }),
       ],
     },
-    totalCounts: { sys_db_object: 0, sys_cors_rule: 0 },
+    totalCounts: { sys_db_object: 0, sys_cors_rule: 0, sys_ws_definition: 0 },
   });
 }
 

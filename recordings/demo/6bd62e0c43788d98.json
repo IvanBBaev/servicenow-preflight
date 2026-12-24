@@ -3,10 +3,10 @@
     "method": "GET",
     "path": "/api/now/table/sys_cors_rule",
     "query": {
-      "sysparm_fields": "sys_id,name,domain,rest_api,http_method,max_age,active",
+      "sysparm_fields": "sys_id,name,domain,rest_api,max_age,active",
       "sysparm_limit": "1000",
       "sysparm_offset": "0",
-      "sysparm_query": "rest_api.sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
+      "sysparm_query": "sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
     }
   },
   "status": 200,

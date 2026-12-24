@@ -12,12 +12,22 @@ const INSTANCE = "https://dev12345.service-now.com";
 const SENTINEL = "SENTINEL_9f3a";
 
 /** Assemble a fake client from CORS rule fixtures plus options. */
-function makeHttp({ rules = [], foreignRules = [], fail, totalCounts } = {}) {
+function makeHttp({
+  rules = [],
+  foreignRules = [],
+  apis = [],
+  fail,
+  totalCounts,
+} = {}) {
   return createFakeSnClient({
     tables: {
       sys_cors_rule: [
         ...inScope(rules, SCOPE, { active: "true" }),
         ...foreignRules.map((row) => ({ active: "true", ...row })),
+      ],
+      sys_ws_definition: [
+        ...inScope(apis, SCOPE),
+        ...inScope([{ sys_id: "api-other" }], "x_other_app"),
       ],
     },
     totalCounts,
@@ -64,7 +74,7 @@ test("meta declares rule 2.7, blocker severity, table and verdicts", () => {
   const meta = corsRules.meta;
   assert.equal(meta.rule, "2.7");
   assert.equal(meta.severity, "blocker");
-  assert.deepEqual(meta.tables, ["sys_cors_rule"]);
+  assert.deepEqual(meta.tables, ["sys_cors_rule", "sys_ws_definition"]);
   for (const v of ["pass", "warn", "fail"]) {
     assert.ok(meta.verdicts[v].length > 0);
   }
@@ -85,37 +95,96 @@ test("warns when no scope is set", async () => {
 
 test("reads active in-scope rules and rules on the app's APIs with the card's fields and no limit", async () => {
   const { http, calls } = tracked(
-    makeHttp({ rules: [rule("Partner", "https://a.example.com")] }),
+    makeHttp({
+      rules: [rule("Partner", "https://a.example.com")],
+      apis: [{ sys_id: "api-1" }, { sys_id: "api-2" }],
+    }),
   );
   await run(http);
   const reads = calls.filter((c) => c.table === "sys_cors_rule");
   assert.equal(reads.length, 2);
   for (const { params } of reads) {
     assert.match(params.sysparm_query, /\^active=true$/);
-    assert.match(params.sysparm_query, /x_acme_app/);
     assert.equal(
       params.sysparm_fields,
-      "sys_id,name,domain,rest_api,http_method,max_age,active",
+      "sys_id,name,domain,rest_api,max_age,active",
     );
     assert.equal(params.sysparm_limit, undefined);
   }
-  assert.match(reads[1].params.sysparm_query, /^rest_api\.sys_scope/);
+  assert.match(reads[0].params.sysparm_query, /x_acme_app/);
+  assert.equal(
+    reads[1].params.sysparm_query,
+    "rest_apiINapi-1,api-2^active=true",
+  );
 });
+
+test("never dot-walks rest_api, which is a string and not a reference (GA-2)", async () => {
+  const { http, calls } = tracked(makeHttp({ apis: [{ sys_id: "api-1" }] }));
+  await run(http);
+  for (const { params } of calls) {
+    assert.doesNotMatch(params.sysparm_query, /rest_api\./);
+  }
+});
+
+test("reads no rules by API when the app has no REST API (GA-2)", async () => {
+  const { http, calls } = tracked(
+    makeHttp({ rules: [rule("Partner", "https://a.example.com")] }),
+  );
+  const result = await run(http);
+  assert.equal(result.status, "pass", result.message);
+  assert.equal(calls.filter((c) => c.table === "sys_cors_rule").length, 1);
+});
+
+test("matches the app's REST APIs in batches of 100 (GA-2)", async () => {
+  const apis = Array.from({ length: 101 }, (_, i) => ({ sys_id: `api-${i}` }));
+  const { http, calls } = tracked(
+    makeHttp({
+      apis,
+      foreignRules: [
+        {
+          ...rule("Last API", "*"),
+          "sys_scope.scope": "global",
+          rest_api: "api-100",
+        },
+      ],
+    }),
+  );
+  const result = await run(http);
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /Last API/);
+  assert.equal(calls.filter((c) => c.table === "sys_cors_rule").length, 3);
+});
+
+for (const rules of [[], [rule("Partner", "a.example.com")]]) {
+  test(`hidden REST APIs never clear the gate, ${rules.length} rule(s) visible (GA-2)`, async () => {
+    const result = await run(
+      makeHttp({
+        rules,
+        apis: [{ sys_id: "api-1" }],
+        totalCounts: { sys_ws_definition: 3 },
+      }),
+    );
+    assert.equal(result.status, "fail", result.message);
+    assert.match(result.message, /sys_ws_definition/);
+    assert.match(result.message, /security-trimmed/);
+  });
+}
 
 test("fails a global-scope wildcard rule that points at the app's REST API (ACL-19)", async () => {
   const result = await run(
     makeHttp({
       rules: [rule("Partner", "https://a.example.com")],
+      apis: [{ sys_id: "api-1" }],
       foreignRules: [
         {
           ...rule("Global Open", "*"),
           "sys_scope.scope": "global",
-          "rest_api.sys_scope.scope": SCOPE,
+          rest_api: "api-1",
         },
         {
           ...rule("Other App", "*"),
           "sys_scope.scope": "global",
-          "rest_api.sys_scope.scope": "x_other_app",
+          rest_api: "api-other",
         },
       ],
     }),
@@ -128,7 +197,8 @@ test("fails a global-scope wildcard rule that points at the app's REST API (ACL-
 test("a rule both shipped by the app and on its API is reported once (ACL-19)", async () => {
   const result = await run(
     makeHttp({
-      rules: [{ ...rule("Open Door", "*"), "rest_api.sys_scope.scope": SCOPE }],
+      rules: [{ ...rule("Open Door", "*"), rest_api: "api-1" }],
+      apis: [{ sys_id: "api-1" }],
     }),
   );
   assert.equal(result.status, "fail");
@@ -168,7 +238,10 @@ test("passes when every rule names an exact origin", async () => {
 
 test("passes when the instance proves the scope ships no CORS rules", async () => {
   const result = await run(
-    makeHttp({ rules: [], totalCounts: { sys_cors_rule: 0 } }),
+    makeHttp({
+      rules: [],
+      totalCounts: { sys_cors_rule: 0, sys_ws_definition: 0 },
+    }),
   );
   assert.equal(result.status, "pass");
   assert.match(result.message, /ships no CORS rules/);

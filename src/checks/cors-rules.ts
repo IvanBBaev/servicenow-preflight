@@ -1,6 +1,14 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { skipForInput } from "./needs-input.js";
-import { and, eq, resolveScope } from "../http/query.js";
+import {
+  and,
+  chunk,
+  eq,
+  inClause,
+  isSafeIdentifier,
+  resolveScope,
+} from "../http/query.js";
+import type { TableQueryResult } from "../http/client.js";
 import {
   errorResult,
   rowFinding,
@@ -94,7 +102,9 @@ export function classifyCorsDomain(domain: string): CorsOriginVerdict {
  * The check inspects every active `sys_cors_rule` in the target scope, plus
  * every active rule in any scope (a global one included) whose `rest_api`
  * belongs to the app — such a rule opens the app's API even though the app
- * does not ship it (ACL-19):
+ * does not ship it (ACL-19). `rest_api` is a plain string holding a
+ * `sys_ws_definition` sys_id, not a reference, so it cannot be dot-walked: the
+ * app's APIs are read first and the rules are matched by id (GA-2):
  *
  * - **fail** — a rule's domain is empty, `*`, or a wildcard over a bare
  *   top-level label (`*.com`) or a public suffix (`*.co.uk`, `*.github.io`);
@@ -118,7 +128,7 @@ export const corsRules: Check = {
     rule: "2.7",
     severity: "blocker",
     cwe: [942],
-    tables: ["sys_cors_rule"],
+    tables: ["sys_cors_rule", "sys_ws_definition"],
     remediation:
       "Set each CORS rule's Domain to the fully-qualified origin that calls the API (e.g. https://app.customer.example.com) instead of * or a wildcard; ship one rule per trusted origin.",
     verdicts: {
@@ -135,22 +145,29 @@ export const corsRules: Check = {
 
     try {
       const resolvedScope = await resolveScope(ctx, scope);
-      const fields = "sys_id,name,domain,rest_api,http_method,max_age,active";
+      const fields = "sys_id,name,domain,rest_api,max_age,active";
       // No `sysparm_limit`: auto-pagination inspects every rule in the scope.
       const own = await ctx.http.table("sys_cors_rule").queryWithMeta({
         sysparm_query: and(resolvedScope.clause, eq("active", "true")),
         sysparm_fields: fields,
       });
-      // Rules from any scope that point at one of the app's REST APIs: the
-      // scope clause dot-walked through `rest_api` (`sys_ws_definition`).
-      const onApi = await ctx.http.table("sys_cors_rule").queryWithMeta({
-        sysparm_query: and(
-          `rest_api.${resolvedScope.clause}`,
-          eq("active", "true"),
-        ),
-        sysparm_fields: fields,
+      // Rules from any scope that point at one of the app's REST APIs.
+      const apis = await ctx.http.table("sys_ws_definition").queryWithMeta({
+        sysparm_query: resolvedScope.clause,
+        sysparm_fields: "sys_id",
       });
-      const reads = [own, onApi];
+      const apiIds = apis.rows
+        .map((row) => str(row, "sys_id"))
+        .filter((id) => isSafeIdentifier(id));
+      const reads: TableQueryResult[] = [own];
+      for (const ids of chunk(apiIds)) {
+        reads.push(
+          await ctx.http.table("sys_cors_rule").queryWithMeta({
+            sysparm_query: and(inClause("rest_api", ids), eq("active", "true")),
+            sysparm_fields: fields,
+          }),
+        );
+      }
       const seen = new Set<string>();
       const rows = reads
         .flatMap((r) => r.rows)
@@ -161,17 +178,28 @@ export const corsRules: Check = {
           seen.add(id);
           return true;
         });
-      const anyTrimmed = reads.some((r) => r.securityTrimmed);
+      // An API this account cannot see may carry a rule nobody looked for.
+      const trimmedTables = [
+        ...(reads.some((r) => r.securityTrimmed) ? ["sys_cors_rule"] : []),
+        ...(apis.securityTrimmed ? ["sys_ws_definition"] : []),
+      ];
+      const anyTrimmed = trimmedTables.length > 0;
+      const unreadable = trimmedTables.join(" and ");
 
       if (rows.length === 0) {
         const triage = reads.map(triageZeroRead);
+        if (apis.rows.length === 0) triage.push(triageZeroRead(apis));
+        if (apis.securityTrimmed && !triage.includes("trimmed")) {
+          triage.push("trimmed");
+        }
         if (triage.includes("trimmed")) {
-          const hidden = reads.find((r) => r.securityTrimmed)?.totalCount;
+          const hidden = reads.find((r) => r.securityTrimmed);
+          const detail = hidden
+            ? `${hidden.totalCount ?? "some"} match but 0 are visible`
+            : "some of the app's REST APIs are hidden";
           return result(
             "fail",
-            `Cannot inspect CORS rules in scope "${scope}": ${
-              hidden ?? "some"
-            } match but 0 are visible — the account is security-trimmed. Grant it read access to sys_cors_rule; a zero-row read is not proof of safety.`,
+            `Cannot inspect CORS rules in scope "${scope}": ${detail} — the account is security-trimmed. Grant it read access to ${unreadable}; a zero-row read is not proof of safety.`,
           );
         }
         if (triage.every((t) => t === "empty")) {
@@ -182,7 +210,7 @@ export const corsRules: Check = {
         }
         return result(
           "warn",
-          `No CORS rules visible in scope "${scope}" and no pre-trim count arrived — either the app ships none, or the account cannot read sys_cors_rule. Cannot confirm the CORS origin gate.`,
+          `No CORS rules visible in scope "${scope}" and no pre-trim count arrived — either the app ships none, or the account cannot read sys_cors_rule or sys_ws_definition. Cannot confirm the CORS origin gate.`,
         );
       }
 
@@ -228,7 +256,7 @@ export const corsRules: Check = {
       if (anyTrimmed) {
         return done(
           "fail",
-          `Cannot fully inspect CORS rules in scope "${scope}" — the sys_cors_rule read was security-trimmed. Grant the account read access; the rules it cannot see are the ones this gate cannot clear.`,
+          `Cannot fully inspect CORS rules in scope "${scope}" — the ${unreadable} read was security-trimmed. Grant the account read access; the rules it cannot see are the ones this gate cannot clear.`,
         );
       }
 
