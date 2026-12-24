@@ -1305,11 +1305,10 @@ function versionSeedRows() {
       {
         active: "true",
         sys_id: "pl1",
-        id: "com.snc.incident",
+        source: "com.snc.incident",
         name: "Incident",
         version: "10.0.1",
       },
-      // No `id` value; the capture must fall back to `source`.
       {
         active: "true",
         sys_id: "pl2",
@@ -1318,7 +1317,7 @@ function versionSeedRows() {
         version: "1.1",
       },
       // No version — a plugin carries no comparable signal without one, dropped.
-      { sys_id: "pl3", id: "com.snc.no_version", name: "No Version" },
+      { sys_id: "pl3", source: "com.snc.no_version", name: "No Version" },
     ],
   };
 }
@@ -1413,7 +1412,6 @@ test("pullManifest captures the installed app/plugin inventory (OPP-5)", async (
     name: "Incident",
     version: "10.0.1",
   });
-  // Plugin with a blank `id` is keyed by `source`.
   assert.deepEqual(byId.get("com.snc.source_only"), {
     id: "com.snc.source_only",
     name: "Source Only",
@@ -1464,13 +1462,13 @@ test("app capture dedupes by id with store > scoped app > plugin precedence (OPP
   });
   rows.sys_plugins.push({
     sys_id: "d3",
-    id: "x_dup",
+    source: "x_dup",
     name: "Plugin Loses",
     version: "0.5",
   });
   rows.sys_plugins.push({
     sys_id: "d4",
-    id: "x_custom_app",
+    source: "x_custom_app",
     name: "Plugin Loses Too",
     version: "0.1",
   });

@@ -250,6 +250,7 @@ test("RR-38: table().get rejects an empty 200 body", async () => {
 
 test("RR-38: the fake client's get fails closed the same way", async () => {
   const http = createFakeSnClient({
+    dictionary: { tables: {}, unchecked: ["*"] },
     tables: { incident: [{ sys_id: "a1", number: "INC1" }] },
     fail: { table: { incident: { response: true } } },
   });
@@ -258,6 +259,7 @@ test("RR-38: the fake client's get fails closed the same way", async () => {
     (err) => err instanceof SnResponseError,
   );
   const ok = createFakeSnClient({
+    dictionary: { tables: {}, unchecked: ["*"] },
     tables: { incident: [{ sys_id: "a1", number: "INC1" }] },
   });
   assert.equal(await ok.table("incident").get("missing"), null);

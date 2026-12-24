@@ -16,3 +16,7 @@ export {
   type RecordingIndex,
 } from "../fixtures/recording.js";
 export type { ReplayInfo } from "../types.js";
+export type {
+  FakeDictionary,
+  FakeDictionaryTable,
+} from "../http/fake-dictionary.js";

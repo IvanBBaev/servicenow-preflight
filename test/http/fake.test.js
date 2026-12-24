@@ -117,6 +117,8 @@ test("a dot-walked field that was not seeded is not fabricated", async () => {
 
 test('unknown sysparm_fields names are dropped; known-but-absent become ""', async () => {
   const http = createFakeSnClient({
+    // No schema contract here: the subject is the projection itself.
+    dictionary: { tables: {}, unchecked: ["*"] },
     tables: {
       sys_update_set: [
         { sys_id: "us1", name: "Set" },

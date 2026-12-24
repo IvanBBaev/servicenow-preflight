@@ -18,6 +18,8 @@
  * - **`sysparm_query` is evaluated** by the strict interpreter in
  *   `fake-query.ts`: a row is returned only if it matches, a column the row
  *   did not seed reads empty, and an operator outside the model throws.
+ * - **Unknown columns throw** when a `dictionary` is given
+ *   (`fake-dictionary.ts`), in `sysparm_fields` as well as in the query.
  *
  * @example
  * ```js
@@ -47,6 +49,7 @@
  */
 
 import { diagnoseAuthFailure } from "./diagnose.js";
+import { assertInDictionary, type FakeDictionary } from "./fake-dictionary.js";
 import { applyEncodedQuery } from "./fake-query.js";
 import {
   SnAuthError,
@@ -180,6 +183,12 @@ export interface FakeFixtures {
    * shape without editing the fake.
    */
   referenceFields?: Record<string, string[]>;
+  /**
+   * The schema to hold reads to: a `sysparm_fields` name, query column or
+   * dot-walk hop it does not have throws, where an instance would silently drop
+   * it (and, in a query, return every other matching row).
+   */
+  dictionary?: FakeDictionary;
   /** The instant relative date operators resolve against; defaults to now. */
   now?: Date;
   /**
@@ -518,6 +527,7 @@ export function createFakeSnClient(fixtures: FakeFixtures = {}): SnClient {
       const pagedRows = (
         params?: Record<string, string>,
       ): Record<string, unknown>[] => {
+        assertInDictionary(fixtures.dictionary, name, params);
         const rows = shapedRows(params);
         if (!paramPresent(params?.sysparm_limit)) {
           // A `sysparm_offset` without a `sysparm_limit` is ambiguous, and the
@@ -563,6 +573,11 @@ export function createFakeSnClient(fixtures: FakeFixtures = {}): SnClient {
             return Promise.reject(
               err instanceof Error ? err : new Error(String(err)),
             );
+          }
+          try {
+            assertInDictionary(fixtures.dictionary, name, params);
+          } catch (err) {
+            return Promise.reject(err as Error);
           }
           const all = tableRows(name);
           const raw = all.find((r) => r.sys_id === sysId) ?? null;

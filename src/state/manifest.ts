@@ -130,12 +130,12 @@ export interface InstanceIdentity {
 /**
  * One installed application or versioned plugin as recorded at sync time
  * (OPP-5). `id` is the cross-instance identity: the app scope for
- * `sys_store_app` / `sys_app` rows, or the plugin id/source for `sys_plugins`
+ * `sys_store_app` / `sys_app` rows, or the plugin id (`source`) for `sys_plugins`
  * rows. `version` is the INSTALLED version only — never `latest_version`
  * (SN-5) — and is absent when the instance did not report one.
  */
 export interface InstalledAppState {
-  /** Cross-instance identity (app scope, or plugin id/source). */
+  /** Cross-instance identity (app scope, or plugin id). */
   id: string;
   /** Human-readable name (informational, for messages). */
   name?: string;

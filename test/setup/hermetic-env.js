@@ -1,3 +1,5 @@
+import "./dictionary.js";
+
 // Preloaded into every test process via `node --test --import` (see the
 // package.json test scripts). The client honours proxy environment variables
 // per request (SR-5), so a developer or CI machine that exports HTTPS_PROXY /

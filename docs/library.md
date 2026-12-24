@@ -197,7 +197,11 @@ Checks _always_ call `ctx.http`, never `fetch` directly, so `createFakeSnClient`
 CI/CD responses, or force error surfaces with the `fail` fixture. Its `maxRows`
 fixture (default 100000, like the client's) makes an auto-paginated read of a
 larger selection throw `SnTruncationError`, so a check's truncation handling
-can be tested with a small seed. Client helpers
+can be tested with a small seed. Its optional `dictionary` fixture lists the
+tables and columns the instance has; a read that names any other column in a
+field list, a query, an order or a dot-walk then throws. Use it: ServiceNow
+ignores a query term on an unknown column and returns every other matching row,
+and a fixture seeded with the same wrong name hides that. Client helpers
 throw a small typed hierarchy (all extend `SnError`) that checks map to results;
 secrets never appear in the messages:
 

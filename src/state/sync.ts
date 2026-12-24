@@ -611,7 +611,7 @@ async function pullApps(
       }),
       client.table(PLUGIN_TABLE).queryWithMeta({
         sysparm_query: "active=true",
-        sysparm_fields: "sys_id,id,source,name,version",
+        sysparm_fields: "sys_id,source,name,version",
       }),
     ]);
     if (store.securityTrimmed || app.securityTrimmed || plugin.securityTrimmed)
@@ -652,7 +652,8 @@ async function pullApps(
   storeRows.forEach(addScoped);
   appRows.forEach(addScoped);
   for (const row of pluginRows) {
-    const id = str(row.id) || str(row.source);
+    // `sys_plugins` has no `id` column; the plugin id is in `source`.
+    const id = str(row.source);
     if (!id || apps.has(id.toLowerCase())) continue;
     // Plugins without a version carry no comparable signal (unlike apps, whose
     // presence is meaningful per scope), so only versioned ones are recorded.

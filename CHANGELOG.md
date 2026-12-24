@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`dictionary` fixture for `createFakeSnClient`** (GA-4) — an optional list of
+  the tables and columns an instance has (types `FakeDictionary` and
+  `FakeDictionaryTable` in `holdshort/testing`). A read that names a column
+  outside it throws, as a real instance would silently ignore the query term.
+  This project's own suite now runs against a dictionary of the 78 platform
+  tables it reads. It found one leftover: `sync` asked `sys_plugins` for an
+  `id` column that does not exist; the plugin id always came from `source`.
+
 - **README "After the gate"** (GA-16, GA-17) — one line each for `run --plan`,
   `run --rerun-failed`, `run --format release`, `verify` and `order`, mirrored
   on the docs site. Both now also say that the checks have not yet run end to

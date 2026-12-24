@@ -329,6 +329,8 @@
 ./state value versionParityResults
 ./state value withManifestLock
 ./state value writeManifest
+./testing type FakeDictionary
+./testing type FakeDictionaryTable
 ./testing type FakeFixtures
 ./testing type ForcedFailure
 ./testing value RecordingError

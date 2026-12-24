@@ -21,7 +21,7 @@ interface RequiredApp {
   /**
    * Identifier of the required plugin / scoped app. Matched against the common
    * identity fields of `sys_store_app` / `sys_app` (`scope`, `source`, `name`,
-   * `sys_id`) and `sys_plugins` (`id`, `source`, `name`, `sys_id`).
+   * `sys_id`) and `sys_plugins` (`source`, `name`, `sys_id`).
    */
   id: string;
   /** Optional minimum acceptable version (dot-separated, e.g. `"2.1.0"`). */
