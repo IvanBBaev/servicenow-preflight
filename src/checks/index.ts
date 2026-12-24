@@ -43,6 +43,7 @@ import { sourceControlBranch } from "./source-control-branch.js";
 import { certificateExpiry } from "./certificate-expiry.js";
 import { atfTestQuality } from "./atf-test-quality.js";
 import { oobTableArtifacts } from "./oob-table-artifacts.js";
+import { scriptedRestVersioning } from "./scripted-rest-versioning.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -88,6 +89,7 @@ export { sourceControlBranch } from "./source-control-branch.js";
 export { certificateExpiry } from "./certificate-expiry.js";
 export { atfTestQuality } from "./atf-test-quality.js";
 export { oobTableArtifacts } from "./oob-table-artifacts.js";
+export { scriptedRestVersioning } from "./scripted-rest-versioning.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -215,4 +217,5 @@ export const defaultChecks: Check[] = [
   certificateExpiry,
   atfTestQuality,
   oobTableArtifacts,
+  scriptedRestVersioning,
 ];

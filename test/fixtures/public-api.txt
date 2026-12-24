@@ -119,6 +119,7 @@
 ./checks value scopedAppDeps
 ./checks value scriptFieldExposure
 ./checks value scriptHygiene
+./checks value scriptedRestVersioning
 ./checks value secretInScripts
 ./checks value selectByTables
 ./checks value selectChecks

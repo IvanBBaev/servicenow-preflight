@@ -69,6 +69,7 @@ export {
   certificateExpiry,
   atfTestQuality,
   oobTableArtifacts,
+  scriptedRestVersioning,
   testDrift,
 } from "../checks/index.js";
 export {

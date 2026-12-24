@@ -196,6 +196,8 @@ const DATA = {
   // secret guard refused a `sys_ws_operation` row for its boolean
   // `requires_acl_authorization` field; it records them now.)
   sys_ws_operation: [],
+  // No scripted REST APIs either (scripted-rest-versioning).
+  sys_ws_definition: [],
   // No public pages in the demo app.
   sys_public: [],
   sys_user_role: [

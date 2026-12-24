@@ -405,5 +405,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A business rule runs on a table outside the app or has no readable table, or a read was security-trimmed.",
     "warn": "Only client scripts, UI actions or UI policies on outside tables, no scope, an unknown or global scope, an ambiguous read, or a malformed option.",
     "pass": "Every active artifact in scope targets an app table or an allow-listed one, or the scope ships none."
+  },
+  {
+    "code": "46",
+    "name": "scripted-rest-versioning",
+    "tag": "scope",
+    "desc": "Every active scripted REST API (sys_ws_definition) in scope is versioned and has a default version. Advisory — never fails.",
+    "fail": "Never — REST versioning stays advisory.",
+    "warn": "An API is not versioned, has no default version or an unreadable flag, no scope, or a trimmed or ambiguous read.",
+    "pass": "Every active scripted REST API in scope is versioned with a default version, or the scope ships none."
   }
 ];

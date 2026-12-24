@@ -228,7 +228,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A scope that does not resolve to a scope name in `sys_scope`, and the
   `global` scope, warn and read nothing, so an unknown scope never passes. A
   security-trimmed read fails and a zero-row read without a pre-trim count
-  warns. The default suite now has 45 checks.
+  warns.
+- **`scripted-rest-versioning` check** (F-C-23) — every active scripted REST
+  API the app ships (`sys_ws_definition` in scope) is versioned and names a
+  default version, so integrators get a stable contract. An API with
+  `is_versioned=false` warns, and so does a versioned one whose
+  `default_version` is empty or not a version id, such as the platform's "No
+  active default version" text (it answers only on its version-specific URI).
+  `is_versioned` must read `true` or `false`, as a boolean or a string; a flag
+  that is not returned, empty or unrecognised is unreadable — never "not
+  versioned" and never a pass — and the API is not counted as checked; the
+  same holds for a `default_version` that is not returned. A
+  security-trimmed or ambiguous read warns. Advisory — never fails. The
+  default suite now has 46 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the
