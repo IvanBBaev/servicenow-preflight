@@ -229,20 +229,37 @@ test("isPlaceholderSecret judges values without echoing them (RR-25)", () => {
   }
 });
 
-test("the value gate stays linear on adversarial values (DEL-11)", async () => {
-  for (const body of [
-    "a ".repeat(30000) + "1x$",
-    "<".repeat(30000),
-    "{{".repeat(30000),
-    "a.".repeat(30000) + "A",
-    "x".repeat(60000) + "y",
-    "a-".repeat(30000),
-  ]) {
-    const started = performance.now();
+/** Least CPU time (ms) of `reps` scans of one value; the minimum damps host noise. */
+async function valueCpuMs(body, reps = 3) {
+  let best = Infinity;
+  for (let i = 0; i < reps; i++) {
+    const started = process.cpuUsage();
     isPlaceholderSecret(body);
     const result = await runScript(`var password = "${body}";`);
-    const elapsed = performance.now() - started;
+    const used = process.cpuUsage(started);
     assert.ok(["pass", "fail"].includes(result.status), result.message);
-    assert.ok(elapsed < 1000, `scan took ${Math.round(elapsed)} ms`);
+    best = Math.min(best, (used.user + used.system) / 1000);
+  }
+  return best;
+}
+
+test("the value gate stays linear on adversarial values (DEL-11)", async () => {
+  // How the CPU cost scales, not wall time, which flaked on a loaded host: 4x
+  // the input costs ~4x when linear, ~16x when quadratic. A scan under 5 ms
+  // counts as 5 ms, so noise on a fast scan cannot make the ratio.
+  for (const [unit, tail] of [
+    ["a ", "1x$"],
+    ["<", ""],
+    ["{{", ""],
+    ["a.", "A"],
+    ["xx", "y"],
+    ["a-", ""],
+  ]) {
+    const small = await valueCpuMs(unit.repeat(7500) + tail);
+    const large = await valueCpuMs(unit.repeat(30000) + tail);
+    const ratio = large / Math.max(small, 5);
+    const label = `${unit.trim()}: ${Math.round(small)} ms -> ${Math.round(large)} ms CPU`;
+    assert.ok(ratio < 8, label);
+    assert.ok(large < 10000, label);
   }
 });
