@@ -75,6 +75,7 @@
 ./checks value atfEnablement
 ./checks value atfRun
 ./checks value atfTestQuality
+./checks value beforeBrRecursion
 ./checks value capFindings
 ./checks value certificateExpiry
 ./checks value changedTables

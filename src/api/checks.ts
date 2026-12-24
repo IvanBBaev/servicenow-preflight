@@ -70,6 +70,7 @@ export {
   atfTestQuality,
   oobTableArtifacts,
   scriptedRestVersioning,
+  beforeBrRecursion,
   testDrift,
 } from "../checks/index.js";
 export {

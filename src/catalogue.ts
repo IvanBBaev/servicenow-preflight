@@ -49,6 +49,7 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "1.2": "Client-callable Script Includes are ACL-protected",
   "1.3": "Scripted REST resources require Authentication + REST_Endpoint ACLs",
   "1.4": "No script-type columns exposed to non-admins",
+  "1.5": "No recursive before business rules",
   "1.6": "No ACLs shipped onto out-of-scope / OOB tables",
   "1.7": "No hard-coded secrets in artifacts",
   "2.1": "UI Actions are gated by a condition and/or Required Roles",

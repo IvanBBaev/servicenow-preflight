@@ -239,8 +239,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is not returned, empty or unrecognised is unreadable — never "not
   versioned" and never a pass — and the API is not counted as checked; the
   same holds for a `default_version` that is not returned. A
-  security-trimmed or ambiguous read warns. Advisory — never fails. The
-  default suite now has 46 checks.
+  security-trimmed or ambiguous read warns. Advisory — never fails.
+- **`before-br-recursion` check** (F-C-12) — no active `before` business
+  rule in scope calls `current.update()` or `current.insert()`, which saves
+  the record again and recurses (rule 1.5; blocker). It reads `sys_script`
+  with `when=before` and re-checks `when` on every row, so a row of another
+  kind is never scanned and a row without a readable `when` is never
+  cleared. Spaced calls, `current?.update(` and `current["update"](` match;
+  `gr.current.update()`, `current.parent.update()` and calls in comments or
+  string literals do not. A trimmed read fails; an ambiguous read or a rule
+  that could not be fully scanned warns. Script scans gain an optional
+  per-source row gate (`ScriptSource.rowGate`), and `BUSINESS_RULES` is
+  exported from the scanner. The default suite now has 47 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

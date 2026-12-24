@@ -44,6 +44,7 @@ import { certificateExpiry } from "./certificate-expiry.js";
 import { atfTestQuality } from "./atf-test-quality.js";
 import { oobTableArtifacts } from "./oob-table-artifacts.js";
 import { scriptedRestVersioning } from "./scripted-rest-versioning.js";
+import { beforeBrRecursion } from "./before-br-recursion.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -90,6 +91,7 @@ export { certificateExpiry } from "./certificate-expiry.js";
 export { atfTestQuality } from "./atf-test-quality.js";
 export { oobTableArtifacts } from "./oob-table-artifacts.js";
 export { scriptedRestVersioning } from "./scripted-rest-versioning.js";
+export { beforeBrRecursion } from "./before-br-recursion.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -218,4 +220,5 @@ export const defaultChecks: Check[] = [
   atfTestQuality,
   oobTableArtifacts,
   scriptedRestVersioning,
+  beforeBrRecursion,
 ];

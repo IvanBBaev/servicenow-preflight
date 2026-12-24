@@ -242,6 +242,7 @@ const DATA = {
       name: "Set request number",
       collection: TABLE,
       active: "true",
+      when: "before",
       script:
         '(function executeRule(current, previous) {\n  current.setValue("short_description", current.getValue("short_description").trim());\n})(current, previous);',
       ...inScope,

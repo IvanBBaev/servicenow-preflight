@@ -39,6 +39,14 @@ export interface ScriptSource {
    * gated field unverified rather than silently skipped.
    */
   fieldGates?: Readonly<Record<string, { field: string; equals: string }>>;
+  /**
+   * Row gate: only rows whose `field` column equals `equals` (trimmed) are
+   * scanned and counted in {@link ScanResult.scanned}; the gate column is
+   * added to `sysparm_fields`. It re-checks on the client what `extraQuery`
+   * asks the server for, so a row that slips through a filter is dropped. A
+   * row that does not carry the gate column is unverified and not counted.
+   */
+  rowGate?: { field: string; equals: string };
 }
 
 /**
@@ -587,6 +595,7 @@ export async function scanScripts(
           source.nameField,
           ...source.scriptFields,
           ...Object.values(source.fieldGates ?? {}).map((g) => g.field),
+          ...(source.rowGate ? [source.rowGate.field] : []),
           ...(includeInactive ? ["active"] : []),
         ]),
       ].join(","),
@@ -597,9 +606,19 @@ export async function scanScripts(
       out.ambiguous.push(label);
     }
     for (const row of meta.rows) {
-      out.scanned++;
       const sysId = str(row, "sys_id");
       const name = str(row, source.nameField) || sysId || "(unnamed)";
+      if (source.rowGate) {
+        const gateValue = rawScript(row, source.rowGate.field);
+        if (gateValue === undefined) {
+          out.unverified.push(
+            `${name} (${source.table}.${source.rowGate.field}: not returned)`,
+          );
+          continue;
+        }
+        if (gateValue.trim() !== source.rowGate.equals) continue;
+      }
+      out.scanned++;
       // An `active` value the row does not carry is not labelled inactive.
       const activeValue = includeInactive
         ? rawScript(row, "active")
@@ -763,7 +782,8 @@ export function hitsToFindings(
  * unverified against a live instance.
  */
 
-const BUSINESS_RULES: ScriptSource = {
+/** Business rules (`sys_script`). */
+export const BUSINESS_RULES: ScriptSource = {
   table: "sys_script",
   nameField: "name",
   scriptFields: ["script"],

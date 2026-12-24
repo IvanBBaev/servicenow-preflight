@@ -414,5 +414,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "Never — REST versioning stays advisory.",
     "warn": "An API is not versioned, has no default version or an unreadable flag, no scope, or a trimmed or ambiguous read.",
     "pass": "Every active scripted REST API in scope is versioned with a default version, or the scope ships none."
+  },
+  {
+    "code": "47",
+    "name": "before-br-recursion",
+    "tag": "scope",
+    "desc": "No current.update() or current.insert() in a before business rule, where the save recurses.",
+    "fail": "A before business rule calls current.update() or current.insert(), or the business rule read was security-trimmed.",
+    "warn": "No scope, an ambiguous zero-row read, or a before business rule that could not be fully scanned (when or script not returned, unterminated literal).",
+    "pass": "No active before business rule in scope calls current.update() or current.insert(), or the scope ships none."
   }
 ];
