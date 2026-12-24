@@ -459,5 +459,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "Never — basic-auth readiness stays advisory.",
     "warn": "The restriction is enforcing, active in tracking mode or unreadable and the user is not shown to be exempt, the user's exemption cannot be confirmed, or the run is a replay (a recording does not keep the auth kind).",
     "pass": "The run does not use basic auth, the restriction is off, or the integration user is exempt."
+  },
+  {
+    "code": "52",
+    "name": "store-readiness",
+    "tag": "scope",
+    "desc": "An active module or a UI page in scope names a privacy policy (7.1), contact support (7.2) and an accessibility statement (7.3), as the 2026 Store certification requires; 7.5 (app-specific REST ACLs) is checked by rest-endpoint-security. Advisory — never fails.",
+    "fail": "Never — Store readiness stays advisory.",
+    "warn": "A privacy policy, contact support or accessibility module or page is missing, a read was trimmed or ambiguous, or no scope set.",
+    "pass": "A module or UI page in scope names a privacy policy, contact support and an accessibility statement."
   }
 ];

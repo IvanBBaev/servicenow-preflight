@@ -70,6 +70,9 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "6.1": "All tables namespaced",
   "6.2": 'Scheduled Jobs have empty "Run as"',
   "6.6": "Deleted/withdrawn artifacts are actually gone",
+  "7.1": "App Privacy Policy module",
+  "7.2": "Contact Support module",
+  "7.3": "Accessibility statement",
 };
 
 /** Levenshtein edit distance between two strings. */

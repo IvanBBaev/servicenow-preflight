@@ -529,6 +529,11 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "store-readiness": {
+          "description": "The app ships a privacy policy, a contact support page and an accessibility statement (Store rules 7.1–7.3).",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -1143,6 +1148,14 @@
           ]
         },
         "auth-readiness": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "store-readiness": {
           "type": "string",
           "enum": [
             "fail",

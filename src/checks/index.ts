@@ -49,6 +49,7 @@ import { onchangeIsloading } from "./onchange-isloading.js";
 import { transformMapCoalesce } from "./transform-map-coalesce.js";
 import { flowHygiene } from "./flow-hygiene.js";
 import { authReadiness } from "./auth-readiness.js";
+import { storeReadiness } from "./store-readiness.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -100,6 +101,7 @@ export { onchangeIsloading } from "./onchange-isloading.js";
 export { transformMapCoalesce } from "./transform-map-coalesce.js";
 export { flowHygiene } from "./flow-hygiene.js";
 export { authReadiness } from "./auth-readiness.js";
+export { storeReadiness } from "./store-readiness.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -233,4 +235,5 @@ export const defaultChecks: Check[] = [
   transformMapCoalesce,
   flowHygiene,
   authReadiness,
+  storeReadiness,
 ];

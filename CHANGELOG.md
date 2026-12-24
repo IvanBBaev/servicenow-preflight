@@ -314,6 +314,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   authenticated. The password is never read and the user name is never shown.
   Advisory — never fails. `doctor` now takes the restriction's names from
   the same module. The default suite now has 51 checks.
+- **`store-readiness` check** (F-C-25) — looks for the in-app pieces the
+  2026 Store certification requires before submission: an active navigator
+  module (`sys_app_module`, by title) or a UI page (`sys_ui_page`, by name)
+  in scope that names a privacy policy (rule 7.1, `privacy`), contact
+  support (7.2, `support` or `contact`) and an accessibility statement (7.3,
+  `accessib`), matched case-insensitively. Each missing piece warns and
+  names its rule. A title or name that was not returned never matches, and a
+  security-trimmed or ambiguous zero-row read warns while a piece is
+  missing. Rule 7.5 (app-specific REST ACLs) is left to
+  `rest-endpoint-security`, which already warns on it. Messages carry rule
+  ids and counts, never titles. Advisory — never fails. The default suite
+  now has 52 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

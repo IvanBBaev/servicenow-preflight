@@ -75,6 +75,7 @@ export {
   transformMapCoalesce,
   flowHygiene,
   authReadiness,
+  storeReadiness,
   testDrift,
 } from "../checks/index.js";
 export {
