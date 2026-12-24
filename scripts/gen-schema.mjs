@@ -147,6 +147,12 @@ function typeSchema(type, decls, refs) {
     default:
       break;
   }
+  if (ts.isLiteralTypeNode(type)) {
+    if (type.literal.kind === ts.SyntaxKind.FalseKeyword) {
+      return { const: false };
+    }
+    if (type.literal.kind === ts.SyntaxKind.TrueKeyword) return { const: true };
+  }
   if (ts.isTypeOperatorNode(type)) return typeSchema(type.type, decls, refs);
   if (ts.isArrayTypeNode(type)) {
     return { type: "array", items: typeSchema(type.elementType, decls, refs) };

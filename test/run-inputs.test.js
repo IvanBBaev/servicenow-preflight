@@ -178,6 +178,8 @@ test("skipForInput keeps the check's row and marks the input", () => {
     status: "warn",
     message: inputSkipMessage("updateSet", "the demo check"),
     needs: "updateSet",
+    examined: false,
+    skipReason: "missingInput",
   });
   assert.match(
     row.message,

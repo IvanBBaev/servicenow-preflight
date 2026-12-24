@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { o } from "../options/dsl.js";
 import {
@@ -140,7 +141,7 @@ function listing(entries: readonly string[]): string {
  * stops working on that day, whatever the release carries.
  *
  * The check is off until `options.certificateExpiry` is set (`{}` takes the
- * default): with no option it passes with a note and reads nothing.
+ * default): with no option it warns with a note and reads nothing.
  *
  * Every row is read and compared in the client, not filtered on the server:
  * an `active=true` or `expires_in_days<N` filter would silently drop a row
@@ -155,9 +156,9 @@ function listing(entries: readonly string[]): string {
  *
  * - **warn** — a certificate has expired, expires within the window or has
  *   no readable `expires_in_days`; the read was security-trimmed or
- *   ambiguous; or `options.certificateExpiry` is malformed.
- * - **pass** — no active certificate expires within the window, the
- *   instance holds none, or the check is not configured.
+ *   ambiguous; or `options.certificateExpiry` is malformed or not set.
+ * - **pass** — no active certificate expires within the window, or the
+ *   instance holds none.
  *
  * Messages carry certificate names, sys_ids, day counts and counts only.
  */
@@ -188,23 +189,29 @@ export const certificateExpiry: Check = {
     remediation:
       "Renew or replace each listed certificate and update every integration that presents or trusts it, or deactivate a certificate that is no longer used.",
     verdicts: {
-      pass: "No active certificate expires within the window, the instance holds none, or the check is not configured.",
-      warn: "A certificate has expired, expires within the window or has no readable expiry, a trimmed or ambiguous read, or a malformed options.certificateExpiry.",
+      pass: "No active certificate expires within the window, or the instance holds none.",
+      warn: "The check is not configured, a certificate has expired, expires within the window or has no readable expiry, a trimmed or ambiguous read, or a malformed options.certificateExpiry.",
       fail: "Never — certificate expiry stays advisory.",
     },
   },
   async run(ctx): Promise<CheckResult> {
     const option = parseOption(ctx.options?.certificateExpiry);
     if (option.kind === "unset") {
-      return result(
-        "pass",
-        "Certificate expiry check not configured — set options.certificateExpiry (for example { days: 30 }) to enable it; nothing was read.",
+      return unexamined(
+        result(
+          "warn",
+          "Certificate expiry check not configured — set options.certificateExpiry (for example { days: 30 }) to enable it; nothing was read.",
+        ),
+        "notConfigured",
       );
     }
     if (option.kind === "malformed") {
-      return result(
-        "warn",
-        `${option.note}; the check was skipped and certificate expiry was not verified.`,
+      return unexamined(
+        result(
+          "warn",
+          `${option.note}; the check was skipped and certificate expiry was not verified.`,
+        ),
+        "invalidOption",
       );
     }
     const { days } = option;

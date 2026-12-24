@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { SnAuthError, SnHttpError, SnNetworkError } from "../http/client.js";
 import { compareVersions } from "../versions.js";
@@ -308,21 +309,27 @@ export const scopedAppDeps: Check = {
     );
 
     if (malformed) {
-      return result(
-        "warn",
-        `options.requiredApps must be an array of { id, minVersion? } objects, but a ${typeof ctx
-          .options?.requiredApps} was supplied; no dependency was verified.`,
+      return unexamined(
+        result(
+          "warn",
+          `options.requiredApps must be an array of { id, minVersion? } objects, but a ${typeof ctx
+            .options?.requiredApps} was supplied; no dependency was verified.`,
+        ),
+        "invalidOption",
       );
     }
 
     if (apps.length === 0) {
-      return result(
-        "warn",
-        invalid > 0
-          ? `No valid required apps declared (${invalid} malformed entr${
-              invalid === 1 ? "y" : "ies"
-            } ignored); nothing to verify.`
-          : "No required apps declared (set options.requiredApps to verify dependencies); skipping.",
+      return unexamined(
+        result(
+          "warn",
+          invalid > 0
+            ? `No valid required apps declared (${invalid} malformed entr${
+                invalid === 1 ? "y" : "ies"
+              } ignored); nothing to verify.`
+            : "No required apps declared (set options.requiredApps to verify dependencies); skipping.",
+        ),
+        invalid > 0 ? "invalidOption" : "notConfigured",
       );
     }
 

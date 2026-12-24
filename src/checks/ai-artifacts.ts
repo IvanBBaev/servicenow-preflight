@@ -1,5 +1,5 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
-import { skipForInput } from "./needs-input.js";
+import { skipForInput, unexamined } from "./needs-input.js";
 import type { SnClient, TableQueryResult } from "../http/client.js";
 import {
   and,
@@ -223,9 +223,12 @@ export const aiArtifacts: Check = {
         // Only ServiceNow's own "no such table" answer; an auth failure
         // (SnAuthError) or a proxy 404 falls through to `errorResult`.
         if (isMissingTable(err)) {
-          return result(
-            "pass",
-            `AI Agent tables not installed on the instance (${AGENT_TABLE} not found) — skipped; nothing was read.`,
+          return unexamined(
+            result(
+              "pass",
+              `AI Agent tables not installed on the instance (${AGENT_TABLE} not found) — skipped; nothing was read.`,
+            ),
+            "notApplicable",
           );
         }
         throw err;

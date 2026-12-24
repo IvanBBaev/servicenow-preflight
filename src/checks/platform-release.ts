@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, CheckStatus } from "../types.js";
 import { o } from "../options/dsl.js";
 import { compareFamilies, releaseFamily } from "../releases.js";
@@ -120,9 +121,12 @@ export const platformRelease: Check = {
     // layer. Warn and skip, as atf-enablement does, so an unconfigured run is
     // not failed twice (connectivity-auth already names the fix).
     if (!ctx.auth && !ctx.tls && !ctx.replay) {
-      return result(
-        "warn",
-        "No credentials configured; cannot read the platform release (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+      return unexamined(
+        result(
+          "warn",
+          "No credentials configured; cannot read the platform release (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+        ),
+        "noCredentials",
       );
     }
     const options = parsePlatformOptions(ctx.options?.platform);

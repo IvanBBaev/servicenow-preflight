@@ -70,7 +70,7 @@ npx holdshort demo
 ✗ table-crud-acl: 1 table(s) lack an active table-level ACL for every CRUD operation: x_demo_app_task (no delete ACL).
 ! log-leftovers: 1 log leftover(s) in 1 artifact(s): Highlight urgent (script:3, console). Use jslog() on the client, gs.info/gs.warn on the server, and remove debug alert() calls.
 
-42 passed, 8 warnings, 3 failed
+39 passed, 11 warnings, 3 failed
 ```
 
 <!-- demo-sample:end -->

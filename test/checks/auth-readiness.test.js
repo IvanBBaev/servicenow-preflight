@@ -137,6 +137,8 @@ test("another auth kind passes and reads nothing", async () => {
     );
     assert.deepEqual(calls, []);
     assert.equal(rowExamines(result), false, "read nothing, examined nothing");
+    assert.equal(result.examined, false);
+    assert.equal(result.skipReason, "notApplicable");
   }
   const mtls = await run({ auth: null, ctx: { tls: { cert: "c", key: "k" } } });
   assert.equal(mtls.result.status, "pass");
@@ -153,6 +155,7 @@ test("a replay warns as a skip: the recording does not keep the auth kind", asyn
   assert.match(replay.result.message, /^Skipped: a recording does not keep/);
   assert.deepEqual(replay.calls, []);
   assert.equal(rowExamines(replay.result), false);
+  assert.equal(replay.result.skipReason, "noCredentials");
 });
 
 test("no credentials at all warns as a skip", async () => {

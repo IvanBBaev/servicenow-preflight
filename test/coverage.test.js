@@ -79,6 +79,11 @@ test("only rows of a check that executed its reads examine", () => {
     assert.equal(rowExamines({ name: "a", status: "warn", message }), false);
   }
   assert.equal(rowExamines(row("a", "bogus")), false);
+  assert.equal(
+    rowExamines(row("a", "warn", { examined: false, message: "Any wording." })),
+    false,
+    "the marker decides, whatever the message says",
+  );
   const off =
     "X check not configured — set options.x to enable it; nothing was read.";
   assert.equal(
@@ -464,6 +469,7 @@ test("a default check's row counts as examined only after it read one of its tab
   let examined = 0;
   let notExamined = 0;
   const offenders = [];
+  const unmarked = [];
   for (const [label, scenario] of Object.entries(SCENARIOS)) {
     for (const c of defaultChecks) {
       const declared = [
@@ -482,12 +488,27 @@ test("a default check's row counts as examined only after it read one of its tab
       const counted = own !== undefined && rowExamines(own);
       if (counted) examined += 1;
       else notExamined += 1;
+      // The marker, not the wording, says that a built-in check read nothing.
+      if (own !== undefined && own.status !== "error") {
+        const marked = own.examined === false;
+        if (marked === counted || marked !== (own.skipReason !== undefined)) {
+          unmarked.push(`${label}: ${c.name} [${own.status}] ${own.message}`);
+        }
+        // A pass is right only where the check has nothing to judge.
+        if (
+          marked &&
+          own.status !== "warn" &&
+          own.skipReason !== "notApplicable"
+        )
+          unmarked.push(`not warn: ${c.name}`);
+      }
       if (counted && !declared.some((t) => reads.has(t))) {
         offenders.push(`${label}: ${c.name} [${own.status}] ${own.message}`);
       }
     }
   }
   assert.deepEqual(offenders, [], "a skip was counted as examined");
+  assert.deepEqual(unmarked, [], "a skip row without its marker");
   // Not vacuous: both outcomes occur across the scenarios.
   assert.ok(examined > 0, "some rows examine");
   assert.ok(notExamined > 0, "some rows skip");

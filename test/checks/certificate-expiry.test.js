@@ -131,13 +131,15 @@ test("certificate-expiry is registered as an advisory check without a certificat
   assert.ok(STATE_TABLES.includes(TABLE));
 });
 
-test("passes with a 'not configured' note and reads nothing by default", async () => {
+test("warns with a 'not configured' note and reads nothing by default", async () => {
   const { http, calls } = makeHttp({
     certs: [cert(0x10, "Expired", { days: -5 })],
   });
   for (const options of [undefined, {}]) {
     const result = await run(http, { options });
-    assert.equal(result.status, "pass");
+    assert.equal(result.status, "warn");
+    assert.equal(result.examined, false);
+    assert.equal(result.skipReason, "notConfigured");
     assert.match(result.message, /not configured/);
     assert.match(result.message, /options\.certificateExpiry/);
   }
@@ -162,6 +164,7 @@ for (const [label, value] of [
     assert.equal(result.status, "warn");
     assert.match(result.message, /options\.certificateExpiry/);
     assert.match(result.message, /not verified/);
+    assert.equal(result.skipReason, "invalidOption");
     assert.equal(rowExamines(result), false);
     assert.equal(calls.length, 0);
   });

@@ -13,6 +13,7 @@ import {
 } from "../basic-auth.js";
 import { readProperties } from "../state/sync.js";
 import { errorResult, str, triageZeroRead } from "./cert-common.js";
+import { unexamined } from "./needs-input.js";
 
 const NAME = "auth-readiness";
 const USER_TABLE = "sys_user";
@@ -244,24 +245,33 @@ export const authReadiness: Check = {
     // A recording deliberately keeps no credentials, so a replay cannot tell
     // whether the recorded run used basic auth: unknown, never "does not apply".
     if (!auth && ctx.replay) {
-      return result(
-        "warn",
-        "Skipped: a recording does not keep how the run authenticated, so basic-auth readiness cannot be checked from a replay. Run against the instance to check it.",
+      return unexamined(
+        result(
+          "warn",
+          "Skipped: a recording does not keep how the run authenticated, so basic-auth readiness cannot be checked from a replay. Run against the instance to check it.",
+        ),
+        "noCredentials",
       );
     }
     if (!auth && !ctx.tls) {
-      return result(
-        "warn",
-        "No credentials configured; cannot check basic-auth readiness (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+      return unexamined(
+        result(
+          "warn",
+          "No credentials configured; cannot check basic-auth readiness (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+        ),
+        "noCredentials",
       );
     }
     if (auth?.kind !== "basic") {
       const how = auth
         ? `Run authenticates with ${auth.kind}`
         : "Run authenticates with mutual TLS";
-      return result(
-        "pass",
-        `${how}; the basic-auth restriction does not apply — nothing was read.`,
+      return unexamined(
+        result(
+          "pass",
+          `${how}; the basic-auth restriction does not apply — nothing was read.`,
+        ),
+        "notApplicable",
       );
     }
 

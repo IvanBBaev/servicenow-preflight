@@ -4,7 +4,7 @@ import type {
   Finding,
   PreflightContext,
 } from "../types.js";
-import { skipForInput } from "./needs-input.js";
+import { skipForInput, unexamined } from "./needs-input.js";
 import {
   SnAuthError,
   SnHttpError,
@@ -350,9 +350,12 @@ export const i18nCompleteness: Check = {
 
     const languages = readLanguages(ctx);
     if (languages.length === 0) {
-      return result(
-        "warn",
-        "No target languages configured (options.languages); skipping i18n completeness check.",
+      return unexamined(
+        result(
+          "warn",
+          "No target languages configured (options.languages); skipping i18n completeness check.",
+        ),
+        "notConfigured",
       );
     }
 
@@ -360,9 +363,12 @@ export const i18nCompleteness: Check = {
     if (!baseLanguage && languages.length < 2) {
       // A single target language with no explicit baseline compares only to
       // itself, which can never surface a gap. Refuse to give a false "pass".
-      return result(
-        "warn",
-        `Only one target language ("${languages[0]}") and no options.baseLanguage set; cannot infer a coverage baseline to compare against.`,
+      return unexamined(
+        result(
+          "warn",
+          `Only one target language ("${languages[0]}") and no options.baseLanguage set; cannot infer a coverage baseline to compare against.`,
+        ),
+        "notConfigured",
       );
     }
 
@@ -426,9 +432,12 @@ export const i18nCompleteness: Check = {
           `Base language "${baseLanguage}" has no translatable strings in scope "${scope}", yet the target language(s) carry ${targetKeyTotal}. Set options.baseLanguage to the source language that actually holds the strings.`,
         );
       }
-      return result(
-        "warn",
-        `No translatable strings found in scope "${scope}" for base language "${baseLanguage}" or targets ${languages.join(", ")}; nothing to verify.`,
+      return unexamined(
+        result(
+          "warn",
+          `No translatable strings found in scope "${scope}" for base language "${baseLanguage}" or targets ${languages.join(", ")}; nothing to verify.`,
+        ),
+        "notApplicable",
       );
     }
 
@@ -437,9 +446,12 @@ export const i18nCompleteness: Check = {
     const expectedKeys = baseLanguage ? baseKeys : unionKeys(coverage);
 
     if (expectedKeys.size === 0) {
-      return result(
-        "warn",
-        `No translatable strings found in scope "${scope}" for languages ${languages.join(", ")}; nothing to verify.`,
+      return unexamined(
+        result(
+          "warn",
+          `No translatable strings found in scope "${scope}" for languages ${languages.join(", ")}; nothing to verify.`,
+        ),
+        "notApplicable",
       );
     }
 

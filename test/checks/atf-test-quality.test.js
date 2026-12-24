@@ -190,7 +190,7 @@ test("atf-test-quality is registered as a blocker without a certification rule",
   for (const t of meta.tables) assert.ok(!STATE_TABLES.includes(t));
 });
 
-test("passes with a 'not configured' note and reads nothing without a suite", async () => {
+test("warns with a 'not configured' note and reads nothing without a suite", async () => {
   const { http, calls } = makeHttp(clean());
   for (const options of [
     undefined,
@@ -199,7 +199,9 @@ test("passes with a 'not configured' note and reads nothing without a suite", as
     { atfSuiteId: " " },
   ]) {
     const result = await run(http, { options });
-    assert.equal(result.status, "pass");
+    assert.equal(result.status, "warn");
+    assert.equal(result.examined, false);
+    assert.equal(result.skipReason, "notConfigured");
     assert.match(result.message, /not configured/);
     assert.match(result.message, /nothing was read\.$/);
     assert.equal(rowExamines(result), false);

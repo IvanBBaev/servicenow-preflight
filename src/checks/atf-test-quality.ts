@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type {
   Check,
   CheckResult,
@@ -199,10 +200,10 @@ async function readByIds(
  * - **warn** — an inactive member test or suite, a member link to no readable
  *   test, an active test with `fail_on_server_error=false` or no readable
  *   value, a zero-row read without a pre-trim count (the rules that rest on
- *   it are not applied), or a malformed option.
+ *   it are not applied), a malformed option, or no suite configured ("not
+ *   configured"; nothing is read).
  * - **pass** — every configured suite holds active tests that each have an
- *   active step, or no suite is configured ("not configured"; nothing is
- *   read).
+ *   active step.
  *
  * "Empty", "not found" and "no step" are findings about absence, so each is
  * reported only when every read it rests on is complete. No platform flag
@@ -237,17 +238,20 @@ export const atfTestQuality: Check = {
     remediation:
       "Add active tests to each listed suite, add active steps to each listed test (a validation step when options.atfTestQuality.validationStepConfigs is set), reactivate or remove inactive member tests, and turn fail_on_server_error on for the listed tests.",
     verdicts: {
-      pass: "Every configured suite holds active tests with active steps, or no suite is configured.",
-      warn: "An inactive member test or suite, a member link to no readable test, fail_on_server_error off or unreadable, an ambiguous read, or a malformed option.",
+      pass: "Every configured suite holds active tests with active steps.",
+      warn: "No suite configured, an inactive member test or suite, a member link to no readable test, fail_on_server_error off or unreadable, an ambiguous read, or a malformed option.",
       fail: "A configured suite id is invalid, or a suite is not found, empty or has no active test; an active test has no active (validation) step; or a read was security-trimmed.",
     },
   },
   async run(ctx): Promise<CheckResult> {
     const configured = resolveSuiteIds(ctx);
     if (configured.length === 0) {
-      return result(
-        "pass",
-        "ATF test quality check not configured — no ATF suite is set (options.atfSuites, options.atfSuiteId or a synced state manifest); nothing was read.",
+      return unexamined(
+        result(
+          "warn",
+          "ATF test quality check not configured — no ATF suite is set (options.atfSuites, options.atfSuiteId or a synced state manifest); nothing was read.",
+        ),
+        "notConfigured",
       );
     }
     const option = parseOption(ctx.options?.atfTestQuality);

@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, Finding } from "../types.js";
 import {
   computeDrift,
@@ -95,9 +96,12 @@ export const testDrift: Check = {
     const source = ctx.manifest;
     const target = ctx.driftTarget;
     if (!source || !target) {
-      return makeResult(
-        "warn",
-        "No source and target manifests to compare, so the test drift check was skipped. Run `snpf drift` to compare two instances (from the library, pass both `manifest` and `driftTarget`).",
+      return unexamined(
+        makeResult(
+          "warn",
+          "No source and target manifests to compare, so the test drift check was skipped. Run `snpf drift` to compare two instances (from the library, pass both `manifest` and `driftTarget`).",
+        ),
+        "missingInput",
       );
     }
 

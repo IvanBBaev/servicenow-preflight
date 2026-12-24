@@ -89,7 +89,7 @@ allows nothing.
 `source-control-branch` is off until `options.sourceControl.branch` names the
 Git branch the app must be on (or only for that check,
 `checks["source-control-branch"].sourceControl.branch`). Without it the check
-passes with a "not configured" note and makes no request. With it, the check
+warns with a "not configured" note and makes no request. With it, the check
 compares the branch the app's repository configuration records in Studio with
 that name, exactly and case-sensitively, and warns on any other branch. A
 `sourceControl` value that is not `{ branch: "<non-empty string>" }` warns and
@@ -99,7 +99,7 @@ verifies nothing.
 
 `certificate-expiry` is off until `options.certificateExpiry` is set (or only
 for that check, `checks["certificate-expiry"].certificateExpiry`). Without it
-the check passes with a "not configured" note and makes no request. With it,
+the check warns with a "not configured" note and makes no request. With it,
 every active certificate that has expired or expires in fewer than `days`
 days warns; `{}` takes the default of 30, and `{ "days": 0 }` warns only on
 certificates that have already expired. A value that is not an object, or a
@@ -108,7 +108,7 @@ certificates that have already expired. A value that is not an object, or a
 ### ATF validation steps
 
 `atf-test-quality` judges the suites `atf-run` runs; with none configured it
-passes with a "not configured" note and makes no request. Its "no validation
+warns with a "not configured" note and makes no request. Its "no validation
 step" rule is off until `options.atfTestQuality.validationStepConfigs` lists
 the `sys_atf_step_config` sys_ids that count as validation in your tests (the
 platform has no flag that marks a step as an assertion, so the list is yours

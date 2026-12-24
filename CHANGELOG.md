@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Structured skip marker** (GA-24) — a check that examined nothing now sets
+  `examined: false` and a `skipReason` (`missingInput`, `notConfigured`,
+  `invalidOption`, `noCredentials`, `insufficientRights`, `missingTable` or
+  `notApplicable`) on its row, in the JSON report and in
+  `schemas/report.v1.json` (additive). The gate coverage summary and
+  `--rerun-failed` read the marker instead of the message text; the wording is
+  only a fallback for custom checks. Every such row is a `warn`, except
+  `auth-readiness` on a run without basic auth, where there is nothing to check:
+  `source-control-branch`, `certificate-expiry` and `atf-test-quality` used to
+  `pass` while they were off.
+
 - **CWE taxonomies in SARIF and `--controls`** (N-27) — security checks that
   clearly detect a CWE weakness declare it in the new optional `meta.cwe`
   (`table-crud-acl`, `client-callable-acl`, `ui-page-acl`,

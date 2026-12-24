@@ -7,6 +7,7 @@
  * rather than re-deriving them per file.
  */
 
+import { unexamined } from "./needs-input.js";
 import type {
   CheckResult,
   CheckStatus,
@@ -182,11 +183,14 @@ export function missingTableResult(
   subject: string,
   err: SnHttpError,
 ): CheckResult {
-  return {
-    name,
-    status: "warn",
-    message: `Skipped ${subject}: a table it reads was not found (HTTP ${err.status}) — the plugin that provides it is likely not installed. ${err.message}`,
-  };
+  return unexamined(
+    {
+      name,
+      status: "warn",
+      message: `Skipped ${subject}: a table it reads was not found (HTTP ${err.status}) — the plugin that provides it is likely not installed. ${err.message}`,
+    },
+    "missingTable",
+  );
 }
 
 /**

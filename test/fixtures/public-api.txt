@@ -69,6 +69,7 @@
 ./checks type SelectReason
 ./checks type SeverityOverride
 ./checks type SeverityPolicy
+./checks type SkipReason
 ./checks value aclOutOfScope
 ./checks value aclRoleSanity
 ./checks value aiArtifacts

@@ -44,18 +44,21 @@ import type {
 export const COVERAGE_TOP_TYPES = 3;
 
 /**
+ * For custom checks that do not set `examined: false`; the built-in checks do.
  * Wording of a `warn` row that says the check did not run its reads: an input
  * or option is missing, no credentials are configured, a table it reads is
- * not installed, or the read was refused for lack of rights. Rows carrying `needs` are skips too. Matching errs on the
- * side of "not examined", which can only under-report coverage.
+ * not installed, or the read was refused for lack of rights. Rows carrying
+ * `needs` are skips too. Matching errs on the side of "not examined", which
+ * can only under-report coverage.
  */
 const SKIP_WORDING =
   /^Skipped\b|\bwas skipped\b|\bskipping\b|\bnothing to verify\b|^No credentials configured\b|\binsufficient rights\b/i;
 
 /**
- * Wording of the row a check returns when it is opt-in and its option is
- * unset, when it does not apply to the run, or when its plugin tables are not
- * installed: it passes, but it read nothing.
+ * For custom checks that do not set `examined: false`: wording of the row an
+ * opt-in check returns while its option is unset, a check returns when it does
+ * not apply to the run, or a check returns when its plugin tables are not
+ * installed.
  */
 const OFF_WORDING =
   /\b(?:not configured|not installed|does not apply)\b.*\bnothing was read\.$/s;
@@ -63,13 +66,12 @@ const OFF_WORDING =
 /**
  * Whether `row` shows its check executing its reads. Runner and baseline rows,
  * `error` rows (the read failed, so nothing was examined) and skip rows
- * (`needs`, a `warn` worded as a skip, an opt-in check that is off, or a
- * check whose plugin is not installed) do not.
+ * (`examined: false`, `needs`, or the wording of a custom check's skip) do not.
  */
 export function rowExamines(row: CheckResult): boolean {
   if (row.kind !== undefined && row.kind !== "check") return false;
   if (row.status === "error") return false;
-  if (row.needs !== undefined) return false;
+  if (row.examined === false || row.needs !== undefined) return false;
   if (row.status === "warn" && SKIP_WORDING.test(row.message)) return false;
   if (OFF_WORDING.test(row.message)) return false;
   return (

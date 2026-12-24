@@ -192,6 +192,8 @@ test("the AI Agents plugin not installed (HTTP 404): passes as a skip", async ()
     result.message,
     "AI Agent tables not installed on the instance (sn_aia_agent not found) — skipped; nothing was read.",
   );
+  assert.equal(result.examined, false);
+  assert.equal(result.skipReason, "notApplicable");
   assert.equal(rowExamines(result), false);
   assert.ok(!calls.some((c) => [CONFIG, LINK, ACL].includes(c.table)));
 });

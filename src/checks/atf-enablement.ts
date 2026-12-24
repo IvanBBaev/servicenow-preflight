@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { SnAuthError, SnHttpError, SnNetworkError } from "../http/client.js";
 import { and, eq } from "../http/query.js";
@@ -180,9 +181,12 @@ export const atfEnablement: Check = {
     // skip (mirroring connectivity-auth, which names the fix) so an
     // unconfigured default run is not turned into a hard fail.
     if (!ctx.auth && !ctx.tls && !ctx.replay) {
-      return result(
-        "warn",
-        "No credentials configured; cannot verify ATF enablement (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+      return unexamined(
+        result(
+          "warn",
+          "No credentials configured; cannot verify ATF enablement (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+        ),
+        "noCredentials",
       );
     }
 

@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import {
   SnAuthError,
@@ -368,17 +369,23 @@ export const remoteSetPreview: Check = {
     // skip (mirroring connectivity-auth, which names the fix) so an
     // unconfigured default run is not turned into a hard fail.
     if (!ctx.auth && !ctx.tls && !ctx.replay) {
-      return result(
-        "warn",
-        "No credentials configured; cannot verify retrieved update set previews (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+      return unexamined(
+        result(
+          "warn",
+          "No credentials configured; cannot verify retrieved update set previews (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+        ),
+        "noCredentials",
       );
     }
 
     const parsed = parseFocus(ctx.updateSetId);
     if (parsed.kind === "malformed") {
-      return result(
-        "warn",
-        `Malformed updateSetId (expected a string, got ${parsed.got}); the remote preview gate is unverified.`,
+      return unexamined(
+        result(
+          "warn",
+          `Malformed updateSetId (expected a string, got ${parsed.got}); the remote preview gate is unverified.`,
+        ),
+        "invalidOption",
       );
     }
     const focus = parsed.focus;

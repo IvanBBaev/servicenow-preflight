@@ -1,3 +1,4 @@
+import { unexamined } from "./needs-input.js";
 import type { Check, CheckResult } from "../types.js";
 import {
   SnAuthError,
@@ -47,12 +48,15 @@ export const connectivityAuth: Check = {
     // A mutual-TLS client cert can identify the caller on its own, so only warn
     // when neither a header credential nor a client cert is configured.
     if (!ctx.auth && !ctx.tls && !ctx.replay) {
-      return {
-        name: NAME,
-        status: "warn",
-        message:
-          "No credentials configured; cannot verify authentication (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
-      };
+      return unexamined(
+        {
+          name: NAME,
+          status: "warn",
+          message:
+            "No credentials configured; cannot verify authentication (set SNPF_USER/SNPF_PASS, SNPF_TOKEN, SNPF_API_KEY, an OAuth grant, or SNPF_MTLS_CERT/KEY).",
+        },
+        "noCredentials",
+      );
     }
 
     try {
@@ -67,11 +71,14 @@ export const connectivityAuth: Check = {
         // 403: reachable and authenticated, but the account lacks rights to
         // read sys_user — degraded, not fatal.
         if (err.status === 403) {
-          return {
-            name: NAME,
-            status: "warn",
-            message: `Reachable, but the account has insufficient rights (HTTP 403).${causes(err)}`,
-          };
+          return unexamined(
+            {
+              name: NAME,
+              status: "warn",
+              message: `Reachable, but the account has insufficient rights (HTTP 403).${causes(err)}`,
+            },
+            "insufficientRights",
+          );
         }
         // 401 or missing credentials: authentication failed.
         return {

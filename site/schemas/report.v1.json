@@ -75,6 +75,14 @@
           "description": "Set when the check skipped because a run input is missing (RR-32); the pretty report groups such rows into one line naming the fix.",
           "$ref": "#/$defs/MissingInput"
         },
+        "examined": {
+          "description": "`false` when the check examined nothing, so its row is no evidence about the release. Such a row is `pass` only when `skipReason` is `\"notApplicable\"`. Absent on every other row.",
+          "const": false
+        },
+        "skipReason": {
+          "description": "Why the check examined nothing; set together with `examined: false`.",
+          "$ref": "#/$defs/SkipReason"
+        },
         "findings": {
           "description": "The record-level findings behind the verdict, when the check reports them. Omitted when there are none; capped at 500 by the runner.",
           "type": "array",
@@ -486,6 +494,18 @@
         "retries",
         "cacheHits",
         "checks"
+      ]
+    },
+    "SkipReason": {
+      "description": "Why a check examined nothing: a run input is missing (`\"missingInput\"`), the option that enables it is unset (`\"notConfigured\"`) or malformed (`\"invalidOption\"`), the run has no credentials (`\"noCredentials\"`), the account may not read (`\"insufficientRights\"`), a table it reads is not installed (`\"missingTable\"`), or the target holds nothing it applies to (`\"notApplicable\"`).",
+      "enum": [
+        "missingInput",
+        "notConfigured",
+        "invalidOption",
+        "noCredentials",
+        "insufficientRights",
+        "missingTable",
+        "notApplicable"
       ]
     }
   }

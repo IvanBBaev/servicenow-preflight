@@ -5,6 +5,7 @@ import {
   type CicdPollBudget,
 } from "../http/client.js";
 import { eq } from "../http/query.js";
+import { unexamined } from "./needs-input.js";
 import type { CheckResult, Finding, PreflightContext } from "../types.js";
 import type { Check } from "../types.js";
 import { o } from "../options/dsl.js";
@@ -531,9 +532,12 @@ export const atfRun: Check = {
   async run(ctx): Promise<CheckResult> {
     const suiteIds = resolveSuiteIds(ctx);
     if (suiteIds.length === 0) {
-      return makeResult(
-        "warn",
-        "No ATF suite configured (set options.atfSuites or options.atfSuiteId); skipping.",
+      return unexamined(
+        makeResult(
+          "warn",
+          "No ATF suite configured (set options.atfSuites or options.atfSuiteId); skipping.",
+        ),
+        "notConfigured",
       );
     }
 

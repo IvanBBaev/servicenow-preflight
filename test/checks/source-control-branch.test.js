@@ -130,7 +130,9 @@ test("source-control-branch is registered as an advisory check without a certifi
 test("passes with a note and reads nothing when no branch is configured", async () => {
   const { http, calls } = makeHttp({ repos: [repo(0x10, "feature/x")] });
   const result = await run(http, { options: {} });
-  assert.equal(result.status, "pass");
+  assert.equal(result.status, "warn");
+  assert.equal(result.examined, false);
+  assert.equal(result.skipReason, "notConfigured");
   assert.match(result.message, /not configured/);
   assert.match(result.message, /options\.sourceControl\.branch/);
   assert.equal(calls.length, 0);
@@ -139,7 +141,7 @@ test("passes with a note and reads nothing when no branch is configured", async 
 test("without options and without a scope it still passes unread", async () => {
   const { http, calls } = makeHttp();
   const result = await run(http, { options: undefined, scope: "" });
-  assert.equal(result.status, "pass");
+  assert.equal(result.status, "warn");
   assert.equal(result.needs, undefined);
   assert.equal(calls.length, 0);
 });
@@ -158,6 +160,7 @@ for (const [label, value] of [
     assert.equal(result.status, "warn");
     assert.match(result.message, /options\.sourceControl/);
     assert.match(result.message, /not verified/);
+    assert.equal(result.skipReason, "invalidOption");
     assert.equal(rowExamines(result), false);
     assert.equal(calls.length, 0);
   });

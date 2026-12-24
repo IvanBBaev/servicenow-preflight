@@ -1,6 +1,6 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { o } from "../options/dsl.js";
-import { skipForInput } from "./needs-input.js";
+import { skipForInput, unexamined } from "./needs-input.js";
 import {
   and,
   eq,
@@ -226,15 +226,21 @@ export const oobTableArtifacts: Check = {
         ? (resolved.name ?? (isSysId(scope) ? "" : scope)).toLowerCase()
         : "";
       if (namespace === "") {
-        return result(
-          "warn",
-          `Scope "${scope}" did not resolve to a scope name in sys_scope, so the app namespace is unknown and the OOB table artifact check was skipped. Check the scope, or grant the account read access to sys_scope.${noteText}`,
+        return unexamined(
+          result(
+            "warn",
+            `Scope "${scope}" did not resolve to a scope name in sys_scope, so the app namespace is unknown and the OOB table artifact check was skipped. Check the scope, or grant the account read access to sys_scope.${noteText}`,
+          ),
+          "insufficientRights",
         );
       }
       if (namespace === "global") {
-        return result(
-          "warn",
-          `Scope "${scope}" is the global scope, where artifacts on shared tables are normal, so the OOB table artifact check was skipped — it applies to scoped apps.${noteText}`,
+        return unexamined(
+          result(
+            "warn",
+            `Scope "${scope}" is the global scope, where artifacts on shared tables are normal, so the OOB table artifact check was skipped — it applies to scoped apps.${noteText}`,
+          ),
+          "notApplicable",
         );
       }
       const prefix = `${namespace}_`;

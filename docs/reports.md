@@ -228,6 +228,11 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
   `--skip` or a severity policy `off`, a check that skipped (a missing input,
   option, credential or table) and a check that ended in `error` examine
   nothing.
+- **The marker:** the row of a check that examined nothing carries
+  `examined: false` and a `skipReason` (`missingInput`, `notConfigured`,
+  `invalidOption`, `noCredentials`, `insufficientRights`, `missingTable` or
+  `notApplicable`) in the JSON report, and its status is `warn`;
+  only `notApplicable` may be `pass`. A custom check sets the same two fields on its result.
 - **Never a verdict:** the summary adds no result row and never changes
   `ok`, the summary counts or the exit code. If the record read is
   ACL-trimmed, hits the row cap or fails, the line starts with `!` and says

@@ -4,8 +4,8 @@
     "name": "holdshort",
     "version": "1.0.0-rc.1"
   },
-  "recordedAt": "2026-12-24T06:05:06.784Z",
-  "instanceHostSha256": "356d8e379f550b56",
+  "recordedAt": "2026-12-24T09:09:24.186Z",
+  "instanceHostSha256": "2f9ed1253f8940ad",
   "raw": false,
   "checks": [
     "instance-url-configured",

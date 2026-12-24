@@ -1,4 +1,4 @@
-import type { CheckResult, MissingInput } from "../types.js";
+import type { CheckResult, MissingInput, SkipReason } from "../types.js";
 
 /**
  * RR-32 (DX-3, CUS-16): one wording for "this check skipped because a run
@@ -45,7 +45,21 @@ export function skipForInput(
   input: MissingInput,
   subject: string,
 ): CheckResult {
-  return { ...result("warn", inputSkipMessage(input, subject)), needs: input };
+  return {
+    ...unexamined(
+      result("warn", inputSkipMessage(input, subject)),
+      "missingInput",
+    ),
+    needs: input,
+  };
+}
+
+/**
+ * Mark `row` as one whose check examined nothing. The gate coverage and
+ * `--rerun-failed` read this marker, never the message text.
+ */
+export function unexamined(row: CheckResult, reason: SkipReason): CheckResult {
+  return { ...row, examined: false, skipReason: reason };
 }
 
 /** A pretty report folds this many or more same-input skips into one line. */

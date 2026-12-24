@@ -1,6 +1,6 @@
 import type { Check, CheckResult, CheckStatus, Finding } from "../types.js";
 import { o } from "../options/dsl.js";
-import { skipForInput } from "./needs-input.js";
+import { skipForInput, unexamined } from "./needs-input.js";
 import { eq, isSysId, resolveScope } from "../http/query.js";
 import {
   errorResult,
@@ -69,7 +69,7 @@ function parseOption(raw: unknown): BranchOption {
  * whatever that branch holds, so the check compares it with the branch the
  * release expects, `options.sourceControl.branch` (exact, case-sensitive).
  *
- * The check is off until that option is set: with no option it passes with a
+ * The check is off until that option is set: with no option it warns with a
  * note and reads nothing. Only `sys_id`, `sys_app` and `current_branch` are
  * requested — never the repository URL or its credential. `current_branch`
  * is what the instance last recorded; uncommitted changes are not visible in
@@ -78,9 +78,9 @@ function parseOption(raw: unknown): BranchOption {
  * - **warn** — the app is on another branch, or its branch is empty; no
  *   repository configuration is linked to the app; the scope is unset; the
  *   read was security-trimmed or ambiguous; or `options.sourceControl` is
- *   malformed.
+ *   malformed or not set.
  * - **pass** — every repository configuration of the app is on the
- *   configured branch, or no branch is configured.
+ *   configured branch.
  *
  * Messages carry the scope, sys_ids, branch names (only when they are made of
  * the usual branch characters) and counts.
@@ -109,23 +109,29 @@ export const sourceControlBranch: Check = {
     remediation:
       "Switch the app to the expected branch in Studio (Source Control › Switch Branch) before deploying, or correct options.sourceControl.branch when the release really ships from another branch.",
     verdicts: {
-      pass: "The app's repository is on the configured branch, or no branch is configured.",
-      warn: "The app is on another or an empty branch, no repository is linked, no scope, a trimmed or ambiguous read, or a malformed options.sourceControl.",
+      pass: "The app's repository is on the configured branch.",
+      warn: "No branch configured, the app is on another or an empty branch, no repository is linked, no scope, a trimmed or ambiguous read, or a malformed options.sourceControl.",
       fail: "Never — the branch check stays advisory.",
     },
   },
   async run(ctx): Promise<CheckResult> {
     const option = parseOption(ctx.options?.sourceControl);
     if (option.kind === "unset") {
-      return result(
-        "pass",
-        "Source control branch check not configured — set options.sourceControl.branch to the branch the app must be on; nothing was read.",
+      return unexamined(
+        result(
+          "warn",
+          "Source control branch check not configured — set options.sourceControl.branch to the branch the app must be on; nothing was read.",
+        ),
+        "notConfigured",
       );
     }
     if (option.kind === "malformed") {
-      return result(
-        "warn",
-        `${option.note}; the check was skipped and the source control branch was not verified.`,
+      return unexamined(
+        result(
+          "warn",
+          `${option.note}; the check was skipped and the source control branch was not verified.`,
+        ),
+        "invalidOption",
       );
     }
     const expected = option.branch;

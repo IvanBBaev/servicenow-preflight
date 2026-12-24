@@ -165,6 +165,23 @@ export type CheckResultKind = "check" | "runner" | "baseline";
  */
 export type MissingInput = "scope" | "updateSet" | "scopeOrUpdateSet";
 
+/**
+ * Why a check examined nothing: a run input is missing (`"missingInput"`), the
+ * option that enables it is unset (`"notConfigured"`) or malformed
+ * (`"invalidOption"`), the run has no credentials (`"noCredentials"`), the
+ * account may not read (`"insufficientRights"`), a table it reads is not
+ * installed (`"missingTable"`), or the target holds nothing it applies to
+ * (`"notApplicable"`).
+ */
+export type SkipReason =
+  | "missingInput"
+  | "notConfigured"
+  | "invalidOption"
+  | "noCredentials"
+  | "insufficientRights"
+  | "missingTable"
+  | "notApplicable";
+
 /** Result produced by running a single check. */
 export interface CheckResult {
   name: string;
@@ -177,6 +194,14 @@ export interface CheckResult {
    * pretty report groups such rows into one line naming the fix.
    */
   needs?: MissingInput;
+  /**
+   * `false` when the check examined nothing, so its row is no evidence about
+   * the release. Such a row is `pass` only when `skipReason` is
+   * `"notApplicable"`. Absent on every other row.
+   */
+  examined?: false;
+  /** Why the check examined nothing; set together with `examined: false`. */
+  skipReason?: SkipReason;
   /**
    * The record-level findings behind the verdict, when the check reports them.
    * Omitted when there are none; capped at 500 by the runner.

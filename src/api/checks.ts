@@ -16,6 +16,7 @@ export type {
   Finding,
   FindingLocation,
   MissingInput,
+  SkipReason,
   PreflightAuth,
   PreflightContext,
   PreflightReport,
