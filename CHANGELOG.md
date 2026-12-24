@@ -212,8 +212,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("empty", "not found", "no step") is reported only when every read it
   rests on is complete. With no suite configured the check passes with a
   "not configured" note and reads nothing. Only ids, names, flags and
-  `step_config` are read, never step inputs or scripts. The default suite
-  now has 44 checks.
+  `step_config` are read, never step inputs or scripts.
+- **`oob-table-artifacts` check** (F-C-8, rule 4.9) — the app attaches no
+  logic to out-of-box or other apps' tables. It reads the active business
+  rules (`sys_script.collection`), client scripts (`sys_script_client.table`),
+  UI actions (`sys_ui_action.table`) and UI policies (`sys_ui_policy.table`)
+  in scope; a table is the app's own when its name starts with the scope
+  name plus an underscore, so `x_acme_app` never owns `x_acme_app2_task`.
+  `global` and a UI action with an empty table count as outside the app. A
+  business rule on an outside table fails; a client script, UI action or UI
+  policy on one warns. Tables listed in `options.oobTableArtifacts.allow`
+  (case-insensitive) are accepted; a malformed option allows nothing and
+  warns. A table column that is not returned or empty is unreadable: the row
+  is not counted as checked and fails for a business rule, warns otherwise.
+  A scope that does not resolve to a scope name in `sys_scope`, and the
+  `global` scope, warn and read nothing, so an unknown scope never passes. A
+  security-trimmed read fails and a zero-row read without a pre-trim count
+  warns. The default suite now has 45 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

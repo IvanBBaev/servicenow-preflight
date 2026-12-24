@@ -478,6 +478,27 @@
           },
           "additionalProperties": false
         },
+        "oob-table-artifacts": {
+          "description": "The app attaches no business rules, client scripts, UI actions or UI policies to tables outside its scope.",
+          "type": "object",
+          "properties": {
+            "oobTableArtifacts": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "description": "Table names outside the app scope that its artifacts may target on purpose (case-insensitive).",
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -645,6 +666,20 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "oobTableArtifacts": {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "description": "Table names outside the app scope that its artifacts may target on purpose (case-insensitive).",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
               }
             }
           },
@@ -1022,6 +1057,14 @@
           ]
         },
         "atf-test-quality": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "oob-table-artifacts": {
           "type": "string",
           "enum": [
             "fail",

@@ -396,5 +396,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A configured suite id is invalid, or a suite is not found, empty or has no active test; an active test has no active (validation) step; or a read was security-trimmed.",
     "warn": "An inactive member test or suite, a member link to no readable test, fail_on_server_error off or unreadable, an ambiguous read, or a malformed option.",
     "pass": "Every configured suite holds active tests with active steps, or no suite is configured."
+  },
+  {
+    "code": "45",
+    "name": "oob-table-artifacts",
+    "tag": "scope",
+    "desc": "No active business rule, client script, UI action or UI policy in scope targets a table outside the app namespace, unless options.oobTableArtifacts.allow lists it; business rules fail, the rest warn.",
+    "fail": "A business rule runs on a table outside the app or has no readable table, or a read was security-trimmed.",
+    "warn": "Only client scripts, UI actions or UI policies on outside tables, no scope, an unknown or global scope, an ambiguous read, or a malformed option.",
+    "pass": "Every active artifact in scope targets an app table or an allow-listed one, or the scope ships none."
   }
 ];

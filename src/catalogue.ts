@@ -59,6 +59,7 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "4.3": "Use jslog() not console.log()",
   "4.5": "No hard-coded URLs/constants",
   "4.7": "Prefer g_scratchpad/GlideAjax over g_form.getReference()",
+  "4.9": "Don't create artifacts on OOB tables",
   "4.10":
     "Remove empty/commented Fix Scripts & duplicate-named Script Includes",
   "5.1": "Remove mobile Application Menus & Modules from non-mobile apps",

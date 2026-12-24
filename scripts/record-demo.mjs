@@ -238,6 +238,7 @@ const DATA = {
     {
       sys_id: id(0x600),
       name: "Set request number",
+      collection: TABLE,
       active: "true",
       script:
         '(function executeRule(current, previous) {\n  current.setValue("short_description", current.getValue("short_description").trim());\n})(current, previous);',
@@ -248,6 +249,7 @@ const DATA = {
     {
       sys_id: id(0x700),
       name: "Highlight urgent",
+      table: TABLE,
       active: "true",
       script: [
         "function onLoad() {",

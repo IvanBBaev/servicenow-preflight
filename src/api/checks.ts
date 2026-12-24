@@ -68,6 +68,7 @@ export {
   sourceControlBranch,
   certificateExpiry,
   atfTestQuality,
+  oobTableArtifacts,
   testDrift,
 } from "../checks/index.js";
 export {
