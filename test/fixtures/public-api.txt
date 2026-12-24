@@ -105,6 +105,7 @@
 ./checks value moduleRoles
 ./checks value notificationConditions
 ./checks value notificationRecipients
+./checks value onchangeIsloading
 ./checks value oobTableArtifacts
 ./checks value planIncremental
 ./checks value platformRelease

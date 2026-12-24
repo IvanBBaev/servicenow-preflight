@@ -423,5 +423,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A before business rule calls current.update() or current.insert(), or the business rule read was security-trimmed.",
     "warn": "No scope, an ambiguous zero-row read, or a before business rule that could not be fully scanned (when or script not returned, unterminated literal).",
     "pass": "No active before business rule in scope calls current.update() or current.insert(), or the scope ships none."
+  },
+  {
+    "code": "48",
+    "name": "onchange-isloading",
+    "tag": "scope",
+    "desc": "onChange client scripts return early while the form loads (the isLoading guard). Advisory.",
+    "fail": "The client script read was security-trimmed.",
+    "warn": "An onChange client script that does not return early on isLoading or has fewer than four parameters, no scope, an ambiguous zero-row read, or a script that could not be judged.",
+    "pass": "Every active onChange client script in scope guards isLoading first, or the scope ships none."
   }
 ];

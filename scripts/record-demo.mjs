@@ -254,6 +254,7 @@ const DATA = {
       name: "Highlight urgent",
       table: TABLE,
       active: "true",
+      type: "onLoad",
       script: [
         "function onLoad() {",
         "  // Warning on purpose: debug output left in a client script.",

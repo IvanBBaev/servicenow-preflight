@@ -71,6 +71,7 @@ export {
   oobTableArtifacts,
   scriptedRestVersioning,
   beforeBrRecursion,
+  onchangeIsloading,
   testDrift,
 } from "../checks/index.js";
 export {

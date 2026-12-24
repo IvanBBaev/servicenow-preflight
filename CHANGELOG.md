@@ -250,7 +250,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   string literals do not. A trimmed read fails; an ambiguous read or a rule
   that could not be fully scanned warns. Script scans gain an optional
   per-source row gate (`ScriptSource.rowGate`), and `BUSINESS_RULES` is
-  exported from the scanner. The default suite now has 47 checks.
+  exported from the scanner.
+- **`onchange-isloading` check** (F-C-24) — every active onChange client
+  script in scope returns early while the form loads (rule 4.6; advisory). It
+  reads `sys_script_client` with `type=onChange` and re-checks `type` on every
+  row. On the code view (comments and literal bodies blanked) the
+  `function onChange(` handler must take a fourth parameter (`isLoading`, any
+  name) and start, after an optional directive and declarations that call
+  nothing, with an `if` that returns when it is true, for example
+  `if (isLoading || newValue === '')` or `if (isLoading == true)`, or
+  that wraps all the work in `if (!isLoading) { … }` with no `else`. An empty
+  handler is not flagged; a handler with fewer than four parameters is
+  `three-param-onchange`. A row whose `type` or `script` is not returned, a
+  script with no readable onChange function and an unterminated literal warn
+  and never pass; a trimmed read fails. Script scans gain an optional
+  body-level rule (`ScanOptions.inspectBody`), and `CLIENT_SCRIPTS` is
+  exported from the scanner. The default suite now has 48 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

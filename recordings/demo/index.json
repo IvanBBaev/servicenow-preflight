@@ -4,8 +4,8 @@
     "name": "holdshort",
     "version": "1.0.0-rc.1"
   },
-  "recordedAt": "2026-12-24T00:17:39.439Z",
-  "instanceHostSha256": "33ab646b212dcf69",
+  "recordedAt": "2026-12-24T00:18:46.131Z",
+  "instanceHostSha256": "86e80a352c44774a",
   "raw": false,
   "checks": [
     "instance-url-configured",
@@ -54,6 +54,7 @@
     "atf-test-quality",
     "oob-table-artifacts",
     "scripted-rest-versioning",
-    "before-br-recursion"
+    "before-br-recursion",
+    "onchange-isloading"
   ]
 }

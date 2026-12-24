@@ -131,6 +131,26 @@ export interface ScanOptions {
    * (an inactive record is still in the package), not about what runs.
    */
   includeInactive?: boolean;
+  /**
+   * Body-level rule, run once per scanned script field after the line
+   * patterns, for what a per-line regex cannot judge (the shape of a whole
+   * function). It gets the field's lexed views; its hits join the line
+   * patterns' hits (same cap, artifacts and findings) and an `unverified`
+   * reason makes the field unverified, so a body the rule cannot read never
+   * passes. It must not echo script text in a reason.
+   */
+  inspectBody?: (lexed: LexedLines) => BodyInspection;
+}
+
+/** What a {@link ScanOptions.inspectBody} rule found in one script field. */
+export interface BodyInspection {
+  /** Hits as a 1-based line and a pattern id. */
+  hits?: readonly { line: number; patternId: string }[];
+  /**
+   * Why the field cannot be cleared, shown as
+   * `<name> (<table>.<field>: <reason>)` in {@link ScanResult.unverified}.
+   */
+  unverified?: string;
 }
 
 /** What one {@link scanScripts} call saw. */
@@ -665,6 +685,28 @@ export async function scanScripts(
           pattern.bodyRequires.lastIndex = 0; // guard against a stray g/y flag
           return pattern.bodyRequires.test(body);
         });
+        const addHit = (
+          line: number,
+          patternId: string,
+          inComment: boolean,
+        ): void => {
+          artifacts.add(`${source.table}:${sysId || name}`);
+          if (out.hits.length >= MAX_SCAN_HITS) {
+            out.dropped++;
+            return;
+          }
+          const hit: ScanHit = {
+            table: source.table,
+            sysId,
+            name,
+            field,
+            line,
+            patternId,
+          };
+          if (inactive) hit.inactive = true;
+          if (inComment) hit.inComment = true;
+          out.hits.push(hit);
+        };
         lexed.raw.forEach((_, index) => {
           const lineIds = new Set<string>();
           for (const pattern of active) {
@@ -681,24 +723,20 @@ export async function scanScripts(
               continue;
             }
             lineIds.add(pattern.id);
-            artifacts.add(`${source.table}:${sysId || name}`);
-            if (out.hits.length >= MAX_SCAN_HITS) {
-              out.dropped++;
-              continue;
-            }
-            const hit: ScanHit = {
-              table: source.table,
-              sysId,
-              name,
-              field,
-              line: index + 1,
-              patternId: pattern.id,
-            };
-            if (inactive) hit.inactive = true;
-            if (pattern.view === "comment") hit.inComment = true;
-            out.hits.push(hit);
+            addHit(index + 1, pattern.id, pattern.view === "comment");
           }
         });
+        if (options.inspectBody) {
+          const inspection = options.inspectBody(lexed);
+          for (const hit of inspection.hits ?? []) {
+            addHit(hit.line, hit.patternId, false);
+          }
+          if (inspection.unverified !== undefined) {
+            out.unverified.push(
+              `${name} (${source.table}.${field}: ${inspection.unverified})`,
+            );
+          }
+        }
       }
     }
   }
@@ -814,7 +852,8 @@ const TRANSFORM_SCRIPTS: ScriptSource = {
   nameField: "map",
   scriptFields: ["script"],
 };
-const CLIENT_SCRIPTS: ScriptSource = {
+/** Client scripts (`sys_script_client`). */
+export const CLIENT_SCRIPTS: ScriptSource = {
   table: "sys_script_client",
   nameField: "name",
   scriptFields: ["script"],

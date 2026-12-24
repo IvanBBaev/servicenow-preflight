@@ -42,7 +42,7 @@ test("only the ATF checks run serially", () => {
   ]);
 });
 
-test("advisory checks are the fourteen that never fail on a finding", () => {
+test("advisory checks are the fifteen that never fail on a finding", () => {
   const advisory = defaultChecks
     .filter((check) => check.meta?.severity === "advisory")
     .map((check) => check.name)
@@ -56,6 +56,7 @@ test("advisory checks are the fourteen that never fail on a finding", () => {
     "module-roles",
     "notification-conditions",
     "notification-recipients",
+    "onchange-isloading",
     "platform-release",
     "portal-roles",
     "scheduled-job-run-as",
@@ -77,7 +78,7 @@ test("certification rule ids look like CHECKLIST headings", () => {
 
 test("describeChecks covers the default suite in order", () => {
   const described = describeChecks(defaultChecks);
-  assert.equal(described.length, 47);
+  assert.equal(described.length, 48);
   assert.deepEqual(
     described.map((d) => d.name),
     defaultChecks.map((c) => c.name),

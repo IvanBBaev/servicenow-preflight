@@ -59,6 +59,7 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "2.8": "No client-side eval(); validate GlideScopedEvaluator sources",
   "4.3": "Use jslog() not console.log()",
   "4.5": "No hard-coded URLs/constants",
+  "4.6": "Client scripts guard with isLoading / use conditions",
   "4.7": "Prefer g_scratchpad/GlideAjax over g_form.getReference()",
   "4.9": "Don't create artifacts on OOB tables",
   "4.10":
