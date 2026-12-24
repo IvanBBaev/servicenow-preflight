@@ -12,7 +12,7 @@ function ctx({ fixtures = {}, options } = {}) {
   // Test rows hang off the run the single-suite fixture reports.
   const resultId = fixtures.cicd?.runTestSuite?.resultId;
   const results = fixtures.tables?.sys_atf_test_result?.map((row) => ({
-    test_suite_result: resultId,
+    parent: resultId,
     ...row,
   }));
   return {
@@ -332,7 +332,7 @@ test("evaluates every suite in a multi-suite list; one red => fail", async () =>
         sys_id: "a",
         test: "T1",
         status: "success",
-        test_suite_result: "run-1",
+        parent: "run-1",
       },
     ],
     "run-2": [
@@ -341,7 +341,7 @@ test("evaluates every suite in a multi-suite list; one red => fail", async () =>
         test: "T2",
         status: "failure",
         output: "boom",
-        test_suite_result: "run-2",
+        parent: "run-2",
       },
     ],
   };
@@ -364,6 +364,56 @@ test("evaluates every suite in a multi-suite list; one red => fail", async () =>
   assert.match(result.message, /boom/);
 });
 
+test("counts only the rows whose parent is the run's own suite result (GA-1)", async () => {
+  // `parent` is the only column that ties a per-test row to its suite result.
+  // A query on a column the table does not have is dropped by ServiceNow, and
+  // every historical row on the instance comes back.
+  const calls = [];
+  const http = createFakeSnClient({
+    cicd: { runTestSuite: { status: "success", resultId: "run-1" } },
+    tables: {
+      sys_atf_test_result: [
+        { sys_id: "a", test: "Own", status: "success", parent: "run-1" },
+        {
+          sys_id: "b",
+          test: "Foreign",
+          status: "failure",
+          output: "someone else's run",
+          parent: "run-9",
+        },
+      ],
+    },
+  });
+  const result = await atfRun.run({
+    instanceUrl: INSTANCE,
+    options: { atfSuiteId: "suite-1" },
+    http: {
+      ...http,
+      table(name) {
+        const t = http.table(name);
+        return {
+          ...t,
+          queryWithMeta: (params) => {
+            calls.push({ table: name, params });
+            return t.queryWithMeta(params);
+          },
+        };
+      },
+    },
+  });
+  assert.equal(result.status, "pass", result.message);
+  assert.doesNotMatch(result.message, /someone else/);
+  const reads = calls.filter((c) => c.table === "sys_atf_test_result");
+  assert.deepEqual(
+    reads.map((c) => c.params.sysparm_query),
+    ["parent=run-1"],
+  );
+  assert.equal(
+    reads[0].params.sysparm_fields,
+    "sys_id,status,output,test,test.name,parent",
+  );
+});
+
 test("passes when every suite in a multi-suite list is green", async () => {
   const result = await atfRun.run({
     instanceUrl: INSTANCE,
@@ -381,13 +431,13 @@ test("passes when every suite in a multi-suite list is green", async () => {
             sys_id: "a",
             test: "T1",
             status: "success",
-            test_suite_result: "run-1",
+            parent: "run-1",
           },
           {
             sys_id: "b",
             test: "T2",
             status: "success",
-            test_suite_result: "run-2",
+            parent: "run-2",
           },
         ],
       },
@@ -461,13 +511,13 @@ test("derives the suite sys_ids from ctx.manifest when no suite is configured", 
             sys_id: "a",
             test: "T1",
             status: "success",
-            test_suite_result: "run-1",
+            parent: "run-1",
           },
           {
             sys_id: "b",
             test: "T2",
             status: "success",
-            test_suite_result: "run-2",
+            parent: "run-2",
           },
         ],
       },
@@ -507,13 +557,13 @@ test("narrows the manifest suites by options.atfSuiteNames (logical id or name)"
             sys_id: "a",
             test: "T1",
             status: "success",
-            test_suite_result: "run-1",
+            parent: "run-1",
           },
           {
             sys_id: "b",
             test: "T2",
             status: "success",
-            test_suite_result: "run-2",
+            parent: "run-2",
           },
         ],
       },
@@ -564,7 +614,7 @@ test("explicit options.atfSuiteId wins over the manifest suites", async () => {
             sys_id: "x",
             test: "TX",
             status: "success",
-            test_suite_result: "run-x",
+            parent: "run-x",
           },
         ],
       },
@@ -638,7 +688,7 @@ test("SN-8 — a red test in a nested child suite fails the run", async () => {
         sys_id: "t-root",
         test: "Root smoke",
         status: "success",
-        test_suite_result: "run-root",
+        parent: "run-root",
       },
     ],
     "run-child": [
@@ -647,7 +697,7 @@ test("SN-8 — a red test in a nested child suite fails the run", async () => {
         test: "Nested assertion",
         status: "failure",
         output: "nested boom",
-        test_suite_result: "run-child",
+        parent: "run-child",
       },
     ],
   };

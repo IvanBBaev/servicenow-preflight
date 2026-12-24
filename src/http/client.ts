@@ -196,7 +196,7 @@ export interface CicdTestSuiteResult {
    */
   status: string;
   /**
-   * The `sys_atf_test_result.test_suite_result` id to scope per-test rows by,
+   * The `sys_atf_test_result.parent` id to scope per-test rows by,
    * resolved from the CI/CD `links.results.id`. Absent when the run did not
    * settle or the results link was not exposed — callers must NOT fall back to
    * scanning the whole `sys_atf_test_result` table.
@@ -1929,7 +1929,7 @@ function cicdProgressUrl(payload: unknown): string | undefined {
   return undefined;
 }
 
-/** The `sys_atf_test_result.test_suite_result` id from `links.results.id`. */
+/** The `sys_atf_test_result.parent` id from `links.results.id`. */
 function cicdResultId(payload: unknown): string | undefined {
   return cicdLink(payload, "results")?.id;
 }

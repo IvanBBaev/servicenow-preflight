@@ -415,6 +415,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sys_updated_by` fields of every table (N-24), as it already did for
   `sys_user` and `sys_user_group` names; `--record-raw` keeps them.
 
+### Fixed
+
+- **`atf-run` counts the right test results** (GA-1) — the check, and the fake
+  client with it, asked `sys_atf_test_result` for a `test_suite_result` column
+  that no instance has. ServiceNow drops an unknown column from a query and
+  answers with every other matching row, so a suite could be judged on another
+  run's tests. It now reads the rows whose `parent` is the run's own suite
+  result.
+
 ### Security
 
 - **Azure logging commands are defanged in all output** (N-28) — the output

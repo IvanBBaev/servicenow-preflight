@@ -350,7 +350,7 @@ async function collectSuiteResultIds(
 /**
  * Fetch the per-test rows for one suite run — across the root result id and
  * every nested child suite result id — and classify them. Rows are scoped by
- * each run's `test_suite_result`. The caller only reads rows for a run with a
+ * each run's `parent`. The caller only reads rows for a run with a
  * result id: an unscoped scan would attribute unrelated historical runs to
  * this one.
  */
@@ -367,8 +367,8 @@ async function collectTestOutcomes(
 
   for (const rid of tree.ids) {
     const read = await ctx.http.table(TEST_RESULT_TABLE).queryWithMeta({
-      sysparm_query: eq("test_suite_result", rid),
-      sysparm_fields: "sys_id,status,output,test,test.name,test_suite_result",
+      sysparm_query: eq("parent", rid),
+      sysparm_fields: "sys_id,status,output,test,test.name,parent",
     });
     trimmed ||= read.securityTrimmed;
     for (const row of read.rows) {
