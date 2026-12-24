@@ -447,6 +447,10 @@ const server = createServer((req, res) => {
   });
   res.end(JSON.stringify({ result: rows }));
 });
+// Node closes an idle connection after 5 s by default. On a busy machine the
+// CLI can pause longer than that and reuse a connection as it closes, which
+// records an ECONNRESET error row instead of the response.
+server.keepAliveTimeout = 120_000;
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const { port } = /** @type {import("node:net").AddressInfo} */ (
