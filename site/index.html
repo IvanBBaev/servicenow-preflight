@@ -445,6 +445,33 @@ report.summary; <span class="tok-com">// { pass, warn, fail, error }</span></pre
             </div>
           </div>
         </div>
+        <div class="conn-grid">
+          <div class="code-panel" data-term>
+            <div class="head">
+              <span class="fname">after the gate</span>
+              <button class="copy-btn" data-copy data-label="copy">copy</button>
+            </div>
+            <pre><span class="tok-com"># what would run, without a request</span>
+holdshort run --plan
+<span class="tok-com"># only the checks that failed last time</span>
+holdshort run --rerun-failed gate.json
+<span class="tok-com"># what the release contains, for the CAB</span>
+holdshort run --format release
+<span class="tok-com"># still the update set that was gated?</span>
+holdshort verify --report gate.json
+<span class="tok-com"># commit order for several update sets</span>
+holdshort order &lt;sys_id&gt; &lt;sys_id&gt;</pre>
+          </div>
+          <div class="kv-panel">
+            <div class="mini-label">KNOWN LIMIT</div>
+            <div class="foot">
+              <b>Not yet run end to end on a live instance.</b> The tables and
+              columns the checks read were compared with a real instance's
+              dictionary; the tests run against a simulated one. Review the
+              first verdicts by hand.
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ===== SUPPORT + FOOTER ===== -->

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **README "After the gate"** (GA-16, GA-17) — one line each for `run --plan`,
+  `run --rerun-failed`, `run --format release`, `verify` and `order`, mirrored
+  on the docs site. Both now also say that the checks have not yet run end to
+  end on a live instance.
+
 - **Structured skip marker** (GA-24) — a check that examined nothing now sets
   `examined: false` and a `skipReason` (`missingInput`, `notConfigured`,
   `invalidOption`, `noCredentials`, `insufficientRights`, `missingTable` or

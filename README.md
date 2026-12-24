@@ -154,6 +154,19 @@ docs site.
 `--output <format>=<path>` (repeatable) writes more formats in the same run. Details:
 [exit codes](docs/checks.md), [report formats](docs/reports.md).
 
+## After the gate
+
+| Command                               | What it answers                                                                    |
+| ------------------------------------- | ---------------------------------------------------------------------------------- |
+| `holdshort run --plan`                | Which checks would run or skip, and which tables they read. Sends no request.      |
+| `holdshort run --rerun-failed <file>` | Are the failures fixed? Runs only the checks that failed in that JSON report.      |
+| `holdshort run --format release`      | What does the release contain? A summary for the change advisory board.            |
+| `holdshort verify --report <file>`    | Is the update set still the one that passed the gate? Run it just before a commit. |
+| `holdshort order <sys_id> <sys_id>…`  | In which order do several update sets have to be committed?                        |
+
+A re-run is a partial result: gate the final state with a full run. Details are in
+[docs/cli.md](docs/cli.md).
+
 ## CI
 
 The repository is a composite GitHub Action that installs the CLI, runs the
@@ -198,6 +211,10 @@ Custom checks, subpath exports, cancellation and the gate verdict are in
 
 ## Known limits
 
+- **Not yet run end to end on a live instance:** the tables and columns the
+  checks read were compared with a real instance's dictionary, and the test
+  suite runs against a simulated instance. Review the first verdicts by hand,
+  and [report a wrong one](https://github.com/IvanBBaev/servicenow-preflight/issues/new/choose).
 - **Domain separation:** on a domain-separated instance the results reflect
   what the service account's domain can see.
 - **Read access decides coverage:** a table the account cannot read makes the
