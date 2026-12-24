@@ -365,6 +365,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`deprecated-apis` keys findings to the release family** (F-C-20) — the
+  check now reads `glide.buildname` (the same read as `platform-release`)
+  and judges APIs the release notes deprecate or remove against the family
+  the instance runs. `GlideElementDynamicAttribute` (removed in Australia)
+  fails from Australia on and warns on Zurich; `GlideEncrypter` (deprecated
+  in Zurich) and `findOrCreateRelationshipType(` (deprecated in Brazil)
+  warn from that family on. A hit names the pattern with its family
+  (`glide-encrypter@Zurich`, also in the finding kind). When the family
+  cannot be read, every release-keyed pattern is still scanned and only
+  warns; the property read never blocks the scan. The existing patterns and
+  verdicts are unchanged, but a script that passed before can now warn or
+  fail on a newer instance.
 - `package.json` declares `sideEffects` (only the CLI entry has any), so a
   bundler can drop the parts of the library an importer does not use.
 - A `--record` recording now pseudonymises the `sys_created_by` and

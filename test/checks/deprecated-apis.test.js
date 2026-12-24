@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { deprecatedApis } from "../../build/checks/deprecated-apis.js";
+import {
+  SERVER_FAMILY_PATTERNS,
+  deprecatedApis,
+  deprecatedApisCheck,
+} from "../../build/checks/deprecated-apis.js";
 import { defaultChecks } from "../../build/checks/index.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
-import { tablesInScope } from "../helpers/seed.js";
+import { tablesInScope, tracked } from "../helpers/seed.js";
 
 const SCOPE = "x_acme_app";
 const INSTANCE = "https://dev12345.service-now.com";
@@ -378,4 +382,254 @@ test("bracket access to Packages is a server Packages call (DEL-15)", async () =
     result.findings.map((f) => f.kind),
     ["pattern:packages"],
   );
+});
+
+// F-C-20: findings keyed to the instance's release family.
+
+const SENTINEL = "SENTINEL_9f3a";
+
+/**
+ * A fake whose sys_properties holds `glide.buildname` (`undefined` seeds no
+ * row; `propsCount` overrides its pre-trim count, `null` omits it).
+ */
+function familyHttp({ buildName, propsCount, tables = {}, fail } = {}) {
+  const props =
+    buildName === undefined
+      ? []
+      : [{ sys_id: "p1", name: "glide.buildname", value: buildName }];
+  const counts = {};
+  for (const t of TABLES) counts[t] = tables[t]?.length ?? 0;
+  if (propsCount !== null) counts.sys_properties = propsCount ?? props.length;
+  return createFakeSnClient({
+    tables: {
+      ...tablesInScope(tables, SCOPE, { active: "true" }),
+      sys_properties: props,
+    },
+    totalCounts: counts,
+    fail,
+  });
+}
+
+/** One in-scope Script Include whose body is `script`. */
+function include(script, name = "Crypto") {
+  return { sys_script_include: [{ sys_id: "i1", name, script }] };
+}
+
+async function runFamily(opts, check = deprecatedApis) {
+  const result = await check.run({
+    instanceUrl: INSTANCE,
+    http: familyHttp(opts),
+    scope: SCOPE,
+  });
+  assert.equal(result.name, "deprecated-apis");
+  assert.ok(!result.message.includes(SENTINEL), result.message);
+  return result;
+}
+
+const REMOVED = `var e = current.u_attrs; if (e instanceof GlideElementDynamicAttribute) { gs.info("${SENTINEL}"); }`;
+const DEPRECATED = `var enc = new GlideEncrypter();\nvar v = enc.decrypt(current.u_${SENTINEL});`;
+
+test("every family-keyed entry names a known family and a distinct id", () => {
+  const ids = SERVER_FAMILY_PATTERNS.map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const p of SERVER_FAMILY_PATTERNS) {
+    assert.ok(p.deprecatedIn || p.removedIn, p.id);
+  }
+  assert.ok(deprecatedApis.meta.tables.includes("sys_properties"));
+});
+
+test("reads the release family through the shared build reader", async () => {
+  const { http, calls } = tracked(familyHttp({ buildName: "Australia" }));
+  await deprecatedApis.run({ instanceUrl: INSTANCE, http, scope: SCOPE });
+  const props = calls.filter((c) => c.table === "sys_properties");
+  assert.equal(props.length, 1);
+  assert.equal(
+    props[0].params.sysparm_query,
+    "nameINglide.buildname,glide.war",
+  );
+  assert.equal(props[0].params.sysparm_fields, "name,value");
+});
+
+test("an API removed in the running family fails", async () => {
+  const result = await runFamily({
+    buildName: "Australia",
+    tables: include(REMOVED),
+  });
+  assert.equal(result.status, "fail", result.message);
+  assert.match(
+    result.message,
+    /^1 deprecated API call\(s\) in 1 artifact\(s\), 1 of them removed in the instance's release family: Crypto \(script:1, glide-element-dynamic-attribute@Australia\)\./,
+  );
+  assert.match(
+    result.message,
+    /Release notes: glide-element-dynamic-attribute removed in Australia \(the instance runs Australia\)\./,
+  );
+  assert.equal(
+    result.findings[0].kind,
+    "pattern:glide-element-dynamic-attribute@Australia",
+  );
+  const later = await runFamily({
+    buildName: "Brazil Patch 1",
+    tables: include(REMOVED),
+  });
+  assert.equal(later.status, "fail");
+});
+
+test("an API deprecated in or before the running family warns", async () => {
+  for (const buildName of ["Zurich", "Australia", "Brazil"]) {
+    const result = await runFamily({ buildName, tables: include(DEPRECATED) });
+    assert.equal(result.status, "warn", result.message);
+    assert.match(result.message, /Crypto \(script:1, glide-encrypter@Zurich\)/);
+    assert.match(result.message, /glide-encrypter deprecated in Zurich/);
+    assert.doesNotMatch(result.message, /of them removed/);
+  }
+});
+
+test("an API removed in the next family warns", async () => {
+  const result = await runFamily({
+    buildName: "Zurich",
+    tables: include(REMOVED),
+  });
+  assert.equal(result.status, "warn", result.message);
+  assert.match(
+    result.message,
+    /glide-element-dynamic-attribute removed in Australia, the release after Zurich/,
+  );
+});
+
+test("family-keyed patterns not yet due are not reported", async () => {
+  const result = await runFamily({
+    buildName: "Xanadu",
+    tables: include(`${REMOVED}\n${DEPRECATED}`),
+  });
+  assert.equal(result.status, "pass", result.message);
+  assert.match(result.message, /^No Packages\.\* calls in server scripts/);
+
+  const relationship = "DiscoveryFunctions.findOrCreateRelationshipType(t);";
+  const before = await runFamily({
+    buildName: "Australia",
+    tables: include(relationship),
+  });
+  assert.equal(before.status, "pass", before.message);
+  const at = await runFamily({
+    buildName: "Brazil",
+    tables: include(relationship),
+  });
+  assert.equal(at.status, "warn", at.message);
+  assert.match(at.message, /find-or-create-relationship-type@Brazil/);
+});
+
+test("comments, strings and longer names do not match", async () => {
+  const result = await runFamily({
+    buildName: "Brazil",
+    tables: include(
+      '// new GlideEncrypter()\nvar s = "GlideElementDynamicAttribute";\nvar st = new GlideElementDynamicAttributeStore();\nfindCIRelationshipType(t);',
+    ),
+  });
+  assert.equal(result.status, "pass", result.message);
+});
+
+test("without a build property the family patterns only warn", async () => {
+  for (const opts of [{}, { propsCount: null }, { buildName: "Nowhere" }]) {
+    const result = await runFamily({ ...opts, tables: include(REMOVED) });
+    assert.equal(result.status, "warn", result.message);
+    assert.match(result.message, /glide-element-dynamic-attribute@Australia/);
+    assert.match(
+      result.message,
+      /release family unknown: .*so these only warn/,
+    );
+  }
+});
+
+test("a trimmed or failed property read warns without blocking the scan verdicts", async () => {
+  const trimmed = await runFamily({
+    propsCount: 2,
+    tables: include(REMOVED),
+  });
+  assert.equal(trimmed.status, "warn", trimmed.message);
+  assert.match(
+    trimmed.message,
+    /release family unknown: the sys_properties read was security-trimmed/,
+  );
+
+  const packages = await runFamily({
+    propsCount: 2,
+    tables: include(`${REMOVED}\nPackages.java.lang.System.exit(0);`),
+  });
+  assert.equal(packages.status, "fail", packages.message);
+  assert.match(packages.message, /1 of them Packages\.\*/);
+
+  const clean = await runFamily({
+    propsCount: 2,
+    tables: include("var x = 1;"),
+  });
+  assert.equal(clean.status, "pass", clean.message);
+
+  const failed = await runFamily({
+    buildName: "Australia",
+    fail: { table: { sys_properties: { network: true } } },
+    tables: include(REMOVED),
+  });
+  assert.equal(failed.status, "warn", failed.message);
+  assert.match(failed.message, /the sys_properties read failed/);
+});
+
+test("injected client patterns are judged against the family too", async () => {
+  const check = deprecatedApisCheck({
+    client: [
+      { id: "old-client", regex: /\boldClient\(/, removedIn: "Yokohama" },
+      { id: "soon-client", regex: /\bsoonClient\(/, deprecatedIn: "Brazil" },
+    ],
+  });
+  const tables = {
+    sys_ui_script: [
+      { sys_id: "u1", name: "Lib", script: "oldClient();\nsoonClient();" },
+    ],
+  };
+  const zurich = await runFamily({ buildName: "Zurich", tables }, check);
+  assert.equal(zurich.status, "fail", zurich.message);
+  assert.match(zurich.message, /Lib \(script:1, old-client@Yokohama\)/);
+  assert.doesNotMatch(zurich.message, /soon-client/);
+  const brazil = await runFamily({ buildName: "Brazil", tables }, check);
+  assert.match(brazil.message, /soon-client@Brazil/);
+  // The registered patterns are not part of an injected check.
+  const none = await runFamily(
+    { buildName: "Brazil", tables: include(DEPRECATED) },
+    check,
+  );
+  assert.equal(none.status, "pass", none.message);
+});
+
+test("a family-keyed pattern naming an unknown family is rejected", () => {
+  assert.throws(
+    () =>
+      deprecatedApisCheck({
+        server: [{ id: "x", regex: /x/, removedIn: "Atlantis" }],
+      }),
+    /unknown release family/,
+  );
+});
+
+test("dropped hits past the cap keep their family verdict", async () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    sys_id: `i${i}`,
+    name: `Enc${i}`,
+    script: "var e = new GlideEncrypter();",
+  }));
+  const warn = await runFamily({
+    buildName: "Australia",
+    tables: { sys_script_include: many },
+  });
+  assert.equal(warn.status, "warn", warn.message);
+  const removed = Array.from({ length: 60 }, (_, i) => ({
+    sys_id: `r${i}`,
+    name: `Dyn${i}`,
+    script: i < 55 ? "var e = new GlideEncrypter();" : REMOVED,
+  }));
+  const fail = await runFamily({
+    buildName: "Australia",
+    tables: { sys_script_include: removed },
+  });
+  assert.equal(fail.status, "fail", fail.message);
+  assert.match(fail.message, /5 of them removed/);
 });

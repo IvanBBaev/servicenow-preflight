@@ -266,9 +266,9 @@ window.PREFLIGHT_CHECKS = [
     "code": "30",
     "name": "deprecated-apis",
     "tag": "scope",
-    "desc": "No Packages.* Java calls in server scripts, and no synchronous getXMLWait, callback-less g_form.getReference or gs.hasRole in client scripts.",
-    "fail": "A Packages.* call in a server script, or a script table read was security-trimmed.",
-    "warn": "Only synchronous or server-only calls in client scripts (getXMLWait, callback-less g_form.getReference, gs.hasRole), no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "desc": "No Packages.* Java calls in server scripts, and no synchronous getXMLWait, callback-less g_form.getReference or gs.hasRole in client scripts; APIs the release notes deprecate or remove are judged against the instance's release family.",
+    "fail": "A Packages.* call in a server script, an API removed in the instance's release family, or a script table read was security-trimmed.",
+    "warn": "Only synchronous or server-only calls in client scripts (getXMLWait, callback-less g_form.getReference, gs.hasRole), an API deprecated in the instance's release family (or removed in the next one, or keyed to a family while the instance's is unknown), no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
     "pass": "No deprecated or scope-unavailable API call in any in-scope script, or the scope ships none."
   },
   {

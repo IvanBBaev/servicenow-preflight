@@ -291,7 +291,7 @@
           "additionalProperties": {}
         },
         "deprecated-apis": {
-          "description": "No Packages.* Java calls in server scripts, and no synchronous getXMLWait, callback-less g_form.getReference or gs.hasRole in client scripts.",
+          "description": "No Packages.* Java calls in server scripts, and no synchronous getXMLWait, callback-less g_form.getReference or gs.hasRole in client scripts; APIs the release notes deprecate or remove are judged against the instance's release family.",
           "type": "object",
           "additionalProperties": {}
         },

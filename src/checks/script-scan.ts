@@ -174,6 +174,8 @@ export interface ScanResult {
   unverified: string[];
   /** Hits found beyond the cap and not kept in `hits`. */
   dropped: number;
+  /** {@link dropped}, counted per pattern id (a caller that judges by pattern). */
+  droppedByPattern: Record<string, number>;
   /** `dropped > 0`: `hits` is not the full list. */
   truncated: boolean;
   /** Distinct artifacts (`table:sys_id`) with at least one hit, cap ignored. */
@@ -598,6 +600,7 @@ export async function scanScripts(
     ambiguous: [],
     unverified: [],
     dropped: 0,
+    droppedByPattern: {},
     truncated: false,
     artifacts: [],
   };
@@ -693,6 +696,8 @@ export async function scanScripts(
           artifacts.add(`${source.table}:${sysId || name}`);
           if (out.hits.length >= MAX_SCAN_HITS) {
             out.dropped++;
+            out.droppedByPattern[patternId] =
+              (out.droppedByPattern[patternId] ?? 0) + 1;
             return;
           }
           const hit: ScanHit = {
