@@ -515,6 +515,8 @@ instance, token URL, proxy, CA or precedence.
                                (bearer and oauth are aliases of token;
                                any other value is a config error, exit 2)
   Basic:        SNPF_USER, SNPF_PASS
+                (or SNPF_PASSWORD_CMD: a command that prints the password,
+                run without a shell; real environment only, never .env)
                 + SNPF_MFA_TOTP_SECRET (or SNPF_MFA_CODE) → MFA code
                   (SNPF_MFA_TOTP_DIGITS, _PERIOD; experimental)
   Static token: SNPF_TOKEN

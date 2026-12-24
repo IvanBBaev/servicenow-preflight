@@ -24,6 +24,8 @@ for (const name of [
   // RR-4: under CI a run with no credentials is exit 2; tests that need CI
   // set it explicitly.
   "CI",
+  // N-30: a developer's credential helper must never run inside the suite.
+  "SNPF_PASSWORD_CMD",
 ]) {
   delete process.env[name];
 }

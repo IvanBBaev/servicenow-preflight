@@ -418,6 +418,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inside GitHub Actions the step outputs get `partial=true`. The library
   gets `withPartial`, `isPartial`, `partialNote` and the `PartialReason` type
   on `holdshort/report`, and `evaluate` keeps the marker.
+- **`SNPF_PASSWORD_CMD`: a credential helper for the password** (N-30) — name
+  a command that prints the password (Keychain, 1Password, `pass`) instead of
+  keeping `SNPF_PASS` in a file; `SNPF_<ENV>_PASSWORD_CMD` works per instance.
+  It is read from the real environment only: in `.env`, or as a config-file
+  key, it is refused with exit `2` and nothing runs, so a cloned repository
+  cannot choose a program to run. It runs through `execFile` (no shell,
+  stdin closed, home directory as working directory, real environment only),
+  only when the auth method takes a password, never for `list`, `explain`,
+  `demo`, help, `config validate`, `run --replay` or `run --plan`, and is
+  stopped after 60 s. Its stdout minus trailing line breaks is the password. The program
+  must be an absolute path or a bare name on `PATH`; `.cmd` / `.bat` files
+  are refused on Windows (they need a shell). A missing program, a non-zero
+  exit, a timeout, empty or multi-line output is exit `2`; the message names
+  the variable and the status, never the command line or the output, which
+  are never logged or traced. With a password at the same level
+  (`SNPF_PASS` and `SNPF_PASSWORD_CMD`) the run is refused; across levels the
+  instance-specific variable wins. See `docs/auth.md`.
 
 ### Changed
 

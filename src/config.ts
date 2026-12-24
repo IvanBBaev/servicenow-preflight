@@ -10,6 +10,12 @@ import { decodeBase32, totpOptionsProblem } from "./http/totp.js";
 import type { SnMfa } from "./http/client.js";
 import { concurrencyProblem } from "./runner/pool.js";
 import type { SeverityPolicy } from "./policy.js";
+import {
+  PASSWORD_COMMAND_TIMEOUT_MS,
+  PasswordCommandError,
+  parsePasswordCommand,
+  runPasswordCommand,
+} from "./password-command.js";
 
 /**
  * Configuration loading for the preflight run.
@@ -393,6 +399,11 @@ const ENV = {
   auth: "SNPF_AUTH",
   user: "SNPF_USER",
   pass: "SNPF_PASS",
+  /**
+   * A command that prints the password, in place of `SNPF_PASS` (N-30). Read
+   * from the real environment only; `.env` and the config file are refused.
+   */
+  passwordCmd: "SNPF_PASSWORD_CMD",
   token: "SNPF_TOKEN",
   apiKey: "SNPF_API_KEY",
   oauthClientId: "SNPF_OAUTH_CLIENT_ID",
@@ -1416,32 +1427,215 @@ function assertSeverityConfigType(config: PreflightConfig): void {
 }
 
 /**
- * Credentials are env-only (F-X-11): a config-file key that looks like an MFA
- * seed or code is refused rather than ignored, so a seed committed to a config
- * file fails the run instead of silently doing nothing. RR-62: the whole tree
- * is searched (`options`, `checks.<name>`, arrays of objects), not only the
- * top level. The keys of `checks` and `severity` are check names, not
- * settings, so only their values are searched.
+ * The path of the first config-file key `matches` accepts, or `undefined`.
+ * RR-62: the whole tree is searched (`options`, `checks.<name>`, arrays of
+ * objects), not only the top level. The keys of `checks` and `severity` are
+ * check names, not settings, so only their values are searched.
  */
-function assertNoMfaInConfig(config: PreflightConfig): void {
+function findConfigKey(
+  config: PreflightConfig,
+  matches: (key: string) => boolean,
+): string | undefined {
   const NAME_MAPS = new Set(["checks", "severity"]);
-  const visit = (value: unknown, path: string, namesOnly: boolean): void => {
+  const visit = (
+    value: unknown,
+    path: string,
+    namesOnly: boolean,
+  ): string | undefined => {
     if (Array.isArray(value)) {
-      value.forEach((entry, i) => visit(entry, `${path}[${i}]`, false));
-      return;
+      for (const [i, entry] of value.entries()) {
+        const hit = visit(entry, `${path}[${i}]`, false);
+        if (hit !== undefined) return hit;
+      }
+      return undefined;
     }
-    if (!isPlainObject(value)) return;
+    if (!isPlainObject(value)) return undefined;
     for (const [key, entry] of Object.entries(value)) {
       const at = path ? `${path}.${key}` : key;
-      if (!namesOnly && /mfa|totp|otp/i.test(key)) {
-        throw new UsageError(
-          `Config key "${at}" looks like an MFA credential. Credentials are read only from the environment: set ${ENV.mfaTotpSecret} or ${ENV.mfaCode}.`,
-        );
-      }
-      visit(entry, at, path === "" && NAME_MAPS.has(key));
+      if (!namesOnly && matches(key)) return at;
+      const hit = visit(entry, at, path === "" && NAME_MAPS.has(key));
+      if (hit !== undefined) return hit;
     }
+    return undefined;
   };
-  visit(config, "", false);
+  return visit(config, "", false);
+}
+
+/**
+ * Credentials are env-only (F-X-11): a config-file key that looks like an MFA
+ * seed or code is refused rather than ignored, so a seed committed to a config
+ * file fails the run instead of silently doing nothing.
+ */
+function assertNoMfaInConfig(config: PreflightConfig): void {
+  const at = findConfigKey(config, (key) => /mfa|totp|otp/i.test(key));
+  if (at !== undefined) {
+    throw new UsageError(
+      `Config key "${at}" looks like an MFA credential. Credentials are read only from the environment: set ${ENV.mfaTotpSecret} or ${ENV.mfaCode}.`,
+    );
+  }
+}
+
+/** A key that names a password command (`passwordCmd`, `SNPF_PASSWORD_CMD`). */
+const PASSWORD_COMMAND_KEY = /pass(?:word)?[_-]?(?:cmd|command)$/i;
+
+/**
+ * N-30: a password command is a program to run, so a repository file may not
+ * name one. A config-file key that looks like one is refused (exit 2) before
+ * any credential is resolved; nothing is run.
+ */
+function assertNoPasswordCommandInConfig(config: PreflightConfig): void {
+  const at = findConfigKey(config, (key) => PASSWORD_COMMAND_KEY.test(key));
+  if (at !== undefined) {
+    throw new UsageError(
+      `Config key "${at}" looks like a password command. ${ENV.passwordCmd} is read only from the real environment: a repository file cannot choose a program for holdshort to run.`,
+    );
+  }
+}
+
+/** A `.env` key that names a password command, in any instance namespace. */
+const DOTENV_PASSWORD_COMMAND = /^SNPF_(?:[A-Z0-9_]+_)?PASSWORD_CMD$/i;
+
+/**
+ * N-30: refuse a password command in `.env` (exit 2), whether or not the real
+ * environment sets one too. `.env` sits in the project directory, so a cloned
+ * repository could otherwise make the tool run a program of its choosing.
+ * Names the key, never the value.
+ */
+function assertNoPasswordCommandInDotEnv(dotenv: Record<string, string>): void {
+  const keys = Object.keys(dotenv).filter(
+    (key) => DOTENV_PASSWORD_COMMAND.test(key) && dotenv[key]?.trim() !== "",
+  );
+  if (keys.length === 0) return;
+  throw new UsageError(
+    `${keys.join(", ")} in .env ${keys.length === 1 ? "is" : "are"} refused: a repository file cannot choose a program for holdshort to run. Set it in your shell or CI environment instead and remove it from .env.`,
+  );
+}
+
+/** The password command that applies to one instance (N-30). */
+interface PasswordCommandChoice {
+  /** The variable that named it (`SNPF_PASSWORD_CMD` or `SNPF_<P>_PASSWORD_CMD`). */
+  name: string;
+  value: string;
+  /** The password variable it stands in for, at the same level. */
+  passKey: string;
+}
+
+/**
+ * Which password command applies, if any (N-30). The command comes from the
+ * real environment `real` only; the password may come from `merged` (the
+ * environment plus `.env`). The precedence, per instance namespace `P`:
+ *
+ * 1. `SNPF_<P>_PASSWORD_CMD` set: it applies, over a shared `SNPF_PASS`; with
+ *    `SNPF_<P>_PASS` set as well it is a usage error.
+ * 2. `SNPF_PASSWORD_CMD` set: `SNPF_<P>_PASS` wins over it (the
+ *    instance-specific variable wins, as for every `SNPF_*` key; a warning
+ *    says the command was not run); with `SNPF_PASS` set as well it is a
+ *    usage error.
+ *
+ * Two values at the same level are refused rather than guessed between.
+ */
+function passwordCommandFor(
+  real: NodeJS.ProcessEnv,
+  merged: NodeJS.ProcessEnv,
+  prefix: string | undefined,
+  warn: (message: string) => void,
+): PasswordCommandChoice | undefined {
+  const p = prefix?.trim().toUpperCase();
+  const specific = p ? `SNPF_${p}_PASSWORD_CMD` : undefined;
+  const specificPass = p ? `SNPF_${p}_PASS` : undefined;
+  const command = (name: string | undefined): string | undefined => {
+    if (name === undefined) return undefined;
+    const value = real[name];
+    return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  };
+  const hasPass = (name: string | undefined): boolean =>
+    name !== undefined && envSecret(merged, name) !== undefined;
+  const both = (cmd: string, pass: string): UsageError =>
+    new UsageError(
+      `Both ${pass} and ${cmd} are set: set only one of them, holdshort does not guess which password to use.`,
+    );
+
+  const own = command(specific);
+  if (specific !== undefined && specificPass !== undefined && own) {
+    if (hasPass(specificPass)) throw both(specific, specificPass);
+    return { name: specific, value: own, passKey: specificPass };
+  }
+  const shared = command(ENV.passwordCmd);
+  if (!shared) return undefined;
+  if (specificPass !== undefined && hasPass(specificPass)) {
+    warn(
+      `${ENV.passwordCmd} was not run: ${specificPass} is set, and the instance-specific variable wins.`,
+    );
+    return undefined;
+  }
+  if (hasPass(ENV.pass)) throw both(ENV.passwordCmd, ENV.pass);
+  return { name: ENV.passwordCmd, value: shared, passKey: ENV.pass };
+}
+
+/** Stands in for the password while the auth method is resolved (N-30). */
+const PASSWORD_PLACEHOLDER = "\u0000holdshort:password-command\u0000";
+
+/**
+ * {@link resolveAuthFromEnv}, with the password taken from the password
+ * command when one applies (N-30). The auth method is resolved first with a
+ * placeholder password, so the command runs only when that method uses
+ * `SNPF_PASS` (basic, oauth-password) — never for a token, an API key or
+ * another grant (a warning says it was not run). The password goes into the
+ * returned auth only, not into the returned environment. A command failure
+ * is a {@link UsageError} (exit 2) naming the variable and the exit status.
+ * With `run` false the command line is checked but nothing starts, and the
+ * returned auth keeps the placeholder.
+ */
+async function resolveAuthWithCommand(
+  real: NodeJS.ProcessEnv,
+  merged: NodeJS.ProcessEnv,
+  prefix: string | undefined,
+  cwd: string,
+  timeoutMs: number | undefined,
+  run: boolean,
+  warn: (message: string) => void,
+): Promise<PreflightAuth | undefined> {
+  const choice = passwordCommandFor(real, merged, prefix, warn);
+  if (!choice) return resolveAuthFromEnv(merged, prefix, cwd);
+  let probe: PreflightAuth | undefined;
+  try {
+    probe = resolveAuthFromEnv(
+      { ...merged, [choice.passKey]: PASSWORD_PLACEHOLDER },
+      prefix,
+      cwd,
+    );
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    throw new UsageError(
+      `${err.message} (${choice.name} stands in for ${choice.passKey}.)`,
+    );
+  }
+  if (
+    probe === undefined ||
+    !("pass" in probe) ||
+    probe.pass !== PASSWORD_PLACEHOLDER
+  ) {
+    warn(
+      `${choice.name} was not run: the auth method in use (${probe?.kind ?? "none"}) needs no password.`,
+    );
+    return probe;
+  }
+  let pass: string;
+  try {
+    if (!run) {
+      parsePasswordCommand(choice.value, choice.name);
+      return probe;
+    }
+    pass = await runPasswordCommand(choice.value, {
+      label: choice.name,
+      env: real,
+      timeoutMs: timeoutMs ?? PASSWORD_COMMAND_TIMEOUT_MS,
+    });
+  } catch (err) {
+    if (err instanceof PasswordCommandError) throw new UsageError(err.message);
+    throw err;
+  }
+  return { ...probe, pass };
 }
 
 /**
@@ -1532,6 +1726,18 @@ export interface LoadConfigOptions {
    * executable config file is then a {@link UsageError} and is not imported.
    */
   allowConfigCode?: boolean;
+  /**
+   * How long `SNPF_PASSWORD_CMD` may run before it is stopped and the load
+   * fails (N-30). Default 60 000 ms.
+   */
+  passwordCommandTimeoutMs?: number;
+  /**
+   * Run `SNPF_PASSWORD_CMD` when the auth method takes a password (default
+   * `true`). `false` checks the command line but starts nothing: `auth` then
+   * says which method applies and holds a placeholder, not a password, so do
+   * not build a client from it. `run --plan` uses it (N-30).
+   */
+  runPasswordCommand?: boolean;
   /** @deprecated Use `dotenv: false`. Skip reading a `.env` file. */
   skipDotEnv?: boolean;
   /**
@@ -1578,14 +1784,11 @@ export async function loadConfig(
   const warn = opts.onWarning ?? (() => {});
   // RR-27: CI is read from the real environment only — a `.env` cannot
   // switch the CI rules off (or on).
-  const fullEnv = useDotEnv
-    ? mergeDotEnv(
-        baseEnv,
-        await readDotEnv(cwd),
-        opts.envPrefix,
-        ciVariable(baseEnv),
-        warn,
-      )
+  const dotenv = useDotEnv ? await readDotEnv(cwd) : undefined;
+  // N-30: a repository `.env` cannot name a password command.
+  if (dotenv) assertNoPasswordCommandInDotEnv(dotenv);
+  const fullEnv = dotenv
+    ? mergeDotEnv(baseEnv, dotenv, opts.envPrefix, ciVariable(baseEnv), warn)
     : { ...baseEnv };
 
   const configPath = findConfigFile(cwd, opts.configPath);
@@ -1602,6 +1805,8 @@ export async function loadConfig(
   // fills any gap, so a mistyped value is a usage error, not a fallback.
   assertCoreConfigTypes(config);
   assertProxyConfigTypes(config);
+  // N-30: refused before any credential (or command) is resolved.
+  assertNoPasswordCommandInConfig(config);
 
   const env = namespacedEnv(fullEnv, opts.envPrefix);
 
@@ -1614,8 +1819,17 @@ export async function loadConfig(
   // instance disagreement can be refused while they are set (RR-27). They
   // read the environment only, never the config file.
   const withCredentials = opts.credentials ?? true;
+  // N-30: SNPF_PASSWORD_CMD (real environment only) may supply the password.
   const auth = withCredentials
-    ? resolveAuthFromEnv(fullEnv, opts.envPrefix, cwd)
+    ? await resolveAuthWithCommand(
+        baseEnv,
+        fullEnv,
+        opts.envPrefix,
+        cwd,
+        opts.passwordCommandTimeoutMs,
+        opts.runPasswordCommand ?? true,
+        warn,
+      )
     : undefined;
   const tls = withCredentials
     ? resolveTlsFromEnv(fullEnv, opts.envPrefix, cwd)

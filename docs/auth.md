@@ -35,6 +35,64 @@ format, so treat this as unverified until it passes on your instance. Like every
 credential, the seed is read from the environment only; an MFA key in the
 config file is refused.
 
+**Credential helper: `SNPF_PASSWORD_CMD`.** Instead of putting `SNPF_PASS` in
+a file, name a command that prints the password — the macOS Keychain, the
+1Password CLI, `pass`, a vault CLI:
+
+```bash
+export SNPF_PASSWORD_CMD="security find-generic-password -s <item> -w"
+export SNPF_PASSWORD_CMD="op read op://<vault>/<item>/password"
+```
+
+- **Where it may be set.** The real environment only (your shell profile, the
+  CI secret store); `SNPF_<ENV>_PASSWORD_CMD` works per instance like every
+  `SNPF_*` key. Holdshort has no user-level config file, so there is no other
+  place. A `SNPF_PASSWORD_CMD` (or `SNPF_<ENV>_PASSWORD_CMD`) in `.env`, or a
+  config-file key that looks like one (`passwordCmd`, `password_command`, …),
+  is refused with exit `2` and nothing is run: both files live in the
+  repository, and a cloned repository must not choose a program to run.
+- **Precedence against `SNPF_PASS`.** For one instance, the
+  instance-specific variable wins: `SNPF_<ENV>_PASSWORD_CMD` is used over a
+  shared `SNPF_PASS`, and `SNPF_<ENV>_PASS` over a shared `SNPF_PASSWORD_CMD`
+  (which is then not run; a warning says so). Both at the same level —
+  `SNPF_PASS` (from the environment or `.env`) with `SNPF_PASSWORD_CMD`, or
+  `SNPF_<ENV>_PASS` with `SNPF_<ENV>_PASSWORD_CMD` — is exit `2`: holdshort
+  does not guess which password you meant.
+- **When it runs.** Only when the auth method in use takes a password
+  (`basic`, `oauth-password`), once per instance, before the first request.
+  It is not run for a token, an API key or another grant (a warning says
+  so), nor by commands that need no credentials: `list`, `explain`, `demo`,
+  `help` / `--help`, `config validate`, `run --replay`. `run --plan` checks
+  the command line but does not run it.
+- **How it runs.** Through `execFile`, without a shell, with stdin closed,
+  the real environment (never `.env` values) and your home directory as the
+  working directory. The program must be an absolute path or a bare name
+  looked up on `PATH`; a relative path such as `./get-pass` or `bin/get-pass`
+  is refused, since it would resolve inside the repository. It is stopped
+  after 60 s. Its stdout, minus trailing line breaks, is the password; leading
+  and inner spaces are kept.
+- **Failures are exit `2`.** A program that is not found or cannot start, a
+  non-zero exit, a signal, the timeout, output over 64 KiB, empty output and
+  output of more than one line (`pass show` prints the whole entry: wrap it
+  so only the password is printed) all stop the run. The message names the
+  variable and the exit status or error code — never the command line, which
+  may hold a secret, and never what the program printed. Its stdout and
+  stderr are not logged, traced or shown anywhere.
+- **Argument splitting.** Whitespace separates arguments; `'…'` is literal;
+  `"…"` is literal except that `\"` is a quote; a backslash anywhere else is
+  an ordinary character, so Windows paths need no doubling; quoted and
+  unquoted parts next to each other join (`item="a b"` is one argument).
+  Nothing is expanded: no `$VAR`, `~`, globs, pipes or redirections. For any
+  of those, write a small script and name its interpreter:
+  `SNPF_PASSWORD_CMD="/bin/sh /home/me/bin/snpf-pass.sh"`.
+- **Windows.** Without a shell, Node cannot run a `.cmd` or `.bat` file (it
+  refuses since CVE-2024-27980), so such a program is refused with a hint;
+  npm-installed shims are `.cmd` files. Point at the `.exe`, or run a script
+  through its interpreter: `"C:\Program Files\PowerShell\7\pwsh.exe"
+-NoProfile -File C:\Users\me\snpf-pass.ps1`, or `node C:\Users\me\pass.mjs`.
+  A bare name finds `name.exe` (or `.com`) on `PATH`, not other `PATHEXT`
+  extensions.
+
 > **A note on token lifetimes.** A static `SNPF_TOKEN` bearer is convenient, but
 > on a real instance it is usually an OAuth **access token** carrying the
 > platform-default **1800-second (30-minute) TTL** — so in a CI pipeline it is

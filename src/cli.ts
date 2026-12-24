@@ -2179,6 +2179,8 @@ async function resolveRun(
     onWarning: warnConfigOnce,
     ...configCodeOpt(args),
     ...(replay ? { credentials: false } : {}),
+    // N-30: a plan makes no request, so it needs no password.
+    ...(args.plan ? { runPasswordCommand: false } : {}),
   });
 
   const instanceUrl =
