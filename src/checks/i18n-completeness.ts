@@ -11,7 +11,14 @@ import {
   SnNetworkError,
   SnReplayMissError,
 } from "../http/client.js";
-import { and, eq, resolveScope } from "../http/query.js";
+import {
+  and,
+  chunk,
+  eq,
+  inClause,
+  isSafeIdentifier,
+  resolveScope,
+} from "../http/query.js";
 import { o } from "../options/dsl.js";
 import { makeFinding } from "../findings.js";
 import {
@@ -35,6 +42,14 @@ interface TranslationTable {
   table: string;
   /** Language-independent identity columns of one translatable unit. */
   keyColumns: readonly string[];
+  /**
+   * The column that names the table a row belongs to. Set for the tables that
+   * are not application files and so have no `sys_scope`: their rows are matched
+   * by the app's own tables instead. ServiceNow drops a query term on a column
+   * the table lacks and returns every other match, so a scope clause here would
+   * compare the translations of the whole instance (GA-3).
+   */
+  ownerColumn?: string;
 }
 
 /**
@@ -48,13 +63,18 @@ const TRANSLATION_TABLES: readonly TranslationTable[] = [
   {
     table: "sys_translated_text",
     keyColumns: ["tablename", "documentkey", "fieldname"],
+    ownerColumn: "tablename",
   },
   // UI messages (getMessage / ${...}).
   { table: "sys_ui_message", keyColumns: ["key"] },
   // Dictionary labels, hints and help text.
   { table: "sys_documentation", keyColumns: ["name", "element"] },
   // Choice-list labels.
-  { table: "sys_choice", keyColumns: ["name", "element", "value"] },
+  {
+    table: "sys_choice",
+    keyColumns: ["name", "element", "value"],
+    ownerColumn: "name",
+  },
   // Translated field values. A row is
   // identified by `name` (the table), `element` (the field) and `value` (the
   // source string); `label` holds the translation. The earlier
@@ -157,6 +177,70 @@ function unionKeys(coverage: readonly { keys: Set<string> }[]): Set<string> {
   return union;
 }
 
+/** What the app owns, for the translation tables without a scope of their own. */
+interface AppTables {
+  /** Tables created by the app. */
+  tables: ReadonlySet<string>;
+  /** `<table><SEP><field>` of every choice list the app ships. */
+  choiceSets: ReadonlySet<string>;
+  /** Tables a choice row of the app can name: `tables` plus the choice sets'. */
+  choiceTables: readonly string[];
+  /** The lookup tables whose read was security-trimmed. */
+  trimmed: readonly string[];
+}
+
+/** Read the tables and choice lists the app owns. */
+async function readAppTables(
+  ctx: PreflightContext,
+  scopeClause: string,
+): Promise<AppTables> {
+  const [owned, sets] = await Promise.all([
+    ctx.http.table("sys_db_object").queryWithMeta({
+      sysparm_query: scopeClause,
+      sysparm_fields: "name",
+    }),
+    ctx.http.table("sys_choice_set").queryWithMeta({
+      sysparm_query: scopeClause,
+      sysparm_fields: "name,element",
+    }),
+  ]);
+  const tables = new Set(
+    owned.rows.map((r) => cellValue(r.name)).filter(isSafeIdentifier),
+  );
+  const choiceTables = new Set(tables);
+  const choiceSets = new Set<string>();
+  for (const row of sets.rows) {
+    const name = cellValue(row.name);
+    if (!isSafeIdentifier(name)) continue;
+    choiceTables.add(name);
+    choiceSets.add(`${name}${SEP}${cellValue(row.element)}`);
+  }
+  return {
+    tables,
+    choiceSets,
+    choiceTables: [...choiceTables],
+    trimmed: [
+      ...(owned.securityTrimmed ? ["sys_db_object"] : []),
+      ...(sets.securityTrimmed ? ["sys_choice_set"] : []),
+    ],
+  };
+}
+
+/** Whether a row of a table without a scope belongs to the app. */
+function ownsRow(
+  app: AppTables,
+  table: string,
+  row: Record<string, unknown>,
+  ownerColumn: string,
+): boolean {
+  const owner = cellValue(row[ownerColumn]);
+  if (app.tables.has(owner)) return true;
+  return (
+    table === "sys_choice" &&
+    app.choiceSets.has(`${owner}${SEP}${cellValue(row.element)}`)
+  );
+}
+
 /**
  * Collect the set of translation keys present for `language` in the resolved
  * scope across the translation tables. Each key is the table name joined with
@@ -164,7 +248,8 @@ function unionKeys(coverage: readonly { keys: Set<string> }[]): Set<string> {
  * never collide even if their raw values coincide. Uses `ctx.http` (never
  * `fetch`).
  *
- * `scopeClause` is the shared resolver's single-term scope filter; the language
+ * `scopeClause` is the shared resolver's single-term scope filter. A table with
+ * an `ownerColumn` has no scope and is read by the tables in `app`. The language
  * is charset-validated by {@link eq}, and the two are AND-composed by
  * {@link and}, so no config value ever reaches `sysparm_query` un-validated
  * (SR-1).
@@ -172,18 +257,26 @@ function unionKeys(coverage: readonly { keys: Set<string> }[]): Set<string> {
 async function collectKeys(
   ctx: PreflightContext,
   scopeClause: string,
+  app: AppTables,
   language: string,
 ): Promise<Set<string>> {
   const keys = new Set<string>();
-  const languageClause = and(scopeClause, eq("language", language));
-  for (const { table, keyColumns } of TRANSLATION_TABLES) {
-    const rows = await ctx.http.table(table).query({
-      sysparm_query: languageClause,
-      sysparm_fields: keyColumns.join(","),
-    });
-    for (const row of rows) {
-      const composite = keyColumns.map((c) => cellValue(row[c])).join(SEP);
-      keys.add(`${table}${SEP}${composite}`);
+  const inLanguage = eq("language", language);
+  for (const { table, keyColumns, ownerColumn } of TRANSLATION_TABLES) {
+    const owners = table === "sys_choice" ? app.choiceTables : [...app.tables];
+    const filters = ownerColumn
+      ? chunk(owners).map((names) => inClause(ownerColumn, names))
+      : [scopeClause];
+    for (const filter of filters) {
+      const rows = await ctx.http.table(table).query({
+        sysparm_query: and(filter, inLanguage),
+        sysparm_fields: keyColumns.join(","),
+      });
+      for (const row of rows) {
+        if (ownerColumn && !ownsRow(app, table, row, ownerColumn)) continue;
+        const composite = keyColumns.map((c) => cellValue(row[c])).join(SEP);
+        keys.add(`${table}${SEP}${composite}`);
+      }
     }
   }
   return keys;
@@ -196,11 +289,16 @@ async function collectKeys(
  * language's keys when none is configured). Coverage is per key, so a language
  * that translates a different — not merely smaller — set of strings is flagged.
  *
+ * Choice labels count when the app owns the table or ships the choice list.
+ * Translated record text counts only on the app's own tables; text of records
+ * the app adds to another app's table is not examined, and the message says so.
+ *
  * Status mapping:
  * - `warn` when the scope or the target-language list is unset (nothing to
  *   check), when there are no translatable strings at all (nothing to verify),
  *   or when the instance is unreachable / auth is degraded (cannot determine
- *   coverage — advisory, not a hard gate).
+ *   coverage — advisory, not a hard gate), or when there is no gap but the
+ *   account could not see all of the app's tables or choice lists.
  * - `fail` when one or more target languages have missing keys, when the
  *   configured base language carries no strings while targets do (a
  *   misconfigured `baseLanguage`), or when the instance returns an HTTP error.
@@ -233,12 +331,14 @@ export const i18nCompleteness: Check = {
       "sys_documentation",
       "sys_choice",
       "sys_translated",
+      "sys_db_object",
+      "sys_choice_set",
     ],
     remediation:
       "Add the missing translations for each required language (UI messages, field labels, choice labels and translated text) in the app scope, or remove the language from the languages list if it is not supported.",
     verdicts: {
       pass: "Every required language is fully covered.",
-      warn: "No scope / languages set, or a language with no baseline.",
+      warn: "No scope / languages set, a language with no baseline, or some of the app's tables or choice lists are hidden from the account.",
       fail: "One or more languages have gaps, or the base language holds no strings while targets do.",
     },
   },
@@ -268,18 +368,21 @@ export const i18nCompleteness: Check = {
 
     let coverage: { language: string; keys: Set<string> }[];
     let baseKeys = new Set<string>();
+    let trimmed: readonly string[];
     try {
       // Resolve the scope once per run (cached on ctx, shared with other checks)
       // and thread its single-term clause into every per-language read.
       const scopeClause = (await resolveScope(ctx, scope)).clause;
+      const app = await readAppTables(ctx, scopeClause);
+      trimmed = app.trimmed;
       coverage = await Promise.all(
         languages.map(async (language) => ({
           language,
-          keys: await collectKeys(ctx, scopeClause, language),
+          keys: await collectKeys(ctx, scopeClause, app, language),
         })),
       );
       if (baseLanguage) {
-        baseKeys = await collectKeys(ctx, scopeClause, baseLanguage);
+        baseKeys = await collectKeys(ctx, scopeClause, app, baseLanguage);
       }
     } catch (err) {
       if (err instanceof SnAuthError) {
@@ -368,9 +471,16 @@ export const i18nCompleteness: Check = {
       );
     }
 
+    if (trimmed.length > 0) {
+      return result(
+        "warn",
+        `No translation gap found in scope "${scope}", but the ${trimmed.join(" and ")} read was security-trimmed, so translations on hidden tables or choice lists were not examined. Grant the account read access and run again.`,
+      );
+    }
+
     return result(
       "pass",
-      `Translations complete in scope "${scope}" for all ${languages.length} language(s) (${total} key(s) each): ${languages.join(", ")}.`,
+      `Translations complete in scope "${scope}" for all ${languages.length} language(s) (${total} key(s) each): ${languages.join(", ")}. Translated text of records on tables the app does not own is not examined.`,
     );
   },
 };

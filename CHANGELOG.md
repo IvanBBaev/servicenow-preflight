@@ -428,6 +428,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   active rule on the instance matched. The check reads the app's
   `sys_ws_definition` records first and then the rules on them, in batches of 100. It no longer reads `http_method`, which does not exist, and it warns
   when REST API records are hidden from the user.
+- **`i18n-completeness` reads the app's own texts** (GA-3) — `sys_choice` and
+  `sys_translated_text` have no `sys_scope`, so the scope filter was dropped
+  and other apps' texts were reported. Choices are now matched by the app's
+  tables and choice sets, translated texts by the app's tables. The pass
+  message says that record text on tables the app does not own is not
+  examined, and hidden tables turn a pass into a warn.
 - **No more reads of columns that do not exist** (GA-5, GA-6) — `sync` stops
   asking the ATF tables for coverage columns, `connection-credentials` for
   `use_mid_server`, and `scoped-app-deps` for `id` on `sys_plugins`. None of

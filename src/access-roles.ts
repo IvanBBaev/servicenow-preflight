@@ -35,6 +35,7 @@ export const ROLE_HINTS: Readonly<Record<string, readonly string[]>> = {
   sys_atf_test_suite_test: ["(not yet read on an instance)"],
   sys_certificate: ["(not yet read on an instance)"],
   sys_choice: ["personalize_choices"],
+  sys_choice_set: [],
   sys_cors_rule: ["cors_rule_admin"],
   sys_db_object: ["itil", "delegated_developer", "atf_test_designer"],
   sys_dictionary: ["personalize_dictionary"],

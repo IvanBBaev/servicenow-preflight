@@ -79,7 +79,7 @@ window.PREFLIGHT_CHECKS = [
     "tag": "scope · languages",
     "desc": "Every configured language has full translation coverage for the target scope.",
     "fail": "One or more languages have gaps, or the base language holds no strings while targets do.",
-    "warn": "No scope / languages set, or a language with no baseline.",
+    "warn": "No scope / languages set, a language with no baseline, or some of the app's tables or choice lists are hidden from the account.",
     "pass": "Every required language is fully covered."
   },
   {

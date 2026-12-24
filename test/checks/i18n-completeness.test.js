@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { i18nCompleteness } from "../../build/checks/i18n-completeness.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
-import { inScope } from "../helpers/seed.js";
+import { inScope, tracked } from "../helpers/seed.js";
 
 const INSTANCE = "https://dev12345.service-now.com";
 const SCOPE = "x_acme_app";
@@ -474,4 +474,144 @@ test("passes when sys_translated units are fully covered (SN-12)", async () => {
   });
   assert.equal(result.status, "pass");
   assert.match(result.message, /2 key/);
+});
+
+/**
+ * `sys_choice` and `sys_translated_text` have no `sys_scope` (GA-3), so their
+ * rows are seeded without one; the app owns `x_acme_app_task` and ships one
+ * choice list on `incident`.
+ */
+function unscopedClient({ choices = [], texts = [], totalCounts } = {}) {
+  return createFakeSnClient({
+    tables: {
+      sys_db_object: [
+        ...inScope([{ sys_id: "t1", name: "x_acme_app_task" }], SCOPE),
+        ...inScope([{ sys_id: "t2", name: "x_other_task" }], "x_other"),
+      ],
+      sys_choice_set: [
+        ...inScope(
+          [{ sys_id: "s1", name: "incident", element: "u_acme" }],
+          SCOPE,
+        ),
+        ...inScope(
+          [{ sys_id: "s2", name: "incident", element: "category" }],
+          "x_other",
+        ),
+      ],
+      sys_choice: choices.map(([language, name, element, value], i) => ({
+        sys_id: `c${i}`,
+        language,
+        name,
+        element,
+        value,
+      })),
+      sys_translated_text: texts.map(
+        ([language, tablename, documentkey], i) => ({
+          sys_id: `x${i}`,
+          language,
+          tablename,
+          documentkey,
+          fieldname: "description",
+        }),
+      ),
+    },
+    totalCounts,
+  });
+}
+
+const runFrOverEn = (http) =>
+  i18nCompleteness.run({
+    instanceUrl: INSTANCE,
+    http,
+    scope: SCOPE,
+    options: { languages: ["fr"], baseLanguage: "en" },
+  });
+
+test("reports choice gaps of the app only, on its tables and its choice lists (GA-3)", async () => {
+  const result = await runFrOverEn(
+    unscopedClient({
+      choices: [
+        ["en", "x_acme_app_task", "state", "1"],
+        ["en", "incident", "u_acme", "2"],
+        // Another app's choices, on its own table and on a shared one.
+        ["en", "x_other_task", "state", "3"],
+        ["en", "incident", "category", "4"],
+      ],
+    }),
+  );
+  assert.equal(result.status, "fail");
+  assert.deepEqual(result.findings.map((f) => f.location.logicalId).sort(), [
+    "lang:fr/sys_choice/incident/u_acme/2",
+    "lang:fr/sys_choice/x_acme_app_task/state/1",
+  ]);
+});
+
+test("reports translated text on the app's own tables only (GA-3)", async () => {
+  const result = await runFrOverEn(
+    unscopedClient({
+      texts: [
+        ["en", "x_acme_app_task", "d1"],
+        ["en", "x_other_task", "d2"],
+        ["en", "incident", "d3"],
+      ],
+    }),
+  );
+  assert.equal(result.status, "fail");
+  assert.deepEqual(
+    result.findings.map((f) => f.location.logicalId),
+    ["lang:fr/sys_translated_text/x_acme_app_task/d1/description"],
+  );
+});
+
+test("says that record text on foreign tables is not examined (GA-3)", async () => {
+  const result = await runFrOverEn(
+    unscopedClient({
+      texts: [
+        ["en", "x_acme_app_task", "d1"],
+        ["fr", "x_acme_app_task", "d1"],
+      ],
+    }),
+  );
+  assert.equal(result.status, "pass", result.message);
+  assert.match(result.message, /does not own is not examined/);
+});
+
+test("never sends a scope clause to a table without sys_scope (GA-3)", async () => {
+  const { http, calls } = tracked(unscopedClient());
+  await runFrOverEn(http);
+  const queries = (table) =>
+    calls.filter((c) => c.table === table).map((c) => c.params.sysparm_query);
+  assert.deepEqual(queries("sys_choice").sort(), [
+    "nameINx_acme_app_task,incident^language=en",
+    "nameINx_acme_app_task,incident^language=fr",
+  ]);
+  assert.deepEqual(queries("sys_translated_text").sort(), [
+    "tablenameINx_acme_app_task^language=en",
+    "tablenameINx_acme_app_task^language=fr",
+  ]);
+});
+
+test("does not read the unscoped tables when the app owns no table (GA-3)", async () => {
+  const { http, calls } = tracked(keyClient({ en: ["a"], fr: ["a"] }));
+  const result = await runFrOverEn(http);
+  assert.equal(result.status, "pass", result.message);
+  assert.ok(
+    calls.every(
+      (c) => c.table !== "sys_choice" && c.table !== "sys_translated_text",
+    ),
+  );
+});
+
+test("hidden app tables turn a pass into a warn (GA-3)", async () => {
+  const result = await runFrOverEn(
+    unscopedClient({
+      choices: [
+        ["en", "x_acme_app_task", "state", "1"],
+        ["fr", "x_acme_app_task", "state", "1"],
+      ],
+      totalCounts: { sys_db_object: 5 },
+    }),
+  );
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /sys_db_object read was security-trimmed/);
 });
