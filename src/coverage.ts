@@ -53,17 +53,18 @@ const SKIP_WORDING =
   /^Skipped\b|\bwas skipped\b|\bskipping\b|\bnothing to verify\b|^No credentials configured\b|\binsufficient rights\b/i;
 
 /**
- * Wording of the row an opt-in check returns while its option is unset, or a
- * check returns when it does not apply to the run (auth-readiness under a
- * non-basic auth kind): it passes, but it read nothing.
+ * Wording of the row a check returns when it is opt-in and its option is
+ * unset, when it does not apply to the run, or when its plugin tables are not
+ * installed: it passes, but it read nothing.
  */
 const OFF_WORDING =
-  /\b(?:not configured|does not apply)\b.*\bnothing was read\.$/s;
+  /\b(?:not configured|not installed|does not apply)\b.*\bnothing was read\.$/s;
 
 /**
  * Whether `row` shows its check executing its reads. Runner and baseline rows,
  * `error` rows (the read failed, so nothing was examined) and skip rows
- * (`needs`, a `warn` worded as a skip, or an opt-in check that is off) do not.
+ * (`needs`, a `warn` worded as a skip, an opt-in check that is off, or a
+ * check whose plugin is not installed) do not.
  */
 export function rowExamines(row: CheckResult): boolean {
   if (row.kind !== undefined && row.kind !== "check") return false;

@@ -341,6 +341,8 @@ const DATA = {
   sys_transform_map: [],
   sys_hub_flow: [],
   sys_hub_action_type_definition: [],
+  // No AI agents in the demo app (ai-artifacts).
+  sn_aia_agent: [],
   sys_transform_script: [],
   sys_cors_rule: [],
   sys_scope_privilege: [],

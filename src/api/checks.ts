@@ -76,6 +76,7 @@ export {
   flowHygiene,
   authReadiness,
   storeReadiness,
+  aiArtifacts,
   testDrift,
 } from "../checks/index.js";
 export {

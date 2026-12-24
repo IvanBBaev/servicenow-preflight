@@ -534,6 +534,11 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "ai-artifacts": {
+          "description": "AI agents in scope have an invocation ACL, run as the caller, use no script tools and are not unreviewed build-agent output.",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -1156,6 +1161,14 @@
           ]
         },
         "store-readiness": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "ai-artifacts": {
           "type": "string",
           "enum": [
             "fail",

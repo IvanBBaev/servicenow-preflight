@@ -93,6 +93,13 @@ test("only rows of a check that executed its reads examine", () => {
     false,
     "a check that does not apply to the run",
   );
+  const absent =
+    "X tables not installed on the instance (x_table not found) — skipped; nothing was read.";
+  assert.equal(
+    rowExamines({ name: "a", status: "pass", message: absent }),
+    false,
+    "a check whose plugin is not installed",
+  );
 });
 
 test("examinedTables unions tables and optional tables of executed checks", () => {

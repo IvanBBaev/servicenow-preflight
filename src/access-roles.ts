@@ -17,6 +17,9 @@
  * entry here, or an entry outlives every reader.
  */
 export const ROLE_HINTS: Readonly<Record<string, readonly string[]>> = {
+  sn_aia_agent: ["(not yet read on an instance)"],
+  sn_aia_agent_config: ["(not yet read on an instance)"],
+  sn_aia_agent_tool_m2m: ["(not yet read on an instance)"],
   sp_page: ["sp_admin"],
   sp_widget: ["sp_admin"],
   sys_alias: ["connection_admin", "credential_admin"],

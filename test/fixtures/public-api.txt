@@ -71,6 +71,7 @@
 ./checks type SeverityPolicy
 ./checks value aclOutOfScope
 ./checks value aclRoleSanity
+./checks value aiArtifacts
 ./checks value applyPolicy
 ./checks value atfEnablement
 ./checks value atfRun

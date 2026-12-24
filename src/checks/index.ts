@@ -50,6 +50,7 @@ import { transformMapCoalesce } from "./transform-map-coalesce.js";
 import { flowHygiene } from "./flow-hygiene.js";
 import { authReadiness } from "./auth-readiness.js";
 import { storeReadiness } from "./store-readiness.js";
+import { aiArtifacts } from "./ai-artifacts.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -102,6 +103,7 @@ export { transformMapCoalesce } from "./transform-map-coalesce.js";
 export { flowHygiene } from "./flow-hygiene.js";
 export { authReadiness } from "./auth-readiness.js";
 export { storeReadiness } from "./store-readiness.js";
+export { aiArtifacts } from "./ai-artifacts.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -236,4 +238,5 @@ export const defaultChecks: Check[] = [
   flowHygiene,
   authReadiness,
   storeReadiness,
+  aiArtifacts,
 ];
