@@ -282,7 +282,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only when every field map of that map was read. A security-trimmed map or
   field map read fails, and a zero-row read without a pre-trim count warns.
   Messages carry map and field names, never script text. A new blocker:
-  it can fail runs that passed before. The default suite now has 49 checks.
+  it can fail runs that passed before.
+- **`flow-hygiene` check** (F-C-17) — reads every Flow Designer flow,
+  subflow and template (`sys_hub_flow`) and custom action
+  (`sys_hub_action_type_definition`) in scope, active or not. A `draft`
+  flow, subflow or action (never published, so it does not run on the
+  target) fails. A published flow or action that is inactive, and a flow
+  whose Run As is System (`run_as=system`, which bypasses the triggering
+  user's ACLs), warn. A status, state, active flag or `run_as` that is empty
+  or not a known value (`draft` / `published`, `system` / `user`) is
+  reported as unverified and is never treated as published or as a user.
+  Snapshot rows are skipped; whether a published snapshot exists is
+  approximated by the status. A security-trimmed read fails and a zero-row
+  read without a pre-trim count warns. Messages carry flow and action names,
+  never their definitions. Mostly advisory, but a draft fails: it can fail
+  runs that passed before. The default suite now has 50 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

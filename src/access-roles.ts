@@ -36,6 +36,8 @@ export const ROLE_HINTS: Readonly<Record<string, readonly string[]>> = {
   sys_db_object: ["itil", "delegated_developer", "atf_test_designer"],
   sys_dictionary: ["personalize_dictionary"],
   sys_documentation: ["personalize_dictionary"],
+  sys_hub_action_type_definition: ["(not yet read on an instance)"],
+  sys_hub_flow: ["(not yet read on an instance)"],
   sys_metadata: [],
   sys_metadata_link: [],
   sys_plugins: ["upgrade_admin"],

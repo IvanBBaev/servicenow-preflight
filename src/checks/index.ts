@@ -47,6 +47,7 @@ import { scriptedRestVersioning } from "./scripted-rest-versioning.js";
 import { beforeBrRecursion } from "./before-br-recursion.js";
 import { onchangeIsloading } from "./onchange-isloading.js";
 import { transformMapCoalesce } from "./transform-map-coalesce.js";
+import { flowHygiene } from "./flow-hygiene.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -96,6 +97,7 @@ export { scriptedRestVersioning } from "./scripted-rest-versioning.js";
 export { beforeBrRecursion } from "./before-br-recursion.js";
 export { onchangeIsloading } from "./onchange-isloading.js";
 export { transformMapCoalesce } from "./transform-map-coalesce.js";
+export { flowHygiene } from "./flow-hygiene.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -227,4 +229,5 @@ export const defaultChecks: Check[] = [
   beforeBrRecursion,
   onchangeIsloading,
   transformMapCoalesce,
+  flowHygiene,
 ];

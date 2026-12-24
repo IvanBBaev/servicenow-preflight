@@ -95,6 +95,7 @@
 ./checks value effectiveFindings
 ./checks value findCheck
 ./checks value findingId
+./checks value flowHygiene
 ./checks value hardcodedIdentifiers
 ./checks value i18nCompleteness
 ./checks value inactiveArtifacts

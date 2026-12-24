@@ -78,7 +78,7 @@ test("certification rule ids look like CHECKLIST headings", () => {
 
 test("describeChecks covers the default suite in order", () => {
   const described = describeChecks(defaultChecks);
-  assert.equal(described.length, 49);
+  assert.equal(described.length, 50);
   assert.deepEqual(
     described.map((d) => d.name),
     defaultChecks.map((c) => c.name),

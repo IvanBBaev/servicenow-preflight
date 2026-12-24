@@ -73,6 +73,7 @@ export {
   beforeBrRecursion,
   onchangeIsloading,
   transformMapCoalesce,
+  flowHygiene,
   testDrift,
 } from "../checks/index.js";
 export {

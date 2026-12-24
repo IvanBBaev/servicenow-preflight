@@ -334,6 +334,8 @@ const DATA = {
   sys_ui_script: [],
   sys_ui_policy: [],
   sys_transform_map: [],
+  sys_hub_flow: [],
+  sys_hub_action_type_definition: [],
   sys_transform_script: [],
   sys_cors_rule: [],
   sys_scope_privilege: [],
