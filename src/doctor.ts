@@ -27,6 +27,11 @@ import { lookup as dnsLookup } from "node:dns/promises";
 
 import { connectivityAuth } from "./checks/connectivity-auth.js";
 import {
+  BASIC_AUTH_PROPERTIES,
+  BASIC_AUTH_ROLE,
+  enforcementPassed,
+} from "./basic-auth.js";
+import {
   SnAuthError,
   SnError,
   SnHttpError,
@@ -67,15 +72,9 @@ export interface DoctorOptions {
   now?: () => Date;
 }
 
-/** The role that exempts a basic-auth account from the API restriction. */
-export const BASIC_AUTH_ROLE = "snc_basic_auth_api_access";
-
-/** Basic-auth restriction properties (names unverified, see the module doc). */
-export const BASIC_AUTH_PROPERTIES = {
-  active: "glide.authenticate.basic_auth.restriction.active",
-  enforce: "glide.authenticate.basic_auth.restriction.enforce",
-  enforcementDate: "glide.authenticate.basic_auth.restriction.enforcement_date",
-} as const;
+// The restriction's names live in basic-auth.ts, shared with the
+// auth-readiness check; re-exported here for the public API.
+export { BASIC_AUTH_PROPERTIES, BASIC_AUTH_ROLE };
 
 /** A progress id no CI/CD run has; the probe only needs the API to answer. */
 const CICD_PROBE = "/api/sn_cicd/progress/00000000000000000000000000000000";
@@ -428,18 +427,6 @@ function exemption(facts: AccountFacts): string | undefined {
 }
 
 const GRANT_EXEMPTION = `Grant the account the ${BASIC_AUTH_ROLE} role or mark it Web Service Access Only, or ${OAUTH_ADVICE.charAt(0).toLowerCase()}${OAUTH_ADVICE.slice(1)}`;
-
-/**
- * Whether a `YYYY-MM-DD…` enforcement date is today or earlier (UTC). An
- * unparseable date proves nothing and counts as not passed.
- */
-function enforcementPassed(date: string | undefined, now: Date): boolean {
-  const day = /^(\d{4}-\d{2}-\d{2})(?:$|[ T])/.exec(date ?? "")?.[1];
-  if (day === undefined || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
-    return false;
-  }
-  return day <= now.toISOString().slice(0, 10);
-}
 
 function basicAuthRow(
   accountFacts: (ctx: PreflightContext) => Promise<AccountFacts>,

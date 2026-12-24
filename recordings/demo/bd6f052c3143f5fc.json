@@ -1,0 +1,27 @@
+{
+  "key": {
+    "method": "GET",
+    "path": "/api/now/table/sys_properties",
+    "query": {
+      "sysparm_fields": "name,value,sys_id",
+      "sysparm_limit": "1000",
+      "sysparm_offset": "0",
+      "sysparm_query": "nameINglide.authenticate.basic_auth.restriction.active,glide.authenticate.basic_auth.restriction.enforce,glide.authenticate.basic_auth.restriction.enforcement_date^ORDERBYsys_id"
+    }
+  },
+  "status": 200,
+  "statusText": "OK",
+  "headers": {
+    "content-type": "application/json",
+    "x-total-count": "1"
+  },
+  "body": {
+    "result": [
+      {
+        "name": "glide.authenticate.basic_auth.restriction.active",
+        "value": "false",
+        "sys_id": "de000000000000000000000000000024"
+      }
+    ]
+  }
+}

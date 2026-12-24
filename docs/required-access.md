@@ -3,7 +3,7 @@
 
 # Required read access — least-privilege recipe
 
-holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **63 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
+holdshort only **reads** through the Table API, except `atf-run`, which starts ATF suites through the CI/CD API. The default suite reads **64 tables**; this page lists them per check and per table, so you can give a CI account exactly that and nothing more. The lists come from the code (each check's `meta.tables`, pinned by a test against the reads it actually makes), so they cannot drift.
 
 ## Recipe
 
@@ -72,6 +72,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `onchange-isloading`       | scope                 | `sys_script_client`, `sys_scope`                                                                                                                                                                           |
 | `transform-map-coalesce`   | scope                 | `sys_transform_map`, `sys_transform_entry`, `sys_dictionary`, `sys_db_object`, `sys_scope`                                                                                                                 |
 | `flow-hygiene`             | scope                 | `sys_hub_flow`, `sys_hub_action_type_definition`, `sys_scope`                                                                                                                                              |
+| `auth-readiness`           | ALWAYS                | `sys_properties`, `sys_user`, `sys_user_has_role`                                                                                                                                                          |
 
 `sys_scope` is read by every scope-filtered check: the configured `scope` is resolved there once per run.
 
@@ -103,7 +104,7 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_metadata`                   | `connection-credentials`                                                                                                                                                     | none table-specific (`*` ACLs → `admin`)           |
 | `sys_metadata_link`              | `connection-credentials`                                                                                                                                                     | none table-specific (`*` ACLs → `admin`)           |
 | `sys_plugins`                    | `scoped-app-deps`                                                                                                                                                            | `upgrade_admin`                                    |
-| `sys_properties`                 | `atf-enablement`, `property-privacy`, `platform-release`                                                                                                                     | `upgrade_admin`                                    |
+| `sys_properties`                 | `atf-enablement`, `property-privacy`, `platform-release`, `auth-readiness`                                                                                                   | `upgrade_admin`                                    |
 | `sys_public`                     | `public-pages`                                                                                                                                                               | none table-specific (`*` ACLs → `admin`)           |
 | `sys_remote_update_set`          | `remote-set-preview`                                                                                                                                                         | `update_set_previewer`, `update_set_admin`         |
 | `sys_repo_config`                | `source-control-branch`                                                                                                                                                      | not yet read on an instance                        |
@@ -132,8 +133,9 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 | `sys_update_preview_problem`     | `remote-set-preview`                                                                                                                                                         | `update_set_previewer`, `update_set_admin`         |
 | `sys_update_set`                 | `update-set-state`, `default-set-leakage`, `update-set-collisions`, `update-set-data-records`                                                                                | `update_set_picker`, `update_set_admin`            |
 | `sys_update_xml`                 | `update-set-state`, `default-set-leakage`, `update-set-collisions`, `update-set-data-records`                                                                                | `update_set_previewer`, `update_set_admin`         |
-| `sys_user`                       | `connectivity-auth`, `notification-recipients`                                                                                                                               | `public`                                           |
+| `sys_user`                       | `connectivity-auth`, `notification-recipients`, `auth-readiness`                                                                                                             | `public`                                           |
 | `sys_user_group`                 | `notification-recipients`                                                                                                                                                    | not yet read on an instance                        |
+| `sys_user_has_role`              | `auth-readiness`                                                                                                                                                             | not yet read on an instance                        |
 | `sys_user_role`                  | `acl-role-sanity`, `role-containment`                                                                                                                                        | `role_viewer`                                      |
 | `sys_user_role_contains`         | `role-containment`                                                                                                                                                           | none table-specific (`*` ACLs → `admin`)           |
 | `sys_ws_definition`              | `rest-endpoint-security`, `scripted-rest-versioning`                                                                                                                         | `web_service_admin`                                |
@@ -145,4 +147,4 @@ Shortcut: the out-of-box roles in the table below held a read ACL on each table 
 
 ## Extra reads by `doctor`
 
-`doctor` also reads `sys_user_has_role` to check the account's basic-auth exemption. Without that access the row warns ("ask an admin to confirm") instead of failing; no check needs it.
+`doctor` also reads to check the account's basic-auth exemption. Without that access the row warns ("ask an admin to confirm") instead of failing; no check needs it.

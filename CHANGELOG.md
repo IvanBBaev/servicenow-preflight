@@ -296,7 +296,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   approximated by the status. A security-trimmed read fails and a zero-row
   read without a pre-trim count warns. Messages carry flow and action names,
   never their definitions. Mostly advisory, but a draft fails: it can fail
-  runs that passed before. The default suite now has 50 checks.
+  runs that passed before.
+- **`auth-readiness` check** (F-C-27) — tells CI before ServiceNow's
+  basic-auth API restriction is enforced whether the run's basic-auth user
+  will keep working. It reads
+  `glide.authenticate.basic_auth.restriction.active`, `.enforce` and
+  `.enforcement_date`, then the user by `user_name`
+  (`sys_user.web_service_access_only`) and its `snc_basic_auth_api_access`
+  grant (`sys_user_has_role`). A restriction that is enforcing (or whose
+  enforcement date has passed), active in tracking mode (the message names
+  the enforcement day) or unreadable warns unless the user is Web Service
+  Access Only, holds the role or the run presents a TOTP one-time password.
+  Any other auth kind passes and reads nothing, and a restriction whose
+  `active` switch reads `false` passes. An unreadable property, an absent,
+  duplicate or trimmed user row and an unreadable flag or role read warn,
+  never pass. A replay warns too: a recording does not keep how the run
+  authenticated. The password is never read and the user name is never shown.
+  Advisory — never fails. `doctor` now takes the restriction's names from
+  the same module. The default suite now has 51 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the

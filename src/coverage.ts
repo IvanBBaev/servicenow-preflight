@@ -53,10 +53,12 @@ const SKIP_WORDING =
   /^Skipped\b|\bwas skipped\b|\bskipping\b|\bnothing to verify\b|^No credentials configured\b|\binsufficient rights\b/i;
 
 /**
- * Wording of the row an opt-in check returns while its option is unset: it
- * passes, but it read nothing.
+ * Wording of the row an opt-in check returns while its option is unset, or a
+ * check returns when it does not apply to the run (auth-readiness under a
+ * non-basic auth kind): it passes, but it read nothing.
  */
-const OFF_WORDING = /\bnot configured\b.*\bnothing was read\.$/s;
+const OFF_WORDING =
+  /\b(?:not configured|does not apply)\b.*\bnothing was read\.$/s;
 
 /**
  * Whether `row` shows its check executing its reads. Runner and baseline rows,

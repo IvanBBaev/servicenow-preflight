@@ -450,5 +450,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A flow, subflow or action is draft only, or a read was security-trimmed.",
     "warn": "A published flow or action is inactive, a flow runs as System, a status, active flag or run_as is unknown, no scope set, or an ambiguous read.",
     "pass": "Every flow and action in scope is published and active and no flow runs as System, or the scope ships none."
+  },
+  {
+    "code": "51",
+    "name": "auth-readiness",
+    "tag": "ALWAYS",
+    "desc": "A basic-auth run's user is exempt from the basic-auth API restriction (Web Service Access Only, a TOTP one-time password, or snc_basic_auth_api_access), or the restriction is off; other auth kinds pass. Advisory — never fails.",
+    "fail": "Never — basic-auth readiness stays advisory.",
+    "warn": "The restriction is enforcing, active in tracking mode or unreadable and the user is not shown to be exempt, the user's exemption cannot be confirmed, or the run is a replay (a recording does not keep the auth kind).",
+    "pass": "The run does not use basic auth, the restriction is off, or the integration user is exempt."
   }
 ];

@@ -482,29 +482,63 @@ export interface BuildInfo {
   read: TableQueryResult;
 }
 
+/** What {@link readProperties} found. */
+export interface PropertyRead {
+  /**
+   * Each requested property the read returned, by name: its trimmed value,
+   * or `undefined` when the row came back without a readable `value` (a
+   * field ACL stripped it). A property with no row is absent from the map.
+   */
+  values: Map<string, string | undefined>;
+  /** The raw read, for zero-row / security-trim triage by the caller. */
+  read: TableQueryResult;
+}
+
+/**
+ * Read the named `sys_properties` rows in one query built with the validated
+ * {@link inClause} (SR-1); a name outside the identifier charset throws, so
+ * the caller fails closed. Rows whose name was not requested are ignored. A
+ * readable value is never replaced by an unreadable or blank one. Errors
+ * propagate.
+ */
+export async function readProperties(
+  client: SnClient,
+  names: readonly string[],
+): Promise<PropertyRead> {
+  const read = await client.table(PROPERTIES_TABLE).queryWithMeta({
+    sysparm_query: inClause("name", names),
+    sysparm_fields: "name,value",
+  });
+  const wanted = new Set(names);
+  const values = new Map<string, string | undefined>();
+  for (const row of read.rows) {
+    const name = str(row.name);
+    if (!wanted.has(name)) continue;
+    const raw = row.value;
+    const value =
+      typeof raw === "string" || typeof raw === "number" ? str(raw) : undefined;
+    if (values.get(name) && !value) continue;
+    values.set(name, value);
+  }
+  return { values, read };
+}
+
 /**
  * Read `glide.buildname` and `glide.war` from `sys_properties` in one query
- * built with the validated {@link inClause} (SR-1). Blank values count as
- * absent. Errors propagate: the sync swallows them (best-effort capture), the
+ * ({@link readProperties}). Blank or unreadable values count as absent.
+ * Errors propagate: the sync swallows them (best-effort capture), the
  * `platform-release` check maps them to a verdict.
  */
 export async function readBuildInfo(client: SnClient): Promise<BuildInfo> {
-  const read = await client.table(PROPERTIES_TABLE).queryWithMeta({
-    sysparm_query: inClause("name", [BUILD_NAME_PROPERTY, WAR_PROPERTY]),
-    sysparm_fields: "name,value",
-  });
-  const values = new Map<string, string>();
-  for (const row of read.rows) {
-    const name = str(row.name);
-    if (name !== BUILD_NAME_PROPERTY && name !== WAR_PROPERTY) continue;
-    const value = str(row.value);
-    if (value) values.set(name, value);
-  }
+  const { values, read } = await readProperties(client, [
+    BUILD_NAME_PROPERTY,
+    WAR_PROPERTY,
+  ]);
   const info: BuildInfo = { read };
   const buildName = values.get(BUILD_NAME_PROPERTY);
   const war = values.get(WAR_PROPERTY);
-  if (buildName !== undefined) info.buildName = buildName;
-  if (war !== undefined) info.war = war;
+  if (buildName) info.buildName = buildName;
+  if (war) info.war = war;
   return info;
 }
 

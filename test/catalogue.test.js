@@ -42,12 +42,13 @@ test("only the ATF checks run serially", () => {
   ]);
 });
 
-test("advisory checks are the fifteen that never fail on a finding", () => {
+test("advisory checks are the sixteen that never fail on a finding", () => {
   const advisory = defaultChecks
     .filter((check) => check.meta?.severity === "advisory")
     .map((check) => check.name)
     .sort();
   assert.deepEqual(advisory, [
+    "auth-readiness",
     "certificate-expiry",
     "hardcoded-identifiers",
     "inactive-artifacts",
@@ -78,7 +79,7 @@ test("certification rule ids look like CHECKLIST headings", () => {
 
 test("describeChecks covers the default suite in order", () => {
   const described = describeChecks(defaultChecks);
-  assert.equal(described.length, 50);
+  assert.equal(described.length, 51);
   assert.deepEqual(
     described.map((d) => d.name),
     defaultChecks.map((c) => c.name),

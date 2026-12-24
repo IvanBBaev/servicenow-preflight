@@ -49,6 +49,11 @@ const DATA = {
     },
     { sys_id: id(0x22), name: "sn_atf.runner.enabled", value: "true" },
     {
+      sys_id: id(0x24),
+      name: "glide.authenticate.basic_auth.restriction.active",
+      value: "false",
+    },
+    {
       sys_id: id(0x23),
       name: `${DEMO_SCOPE}.page_size`,
       type: "integer",

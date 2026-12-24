@@ -70,7 +70,7 @@ npx holdshort demo
 ✗ table-crud-acl: 1 table(s) lack an active table-level ACL for every CRUD operation: x_demo_app_task (no delete ACL).
 ! log-leftovers: 1 log leftover(s) in 1 artifact(s): Highlight urgent (script:3, console). Use jslog() on the client, gs.info/gs.warn on the server, and remove debug alert() calls.
 
-41 passed, 6 warnings, 3 failed
+41 passed, 7 warnings, 3 failed
 ```
 
 <!-- demo-sample:end -->
@@ -106,11 +106,11 @@ See [`init`](docs/cli.md#scaffold-a-project-init),
 
 ## What it checks
 
-<!-- check-count -->50 checks ship in the default suite.
+<!-- check-count -->51 checks ship in the default suite.
 
 | Area                   | Checks                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instance and access    | `instance-url-configured`, `connectivity-auth`, `remote-set-preview`, `atf-enablement`, `platform-release`, `certificate-expiry`                                                                                                                                                                          |
+| Instance and access    | `instance-url-configured`, `connectivity-auth`, `remote-set-preview`, `atf-enablement`, `platform-release`, `certificate-expiry`, `auth-readiness`                                                                                                                                                        |
 | Update sets            | `update-set-state`, `default-set-leakage`, `update-set-collisions`, `update-set-data-records`, `source-control-branch`                                                                                                                                                                                    |
 | Tests and dependencies | `atf-run`, `atf-test-quality`, `scoped-app-deps`                                                                                                                                                                                                                                                          |
 | Translations           | `i18n-completeness`                                                                                                                                                                                                                                                                                       |

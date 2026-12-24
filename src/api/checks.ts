@@ -74,6 +74,7 @@ export {
   onchangeIsloading,
   transformMapCoalesce,
   flowHygiene,
+  authReadiness,
   testDrift,
 } from "../checks/index.js";
 export {

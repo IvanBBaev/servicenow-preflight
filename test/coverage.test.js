@@ -86,6 +86,13 @@ test("only rows of a check that executed its reads examine", () => {
     false,
     "an opt-in check that is off",
   );
+  const notApplicable =
+    "Run authenticates with oauth; the basic-auth restriction does not apply — nothing was read.";
+  assert.equal(
+    rowExamines({ name: "a", status: "pass", message: notApplicable }),
+    false,
+    "a check that does not apply to the run",
+  );
 });
 
 test("examinedTables unions tables and optional tables of executed checks", () => {
