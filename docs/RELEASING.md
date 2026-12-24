@@ -120,7 +120,7 @@ the ancestry guard requires `main`, and the 0.x guard refuses the version.
 ## The `servicenow-preflight` → `holdshort` rename (RR-N1, OD-1)
 
 Up to 0.5.0 the package was published as `servicenow-preflight`; from
-`1.0.0-rc.1` it is published as `holdshort`. The GitHub repository, its Pages
+`1.0.0-rc.2` it is published as `holdshort`. The GitHub repository, its Pages
 URL (and so the schema `$id`s), the CI template file names, the bin launcher
 file and the `SNPF_*` variables keep their names. The `servicenow-preflight`
 and `snpf` bins stay through 1.x.
@@ -155,7 +155,7 @@ name needs these owner steps, in order:
    releases after 1.x.
 
 4. **Marketplace.** The Action's `name:` is now `holdshort`; re-check the
-   Marketplace listing after the first `v1.0.0-rc.1` tag.
+   Marketplace listing after the first published release.
 
 An explicit Action input `version: 0.5.0` no longer resolves (the Action now
 runs `holdshort@<version>`); 0.5.0 users pin the old Action ref instead.

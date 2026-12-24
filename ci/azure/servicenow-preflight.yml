@@ -19,7 +19,7 @@
 parameters:
   - name: version
     type: string
-    default: 1.0.0-rc.1
+    default: 1.0.0-rc.2
   - name: registry
     type: string
     default: https://registry.npmjs.org/

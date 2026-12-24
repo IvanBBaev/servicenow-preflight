@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-24
+
+The first release candidate meant for npm. `1.0.0-rc.1` was tagged but never
+published to npm, so the changes since `0.5.0` are this section and the
+`1.0.0-rc.1` section below it.
+
 ### Added
 
 - **`dictionary` fixture for `createFakeSnClient`** (GA-4) — an optional list of
@@ -2319,6 +2325,7 @@ validate` follows the same rule. JSON configs are unaffected, and a
 - Initial preflight check suite, auto-paginating Table API client, and the
   `sync` / `run` / `drift` CLI over the `runPreflight` library API.
 
-[Unreleased]: https://github.com/IvanBBaev/servicenow-preflight/compare/v1.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/IvanBBaev/servicenow-preflight/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/IvanBBaev/servicenow-preflight/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/IvanBBaev/servicenow-preflight/compare/v0.5.0...v1.0.0-rc.1
 [0.5.0]: https://github.com/IvanBBaev/servicenow-preflight/releases/tag/v0.5.0

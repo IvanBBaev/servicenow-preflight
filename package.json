@@ -1,6 +1,6 @@
 {
   "name": "holdshort",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "Holdshort — pre-deployment preflight checks for ServiceNow: validate a target instance and your changes before you ship.",
   "license": "MIT",
   "author": "Ivan Baev <ivanbbaev@gmail.com>",
