@@ -54,6 +54,7 @@ export const ROLE_HINTS: Readonly<Record<string, readonly string[]>> = {
   sys_security_acl: ["access_control_read_admin"],
   sys_security_acl_role: ["access_control_read_admin"],
   sys_store_app: ["sn_appclient.app_client_user"],
+  sys_transform_entry: ["(not yet read on an instance)"],
   sys_transform_map: ["import_transformer"],
   sys_transform_script: ["import_transformer"],
   sys_translated: [],

@@ -65,6 +65,7 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "4.10":
     "Remove empty/commented Fix Scripts & duplicate-named Script Includes",
   "5.1": "Remove mobile Application Menus & Modules from non-mobile apps",
+  "5.2": "Transform Maps have a Coalesce and safe choice actions",
   "5.5": "Modules have roles",
   "6.1": "All tables namespaced",
   "6.2": 'Scheduled Jobs have empty "Run as"',

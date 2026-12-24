@@ -130,6 +130,7 @@
 ./checks value tableCrudAcl
 ./checks value tableNamespace
 ./checks value testDrift
+./checks value transformMapCoalesce
 ./checks value uiActionGating
 ./checks value uiPageAcl
 ./checks value updateSetCollisions

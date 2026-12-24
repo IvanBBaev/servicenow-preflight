@@ -72,6 +72,7 @@ export {
   scriptedRestVersioning,
   beforeBrRecursion,
   onchangeIsloading,
+  transformMapCoalesce,
   testDrift,
 } from "../checks/index.js";
 export {

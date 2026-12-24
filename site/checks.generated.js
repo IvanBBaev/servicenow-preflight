@@ -432,5 +432,14 @@ window.PREFLIGHT_CHECKS = [
     "fail": "The client script read was security-trimmed.",
     "warn": "An onChange client script that does not return early on isLoading or has fewer than four parameters, no scope, an ambiguous zero-row read, or a script that could not be judged.",
     "pass": "Every active onChange client script in scope guards isLoading first, or the scope ships none."
+  },
+  {
+    "code": "49",
+    "name": "transform-map-coalesce",
+    "tag": "scope",
+    "desc": "Every active Transform Map in scope has a coalesce field map, and no reference or choice field map uses choice_action=create.",
+    "fail": "A transform map has no coalesce field map, or the map or field map read was security-trimmed.",
+    "warn": "A map coalesces only in its script, a coalesce, target type or choice action could not be confirmed, a reference or choice field map uses choice_action=create, no scope set, or an ambiguous read.",
+    "pass": "Every active transform map in scope coalesces and no reference or choice field map creates records, or the scope ships none."
   }
 ];

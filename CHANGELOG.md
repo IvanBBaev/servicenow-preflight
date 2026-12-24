@@ -265,7 +265,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script with no readable onChange function and an unterminated literal warn
   and never pass; a trimmed read fails. Script scans gain an optional
   body-level rule (`ScanOptions.inspectBody`), and `CLIENT_SCRIPTS` is
-  exported from the scanner. The default suite now has 48 checks.
+  exported from the scanner.
+- **`transform-map-coalesce` check** (F-C-18, rule 5.2) — fails when an
+  active Transform Map in scope (`sys_transform_map`) has no field map
+  (`sys_transform_entry`) with Coalesce set, so every import inserts and a
+  re-run duplicates the target records. A map whose run script mentions
+  `coalesce` in its code (comments and strings do not count) only warns:
+  confirm it manually. A reference or choice field map whose Choice action
+  is `create` warns, since it creates referenced or choice records for
+  values it cannot match. `create` is the platform default on every field
+  map and only acts on reference and choice targets, so the target field's
+  type is looked up in `sys_dictionary` on the target table and the tables
+  it extends (`sys_db_object.super_class`); a type, coalesce value or choice
+  action that cannot be read is reported as unconfirmed and never passes.
+  Field maps are read in chunks of map sys_ids; "no coalesce" is reported
+  only when every field map of that map was read. A security-trimmed map or
+  field map read fails, and a zero-row read without a pre-trim count warns.
+  Messages carry map and field names, never script text. A new blocker:
+  it can fail runs that passed before. The default suite now has 49 checks.
 - **`run --plan` and `run --max-requests <n>`** (N-29) — `--plan` prints
   what the run would do and makes no request: each check runs, skips (a run
   input it needs is not set) or is not selected (`--only`, `--skip`, the
