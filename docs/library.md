@@ -13,7 +13,7 @@ Everything else is on a subpath ([src/api/](../src/api/)):
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `holdshort/checks`   | Every bundled check, the registry, findings helpers (`MAX_FINDINGS`, `capFindings`), the catalogue, `doctorChecks`, severity policy, incremental selection (`planIncremental`, …). |
 | `holdshort/http`     | The client, its errors and types, encoded-query helpers (`eq`, `inClause`, `resolveScope`, …), `resolveAuthFromEnv` / `resolveTlsFromEnv`.                                         |
-| `holdshort/report`   | `toEnvelope` / `formatJson`, JUnit, SARIF, Markdown, GitHub annotations, the baseline, tracing and timings.                                                                        |
+| `holdshort/report`   | `toEnvelope` / `formatJson`, every other report format, the coverage summary, the release seal, control mapping, the baseline, tracing and timings.                                |
 | `holdshort/state`    | Instance registry, state manifests, `syncManifest`, `runDrift` (the `drift` gate as a report), drift and promotion checks.                                                         |
 | `holdshort/testing`  | `createFakeSnClient`, `createReplayClient`, `readRecording`.                                                                                                                       |
 | `holdshort/internal` | Helpers shared by the CLI and the checks. **No semver promise.**                                                                                                                   |

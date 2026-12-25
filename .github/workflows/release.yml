@@ -198,6 +198,11 @@ jobs:
             echo "::error::Could not read the latest dist-tag of $NAME from the registry."
             exit 1
           fi
+          # A re-run after this version reached npm; the publish step decides.
+          if [ "$LATEST" = "$PKG" ]; then
+            echo "$PKG is already latest."
+            exit 0
+          fi
           if ! node -e '
             const core = (v) => v.split("+")[0].split("-")[0].split(".").map(Number);
             const [pkg, latest] = process.argv.slice(1);
@@ -244,6 +249,9 @@ jobs:
       # OPS-14: a dry run adds `--dry-run` and gets no token; the output, with
       # the tarball listing, is kept in $RUNNER_TEMP/npm-publish.log (outside
       # the checkout) for the artifact step below.
+      # A version cannot be published twice, so a re-run after npm accepted it
+      # (say, a later step failed) skips the publish when the registry serves
+      # these exact bytes, and stops when it serves others.
       - name: Publish to npm
         run: |
           set -o pipefail
@@ -260,11 +268,22 @@ jobs:
             set -- --dry-run
             echo "Dry run: checking $TARBALL for dist-tag $DIST_TAG, publishing nothing"
           else
+            NAME="$(node -p "require('./package.json').name")"
+            PUBLISHED="$(npm view "$NAME@$PKG" dist.integrity 2> /dev/null || true)"
+            if [ -n "$PUBLISHED" ]; then
+              if [ "$PUBLISHED" = "$INTEGRITY" ]; then
+                echo "::notice::$NAME@$PKG is already on npm with this tarball's integrity; not publishing again."
+                exit 0
+              fi
+              echo "::error::$NAME@$PKG is already on npm with other content ($PUBLISHED, not $INTEGRITY). Release a new version."
+              exit 1
+            fi
             set --
             echo "Publishing $TARBALL with dist-tag $DIST_TAG"
           fi
           npm publish "$TARBALL" --ignore-scripts --provenance --access public --tag "$DIST_TAG" "$@" 2>&1 | tee "${RUNNER_TEMP:-.}/npm-publish.log"
         env:
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
           # OIDC Trusted Publishing is the intended long-term auth path. Keep
           # NODE_AUTH_TOKEN until npmjs.com Trusted Publishing is configured for
           # this repo/workflow — the two changes must land together. DELETE this

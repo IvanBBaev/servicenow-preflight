@@ -193,10 +193,10 @@
           </div>
           <h2>The <span data-check-count>fifty-three</span> checks</h2>
           <p>
-            Gates 01–02, 05 and 06 board on credentials alone. The rest stay
+            A few gates board on credentials alone. Most stay
             <b style="color: var(--amberdim)">ON HOLD</b> until you supply their
-            inputs — they never depart unchecked. Select a gate for the full
-            read-out.
+            inputs, such as your app's scope or an update set. Select a gate for
+            the full read-out.
           </p>
         </div>
 
@@ -234,14 +234,14 @@
               <div class="st hold">
                 <span class="dot"></span><span class="word">HOLD</span>
                 <span class="meaning"
-                  >Advisory (warn) — not configured, unreachable, or a soft
-                  flag. <b>Never fails the run.</b></span
+                  >Advisory (warn) — an input is missing, or a soft flag. <b>Never fails the run.</b></span
                 >
               </div>
               <div class="st denied">
                 <span class="dot"></span><span class="word">DENIED</span>
                 <span class="meaning"
-                  >A real problem (fail) that should block the deploy.
+                  >A real problem (fail), or an instance that could not be read
+                  (error).
                   <b>Fails the run.</b></span
                 >
               </div>

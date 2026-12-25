@@ -184,6 +184,9 @@ runs:
           cli+=(--output "sarif=$sarif")
         fi
 
+        # A report left by an earlier use of this action in the same job must
+        # not pass for this run's when the CLI stops before writing one.
+        rm -f "$json" "$SNPF_ACTION_TEMP/snpf.sarif"
         npx --yes --registry="$SNPF_ACTION_REGISTRY" --package "$package" holdshort "${cli[@]}"
         code=$?
         {

@@ -135,7 +135,7 @@ docs site.
 | `0`   | No check failed or errored.                                                                 |
 | `1`   | A check failed or errored (or warned, under `--fail-on warn`) — the release is blocked.     |
 | `2`   | Usage error: a bad flag, an invalid config, registry or manifest — caught before any check. |
-| `3`   | The tool could not run (network, unreadable file, crash) — safe for CI to retry.            |
+| `3`   | The tool could not run (network, unreadable file, crash), or `--max-requests` ran out.      |
 | `130` | Interrupted with Ctrl-C; the report of what ran is still printed.                           |
 
 | `--format` | Output                                                             |

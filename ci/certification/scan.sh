@@ -44,14 +44,20 @@ advisories=0
 tc_xml=""
 
 # --- Resolve the file list ---------------------------------------------------
+# core.quotePath=false: git otherwise prints a non-ASCII path quoted and escaped,
+# and the file would never be scanned.
+FILES=""
+SCAN_ALL=true
 if [ "${#PATHS[@]}" -gt 0 ]; then
   FILES=$(printf '%s\n' "${PATHS[@]}")
 elif [ -n "$DIFF_BASE" ]; then
-  FILES=$(git diff --name-only "$DIFF_BASE"...HEAD -- '*.xml' '*.js' 2>/dev/null || true)
+  # A diff with no artifact in it leaves nothing to scan; only a diff that
+  # failed (an unknown base) falls back to the whole tree.
+  FILES=$(git -c core.quotePath=false diff --name-only "$DIFF_BASE"...HEAD -- '*.xml' '*.js' 2>/dev/null) && SCAN_ALL=false
 elif git rev-parse --git-dir >/dev/null 2>&1; then
-  FILES=$(git ls-files -- '*.xml' '*.js' 2>/dev/null || true)
+  FILES=$(git -c core.quotePath=false ls-files -- '*.xml' '*.js' 2>/dev/null || true)
 fi
-[ -z "${FILES:-}" ] && FILES=$(find . -type f \( -name '*.xml' -o -name '*.js' \) 2>/dev/null || true)
+[ -z "$FILES" ] && $SCAN_ALL && FILES=$(find . -type f \( -name '*.xml' -o -name '*.js' \) 2>/dev/null || true)
 
 n_files=$(printf '%s' "$FILES" | grep -c . || true)
 echo "Scanning ${n_files} file(s) [mode=${MODE}] ..."
@@ -79,6 +85,7 @@ record() {
 # grep_check <BLOCKER|advisory> <rule> <msg> <regex>
 grep_check() {
   local sev="$1" rule="$2" msg="$3" re="$4" hits
+  [ -n "$FILES" ] || return 0
   hits=$(printf '%s\n' "$FILES" | tr '\n' '\0' | xargs -0 grep -REnI "$re" 2>/dev/null | head -50 || true)
   [ -n "$hits" ] && record "$sev" "$rule" "$msg" "$hits"
 }

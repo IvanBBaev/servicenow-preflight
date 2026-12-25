@@ -8,9 +8,9 @@
 #
 # Define SNPF_INSTANCE, SNPF_USER and SNPF_PASS as (secret) pipeline
 # variables; the step maps them into its environment. Secrets are never
-# template parameters. Azure sets TF_BUILD, so a missing or misnamed secret
-# fails the step with exit 2 instead of an all-warn green run; pass
-# --allow-no-auth in `args` only for an instance that needs no credentials.
+# template parameters. Azure passes an undefined variable on as the literal text
+# `$(SNPF_PASS)`; holdshort counts that as unset in a credential and refuses it
+# as an instance URL, so a missing or misnamed one fails the step with exit 2.
 #
 # `version` defaults to the exact CLI release this template shipped with
 # (stamped by `npm version`), never `latest`, so a re-run uses the same code.

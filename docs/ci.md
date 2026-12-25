@@ -14,7 +14,12 @@ checks, uploads SARIF to code scanning and writes the step summary:
 
 ```yaml
 name: ServiceNow preflight
-on: [workflow_dispatch, pull_request]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  # Not pull_request: this job holds the instance credentials. Enable it only
+  # when every PR author is trusted with them.
 
 jobs:
   preflight:
@@ -23,7 +28,7 @@ jobs:
       contents: read
       security-events: write # to upload SARIF
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: preflight
         uses: IvanBBaev/servicenow-preflight@vX.Y.Z # pin a release tag or SHA
         env:
@@ -72,7 +77,7 @@ to use a mirror. Credentials are never inputs — pass them through `env:`.
 | `node-version`      | `22`                 | Node.js to set up                                       |
 | `working-directory` | `.`                  | directory to run in                                     |
 
-Outputs: `ok`, `pass`, `warn`, `fail` (summed over every instance),
+Outputs: `ok`, `pass`, `warn`, `fail`, `error` (summed over every instance),
 `sarif-file` and `report-json` (paths under `runner.temp`), and `exit-code`
 (`1` a check failed, `3` the tool could not run). On pull requests
 from forks set `sarif: false` — the token cannot upload there. The repo's own
@@ -141,7 +146,7 @@ jobs:
   preflight:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npx --yes holdshort@X.Y.Z --format github
@@ -169,6 +174,11 @@ names the variable it found:
 ```text
 No credentials resolved for https://acme.service-now.com and CI is set. Set SNPF_USER and SNPF_PASS (basic), SNPF_TOKEN (bearer), SNPF_API_KEY, SNPF_OAUTH_CLIENT_ID and SNPF_OAUTH_CLIENT_SECRET (OAuth), or SNPF_MTLS_CERT and SNPF_MTLS_KEY (mTLS); a missing or renamed CI secret reads as unset. Pass --allow-no-auth for an anonymous instance.
 ```
+
+Azure Pipelines does not leave an undefined variable empty: it passes the
+literal text `$(NAME)` on. Under `TF_BUILD` a credential variable that holds
+only such text counts as unset, with a stderr warning that names it, so it is
+never sent to the instance as a login.
 
 No instance URL fails closed the same way: under CI, a `run` with no
 `--instance`, no `SNPF_INSTANCE` (an empty value counts as unset) and no

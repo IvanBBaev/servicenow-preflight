@@ -60,6 +60,12 @@ as long as you follow the flow below — no back-fix needed.
    runs no lifecycle script; the `prepublishOnly` gate in `package.json` only
    guards a hand-run `npm publish` from a checkout.
 
+   **If a run fails part-way**, use "Re-run failed jobs". When npm already
+   serves the version with the packed tarball's integrity, the publish step
+   skips the publish and the `github-release` job still runs; when it serves
+   other bytes, the step fails and the fix is a new version. A tag is never
+   moved to repair a release.
+
    After the publish, its `github-release` job creates the GitHub Release (see
    below).
 
@@ -71,8 +77,9 @@ input is on by default. A dry run:
 
 - skips only the ancestry and tag checks, so it can rehearse any branch;
 - runs every other guard, including the 0.x refusal (the CHANGELOG notes
-  check only warns, since a rehearsal version usually has no section yet) — while `package.json`
-  still says `0.5.0`, pass a `version` (e.g. `1.0.0-rc.1`), which is applied
+  check only warns, since a rehearsal version usually has no section yet);
+  to rehearse a version other than the one in `package.json`, pass a
+  `version` (e.g. `1.0.0-rc.2`), which is applied
   with `npm version --no-git-tag-version` in the runner only and never
   committed or tagged;
 - runs the gate, packs and smokes the release tarball, and ends in
@@ -88,22 +95,29 @@ input is on by default. A dry run:
 
 A manual run with `dry_run` off is a real publish: it must be started on a
 version tag ref (`--ref v1.0.0`), takes no `version` input and meets every
-guard a tag push meets. The normal path stays the tag push below.
+guard a tag push meets. The normal path stays the tag push above.
 
 Release runs share the `release` concurrency group: a second run queues until
 the first one finishes, and none is cancelled for a newer one. GitHub keeps
 only one pending run per group, so a third run started while one is pending
-replaces that pending run. Only `vMAJOR.MINOR.PATCH[…]` tags start a run
+replaces that pending run. A run that waits for approval in `release` may
+hold the group, so approve or reject it before you push the next tag; GitHub
+fails it by itself after 30 days. Only `vMAJOR.MINOR.PATCH[…]` tags start a run
 (`v[0-9]*.[0-9]*.[0-9]*`); a floating major tag such as `v1` does not.
 
 ## Prereleases publish under the `next` dist-tag
 
 The publish step always passes `--tag`. A version with a prerelease part
 (`1.0.0-rc.1`, `1.1.0-beta.0`) is published under `next`; any other version
-under `latest`. A plain `npm install holdshort` therefore never picks
+under `latest`. A plain `npm install holdshort` therefore does not pick
 up a release candidate; testers install it with `holdshort@next` or
 the exact version. When the final release is published, `latest` moves to it;
 `next` keeps pointing at the last prerelease until the next one is cut.
+
+The very first publish may be an exception: npm may also point `latest` at it,
+whatever `--tag` says. Check with `npm dist-tag ls holdshort`. If it did, a
+plain install gets that rc until `1.0.0` is published, which moves `latest`
+(the workflow's guard allows a release over an rc of the same version).
 
 ## `main` is the 1.0.0 train — no 0.x releases from it
 
@@ -128,8 +142,12 @@ and `snpf` bins stay through 1.x.
 npm treats `holdshort` as a new package, so the first release under the new
 name needs these owner steps, in order:
 
-1. **Reserve the name.** `npm login`, then publish the rc itself (or a
-   `0.0.0-reserved` placeholder) as `holdshort`. Until the name exists on npm,
+1. **Create the package.** Either let the `Release` workflow publish the first
+   rc, which needs an `NPM_TOKEN` that may create a new package, not one
+   limited to existing packages; or `npm login` and publish a
+   `0.0.0-reserved` placeholder by hand. Do not publish the rc itself by hand:
+   it would carry no provenance and the workflow could not publish that
+   version again. Until the name exists on npm,
    the README's npm badges show "not found".
 2. **Trusted Publishing** (see below) is configured for `holdshort`, not for
    `servicenow-preflight`. Configure it after step 1, because npmjs.com only
@@ -238,16 +256,21 @@ the sources, stack traces map to nothing and "go to definition" from the
 
 ## Migrating to OIDC Trusted Publishing (OPS-2) — sequenced with npmjs.com
 
-The workflow still authenticates with the long-lived `NPM_TOKEN` secret. To
-remove that standing credential:
+The workflow still authenticates with the `NPM_TOKEN` secret. **This has a
+deadline:** npm is [targeting 28 February 2027](https://github.blog/changelog/2026-12-14-npm-ending-bypass-2fa-direct-publishing-feb-28-2027-whats-next-ga/)
+to expire every token that publishes directly without 2FA, which is the kind a
+CI publish needs. To migrate, once `holdshort` exists on npm:
 
-1. On npmjs.com, configure this repo + `release.yml` as a **Trusted Publisher**
-   for the `holdshort` package.
-2. Only **after** step 1 is live, delete the `NODE_AUTH_TOKEN` env from the
-   publish step in `release.yml` **and** delete the `NPM_TOKEN` repo secret.
+1. Set the publish job's `node-version` to 24. Trusted Publishing needs npm
+   11.5.1 or later; Node 22 ships npm 10.
+2. When the next release is ready, configure this repo, `release.yml` and the
+   `release` environment as a **Trusted Publisher** for `holdshort`, and allow
+   direct `npm publish` (new configurations allow only `npm stage publish`).
+   npm expires a configuration that has not published within 48 hours.
+3. Delete the `NODE_AUTH_TOKEN` env from the publish step in `release.yml`
+   and publish. After that release succeeds, delete the `NPM_TOKEN` secret.
 
-The workflow change and the npmjs.com setup must land together; until then the
-token stays so releases keep working. `--provenance` already works with the
+Until then the token stays so releases keep working. `--provenance` already works with the
 token, so provenance is not blocked on this migration.
 
 ## Settings-side checklist (not enforceable from the repo files)

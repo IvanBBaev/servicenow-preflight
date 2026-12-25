@@ -171,9 +171,6 @@ values.
   run.
 - **`SNPF_MTLS_CA` replaces the default trust store** rather than adding to it;
   whoever sets it decides which servers are trusted.
-- **Markdown in instance text** (links, images, mentions) is not neutralised in
-  the Markdown report or step summary; control characters and workflow
-  commands are.
 - Instance data still appears in reports, SARIF and the step summary by design;
   treat those artifacts with the same care as the instance.
 - Credentials from a local `.env` sit in a plain file; that file's protection is

@@ -138,6 +138,49 @@ test(
   },
 );
 
+/** A repo whose HEAD adds `files` to a base commit that holds a blocker. */
+function diffRepo(t, files) {
+  const dir = scratch(t);
+  const git = (...args) => {
+    const res = spawnSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+      { cwd: dir, encoding: "utf8" },
+    );
+    assert.equal(res.status, 0, res.stderr);
+  };
+  git("init", "-q");
+  writeFileSync(join(dir, "old.xml"), TABNAB);
+  git("add", ".");
+  git("commit", "-qm", "base");
+  for (const [name, text] of Object.entries(files))
+    writeFileSync(join(dir, name), text);
+  git("add", ".");
+  git("commit", "-qm", "change");
+  return dir;
+}
+
+test(
+  "scan.sh --diff scans only the changed artifacts, and none when none changed",
+  { skip },
+  (t) => {
+    const docs = diffRepo(t, { "README.md": "docs only\n" });
+    const none = scan(docs, ["--diff", "HEAD~1"]);
+    assert.equal(none.status, 0, none.stdout + none.stderr);
+    assert.match(none.stdout, /Scanning 0 file\(s\)/);
+    // An unknown base must not pass as "nothing changed".
+    const unknown = scan(docs, ["--diff", "no-such-ref"]);
+    assert.equal(unknown.status, 1, unknown.stdout);
+  },
+);
+
+test("scan.sh --diff scans a file with a non-ASCII name", { skip }, (t) => {
+  const dir = diffRepo(t, { "café.xml": TABNAB });
+  const res = scan(dir, ["--diff", "HEAD~1"]);
+  assert.equal(res.status, 1, res.stdout + res.stderr);
+  assert.match(res.stdout, /BLOCKER 7\.4/);
+});
+
 test("scan.sh in advisory mode still exits 0", { skip }, (t) => {
   const dir = scratch(t);
   writeFileSync(join(dir, "bad.xml"), TABNAB);
@@ -165,6 +208,7 @@ function runAction(
     scope = "",
     updateSet = "",
     registry = "https://registry.npmjs.org/",
+    leftovers = [],
   },
 ) {
   const dir = scratch(t);
@@ -176,6 +220,7 @@ function runAction(
   }
   const script = join(dir, "run.sh");
   writeFileSync(script, ACTION_RUN);
+  for (const name of leftovers) writeFileSync(join(dir, name), "{}");
   const output = join(dir, "github-output");
   writeFileSync(output, "");
   const env = {
@@ -192,7 +237,7 @@ function runAction(
     SNPF_ACTION_ONLY: "",
     SNPF_ACTION_SKIP: "",
     SNPF_ACTION_FAIL_ON: "fail",
-    SNPF_ACTION_SARIF: "false",
+    SNPF_ACTION_SARIF: "true",
     SNPF_ACTION_SUMMARY: "true",
     SNPF_ACTION_REPLAY: "",
     SNPF_ACTION_REGISTRY: registry,
@@ -253,6 +298,20 @@ test(
       registry: "https://npm.example.test/repo/",
     }).argv;
     assert.ok(mirror.includes("--registry=https://npm.example.test/repo/"));
+  },
+);
+
+test(
+  "a report left by an earlier use of the action is not passed off as this run's",
+  { skip },
+  (t) => {
+    const { output } = runAction(t, {
+      ref: "v1.2.3",
+      actionPkg: PKG,
+      leftovers: ["snpf.json", "snpf.sarif"],
+    });
+    assert.match(output, /^report-json=$/m);
+    assert.match(output, /^sarif-file=$/m);
   },
 );
 
@@ -363,6 +422,58 @@ test(
     assert.equal(tagOf(publish(t, "1.1.0-beta.0")), "next");
     assert.equal(tagOf(publish(t, "1.0.0")), "latest");
     assert.equal(tagOf(publish(t, "1.0.0+build-7")), "latest");
+  },
+);
+
+test(
+  "a re-run skips a version npm already serves with these bytes, and refuses other bytes",
+  { skip },
+  (t) => {
+    const run = (served) => {
+      const dir = scratch(t);
+      const bin = join(dir, "bin");
+      mkdirSync(bin);
+      const log = join(dir, "publish.log");
+      writeFileSync(
+        join(bin, "npm"),
+        `#!/bin/sh\nif [ "$1" = view ]; then echo '${served}'; else echo "$1" > '${log}'; fi\n`,
+      );
+      chmodSync(join(bin, "npm"), 0o755);
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "holdshort", version: "1.0.0" }),
+      );
+      const TARBALL = join(dir, "holdshort-1.0.0.tgz");
+      writeFileSync(TARBALL, "tested bytes");
+      const script = join(dir, "publish.sh");
+      writeFileSync(script, runBlock(read(RELEASE), "- name: Publish to npm"));
+      const res = spawnSync("bash", ["-e", script], {
+        cwd: dir,
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          HOME: dir,
+          TARBALL,
+          INTEGRITY: "sha512-tested",
+        },
+        encoding: "utf8",
+      });
+      return { ...res, published: existsSync(log) };
+    };
+    const same = run("sha512-tested");
+    assert.equal(same.status, 0, same.stdout + same.stderr);
+    assert.match(same.stdout, /already on npm with this tarball's integrity/);
+    assert.equal(same.published, false);
+    const other = run("sha512-other");
+    assert.equal(other.status, 1);
+    assert.match(other.stdout, /already on npm with other content/);
+    assert.equal(other.published, false);
+    const fresh = run("");
+    assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr);
+    assert.equal(fresh.published, true);
+    assert.match(
+      step(read(RELEASE), "Publish to npm"),
+      /^\s+INTEGRITY: \$\{\{ steps\.pack\.outputs\.integrity \}\}$/m,
+    );
   },
 );
 
@@ -571,7 +682,8 @@ test(
     const back = /is not newer than latest .* move latest backwards/;
     refused("1.0.1", "1.1.0", back);
     refused("1.9.0", "1.10.0", back);
-    refused("1.0.0", "1.0.0", back);
+    // A re-run after the publish: the publish step compares the bytes.
+    ok("1.0.0", "1.0.0");
     refused("1.0.0+build.8", "1.0.0", back);
     refused("0.9.0", "1.0.0", back);
     refused("1.0.0", null, /Could not read the latest dist-tag/);

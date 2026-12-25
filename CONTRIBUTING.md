@@ -60,8 +60,11 @@ time: inject a clock (the `CLOCK` seam of `src/http/client.ts`, the limiter's
 2. Register it in `defaultChecks` (`src/checks/index.ts`).
 3. Add a test in `test/`, add its row to [docs/checks.md](docs/checks.md) and
    its name to the README's "What it checks" table (a test checks both).
-4. Regenerate the site's check catalogue with `npm run build && npm run gen:site`
-   (`site/checks.generated.js`); `npm run check` fails while it is stale.
+4. Regenerate what is derived from the checks with
+   `npm run build && npm run gen:site && npm run gen:access && npm run gen:schema`
+   (the site catalogue, `docs/required-access.md` and the config schema);
+   `npm run check` fails while one is stale. The check count in
+   `site/index.html` is edited by hand (a test compares it).
 
 ## Licence
 
