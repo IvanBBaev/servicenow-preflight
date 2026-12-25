@@ -9,6 +9,8 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   sourceTables,
   type ScanPattern,
@@ -120,6 +122,11 @@ export const clientScriptSafety: Check = {
     severity: "blocker",
     cwe: [95],
     tables: sourceTables([...CLIENT_SCRIPT_SOURCES, ...SERVER_SCRIPT_SOURCES]),
+    // Service Portal widgets: an instance without the plugin has no table.
+    optionalTables: optionalSourceTables([
+      ...CLIENT_SCRIPT_SOURCES,
+      ...SERVER_SCRIPT_SOURCES,
+    ]),
     remediation:
       "Remove eval() and new Function() from client code; fetch server data through GlideAjax with a client-callable Script Include or pass it via g_scratchpad instead of a client GlideRecord; never evaluate dynamic script with GlideScopedEvaluator.",
     verdicts: {
@@ -155,11 +162,12 @@ export const clientScriptSafety: Check = {
         client.dropped + server.dropped + (merged.length - hits.length);
       const total = hits.length + dropped;
       const findings = hitsToFindings(NAME, hits, dropped);
+      const skipped = missingNote([...client.missing, ...server.missing]);
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
-        ...result(status, message),
+        ...result(status, message + skipped),
         ...findings,
       });
       const artifacts = new Set([...client.artifacts, ...server.artifacts]);

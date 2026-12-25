@@ -7,6 +7,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`rowcount-for-count` check** (certification rule 3.1) — reports every
+  `getRowCount()` call in the server scripts in scope (business rules, Script
+  Includes, UI Action scripts, scheduled jobs, scripted REST operations,
+  transform maps and scripts). On a GlideRecord the call loads every matching
+  row to count them; count with `GlideAggregate` and `addAggregate('COUNT')`.
+  A call is found as `x.getRowCount(`, `x?.getRowCount(` or
+  `x["getRowCount"](`, also when it is split over lines, and several calls on
+  one line are several findings; text in comments and strings is ignored. The
+  scan does not know the type of the object, so a `getRowCount()` on anything
+  that is not a GlideRecord is reported too. Findings carry the table,
+  `sys_id`, field and line, never the matched text. A security-trimmed script
+  read fails as in the other script checks, an ambiguous zero-row read or a
+  script that could not be fully scanned warns. Advisory — a call never
+  fails.
+- **`dynamic-encoded-query` check** (certification rule 2.5, CWE-943) —
+  reports every `addEncodedQuery()` call in the server scripts in scope whose
+  argument is not one plain string literal: a concatenation, a variable, a
+  template literal with `${}`, a function call, a second argument. Input that
+  reaches an encoded query can add or remove conditions; build the query
+  with `addQuery()` / `addOrCondition()`, or validate the value against an
+  allow-list first. A single literal in single quotes, double quotes or a
+  template literal without `${}` passes, and so does a call with no argument.
+  The argument may span lines, and brackets inside strings and comments do
+  not end it; an argument whose closing parenthesis cannot be found is
+  reported as `unparsed-argument`, never skipped. The scan does not follow
+  values, so a variable that only ever holds a constant is reported, and an
+  encoded query passed to another API (the one-argument `addQuery()`) is not
+  seen. Findings carry the table, `sys_id`, field and line, never the matched
+  text. Trimmed, ambiguous and unreadable script reads behave as in
+  `rowcount-for-count`. Advisory — a call never fails. The default suite now
+  has 55 checks, and the CWE name table gains CWE-943 (Improper
+  Neutralization of Special Elements in Data Query Logic).
+- **`baselined` on a finding** — `applyBaseline` sets `baselined: true` on each
+  finding a baseline entry covers, on accepted rows and on rows that no longer
+  match, in the JSON report and in `schemas/report.v1.json` and
+  `schemas/finding.v1.json` (additive). A check cannot set it: the runner drops
+  it. The SARIF report gives such a finding
+  `suppressions: [{ "kind": "external" }]`, so code scanning shows only the new
+  findings as open; levels are unchanged.
+
+- **The script scanners read five more script tables** — `secret-in-scripts`,
+  `hardcoded-identifiers`, `log-leftovers`, `deprecated-apis` and
+  `client-script-safety` now also scan Service Portal widgets (`sp_widget`:
+  `script` as server code, `client_script` and `link` as browser code), fix
+  scripts (`sys_script_fix.script`), script actions
+  (`sysevent_script_action.script`), inbound email actions
+  (`sysevent_in_email_action.script`) and UI Pages (`sys_ui_page`:
+  `processing_script` as server code, `client_script` as browser code). In-scope
+  code in these places was never scanned before, so a release that passed may
+  now report findings. A check with separate server and client patterns applies
+  each to its own side. Widgets, fix scripts and UI Pages have no `active`
+  column: they are never filtered by it and every in-scope row is scanned.
+  `sp_widget` is declared optional (`meta.optionalTables`): on an instance
+  without Service Portal the five checks note that they skipped `sp_widget` and
+  keep their verdict, while a failed read of it stays an `error` and a
+  security-trimmed one a `fail`. The column names of `sp_widget`,
+  `sys_script_fix` and `sys_ui_page` match the dictionary export the test suite
+  runs against; those of the two `sysevent_*` tables are the documented
+  out-of-box names and, like the scan itself, are not yet confirmed on a live
+  instance.
+
+### Changed
+
+- **A baseline accepts findings one by one** — an entry written by
+  `--write-baseline` lists the id of every record-level finding it accepted
+  (`findings`, one per finding, so a repeated id is listed as often as it
+  occurred). A row is accepted while each of its findings is in that list, and
+  its message is no longer compared: fixing an accepted finding keeps the
+  baseline valid, where it used to read `Baseline does not match` and push
+  towards `--write-baseline --force`. A finding the entry does not list still
+  fails the run, and the row now says how many are new
+  (`Baseline does not match (changed since …; 2 new finding(s)): …`). The
+  message is still compared as well for an entry without `findings` (a
+  baseline written by a released version behaves as before), for a row without
+  findings of its own, and when the row or the entry was cut at the limit of
+  500 findings (the entry records that as `findingsTruncated`). A finding is
+  identified by check, kind, record and field, so a change inside an already
+  accepted record and field is not seen.
+- **The service account needs read access to five more tables** — `sp_widget`,
+  `sys_script_fix`, `sysevent_script_action`, `sysevent_in_email_action` and
+  `sys_ui_page`, for each of the five script-scan checks. `doctor` lists them,
+  as do `run --plan` and `docs/required-access.md` (`sp_widget` as optional).
+  An account that cannot read one gets a `fail` (security-trimmed read) or an
+  `error` (HTTP 403) from those checks, not a pass. An incremental run now
+  selects the five checks when a record of one of these tables changed.
+- **`recordings/demo/` re-recorded** — the bundled demo holds the ten new
+  requests for these tables (115 files); its verdicts are unchanged.
+
+### Fixed
+
+- **A read cut at the row cap is an `error`, not a `fail`** — a check whose
+  read stopped at the client's 100,000-row cap verified nothing, but its row
+  was a `fail` reading `Unexpected error`, which a baseline could accept and a
+  severity policy could demote. It is now an `error` row
+  (`Could not read all of the records behind …`), like any other failed read.
+
 ## [1.0.0-rc.2] - 2026-12-24
 
 The first release candidate meant for npm. `1.0.0-rc.1` was tagged but never

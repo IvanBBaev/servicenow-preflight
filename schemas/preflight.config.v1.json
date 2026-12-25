@@ -539,6 +539,16 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "rowcount-for-count": {
+          "description": "No server script counts rows with getRowCount(), which loads every matching row; count with GlideAggregate. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "dynamic-encoded-query": {
+          "description": "Every addEncodedQuery() call in a server script passes one plain string literal: no concatenation, variable, template part or function call. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -1169,6 +1179,22 @@
           ]
         },
         "ai-artifacts": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "rowcount-for-count": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "dynamic-encoded-query": {
           "type": "string",
           "enum": [
             "fail",

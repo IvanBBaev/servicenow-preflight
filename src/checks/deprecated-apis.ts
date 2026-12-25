@@ -12,6 +12,8 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   patternMatches,
   sourceTables,
@@ -333,6 +335,11 @@ export function deprecatedApisCheck(families: FamilyPatterns = {}): Check {
         ...sourceTables([...SERVER_SCRIPT_SOURCES, ...CLIENT_SCRIPT_SOURCES]),
         "sys_properties",
       ],
+      // Service Portal widgets: an instance without the plugin has no table.
+      optionalTables: optionalSourceTables([
+        ...SERVER_SCRIPT_SOURCES,
+        ...CLIENT_SCRIPT_SOURCES,
+      ]),
       remediation:
         "Replace Packages.* Java calls with the scoped Glide APIs; on the client use asynchronous GlideAjax (getXMLAnswer or getXML with a callback) instead of getXMLWait, pass a callback to g_form.getReference (or use g_scratchpad / GlideAjax), and use g_user.hasRole instead of gs.hasRole. Move APIs the release notes deprecate or remove to their replacement: the Key Management Framework instead of GlideEncrypter, the GlideElement of the attribute's type instead of GlideElementDynamicAttribute, findCIRelationshipType instead of findOrCreateRelationshipType.",
       verdicts: {
@@ -406,12 +413,13 @@ export function deprecatedApisCheck(families: FamilyPatterns = {}): Check {
         const warnOnly = (findings.findings ?? []).filter(
           (f) => !blockingKinds.has(f.kind),
         );
+        const skipped = missingNote([...server.missing, ...client.missing]);
         const scanResult = (
           status: CheckStatus,
           message: string,
         ): CheckResult => {
           if (status === "fail") for (const f of warnOnly) f.status = "warn";
-          return { ...result(status, message), ...findings };
+          return { ...result(status, message + skipped), ...findings };
         };
         const artifacts = new Set([...server.artifacts, ...client.artifacts]);
         const trimmed = [...server.trimmed, ...client.trimmed];

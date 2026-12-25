@@ -42,7 +42,7 @@ test("only the ATF checks run serially", () => {
   ]);
 });
 
-test("advisory checks are the eighteen that never fail on a finding", () => {
+test("advisory checks are the twenty that never fail on a finding", () => {
   const advisory = defaultChecks
     .filter((check) => check.meta?.severity === "advisory")
     .map((check) => check.name)
@@ -51,6 +51,7 @@ test("advisory checks are the eighteen that never fail on a finding", () => {
     "ai-artifacts",
     "auth-readiness",
     "certificate-expiry",
+    "dynamic-encoded-query",
     "hardcoded-identifiers",
     "inactive-artifacts",
     "log-leftovers",
@@ -61,6 +62,7 @@ test("advisory checks are the eighteen that never fail on a finding", () => {
     "onchange-isloading",
     "platform-release",
     "portal-roles",
+    "rowcount-for-count",
     "scheduled-job-run-as",
     "script-hygiene",
     "scripted-rest-versioning",
@@ -81,7 +83,7 @@ test("certification rule ids look like CHECKLIST headings", () => {
 
 test("describeChecks covers the default suite in order", () => {
   const described = describeChecks(defaultChecks);
-  assert.equal(described.length, 53);
+  assert.equal(described.length, 55);
   assert.deepEqual(
     described.map((d) => d.name),
     defaultChecks.map((c) => c.name),
@@ -143,6 +145,7 @@ test("meta.cwe is declared only on the mapped security checks, each id named (N-
     "client-script-safety": [95],
     "connection-credentials": [798],
     "cors-rules": [942],
+    "dynamic-encoded-query": [943],
     "public-pages": [306],
     "rest-endpoint-security": [306, 862],
     "role-containment": [266],

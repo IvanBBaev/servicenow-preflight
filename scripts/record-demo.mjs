@@ -335,6 +335,8 @@ const DATA = {
   sysauto_report: [],
   sysauto_template: [],
   sys_script_fix: [],
+  sysevent_script_action: [],
+  sysevent_in_email_action: [],
   sp_page: [],
   sys_ui_script: [],
   sys_ui_policy: [],

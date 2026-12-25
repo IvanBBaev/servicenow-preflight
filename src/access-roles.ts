@@ -85,6 +85,8 @@ export const ROLE_HINTS: Readonly<Record<string, readonly string[]>> = {
   sysauto_script: ["system_scheduler_admin"],
   sysauto_template: ["template_scheduler"],
   sysevent_email_action: [],
+  sysevent_in_email_action: ["(not yet read on an instance)"],
+  sysevent_script_action: ["(not yet read on an instance)"],
 };
 
 /** The role `atf-run` needs on top of its table reads: the CI/CD REST API. */

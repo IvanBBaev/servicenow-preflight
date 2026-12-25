@@ -7,6 +7,8 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   sourceTables,
   type AcceptLine,
@@ -337,6 +339,8 @@ export const secretInScripts: Check = {
     severity: "blocker",
     cwe: [798],
     tables: sourceTables(ALL_SCRIPT_SOURCES),
+    // Service Portal widgets: an instance without the plugin has no table.
+    optionalTables: optionalSourceTables(ALL_SCRIPT_SOURCES),
     remediation:
       "Move secrets out of scripts: store them in a Connection & Credential alias or a password2-typed system property, read them at run time (for example through sn_cc.ConnectionInfoProvider or gs.getProperty), and rotate any secret that has already shipped.",
     verdicts: {
@@ -361,11 +365,12 @@ export const secretInScripts: Check = {
         { includeInactive: true },
       );
       const total = scan.hits.length + scan.dropped;
+      const skipped = missingNote(scan.missing);
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
-        ...result(status, message),
+        ...result(status, message + skipped),
         ...hitsToFindings(NAME, scan.hits, scan.dropped),
       });
       const found =

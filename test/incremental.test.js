@@ -354,18 +354,21 @@ test("planIncremental skips checks whose tables did not change", async () => {
     "default-set-leakage",
     "atf-run",
     "ui-page-acl",
+    // The script scanners read a UI Page's processing and client scripts.
+    "deprecated-apis",
+    "secret-in-scripts",
     "source-control-branch",
     "certificate-expiry",
   ]) {
     assert.ok(!plan.skip.includes(kept), `${kept} must run`);
   }
-  assert.ok(plan.skip.includes("deprecated-apis"));
+  assert.ok(plan.skip.includes("transform-map-coalesce"));
   assert.ok(plan.skip.includes("table-namespace"));
   // ATF tests are app files: unchanged tests need no re-inspection.
   assert.ok(plan.skip.includes("atf-test-quality"));
   assert.match(
     plan.preamble,
-    /^Incremental \(dev\): \d+ of 53 checks selected \(changed tables: sys_ui_page\)\.$/,
+    /^Incremental \(dev\): \d+ of 55 checks selected \(changed tables: sys_ui_page\)\.$/,
   );
 });
 
@@ -524,7 +527,7 @@ test("planIncremental runs everything when the change read is truncated", async 
   );
   assert.deepEqual(plan.skip, []);
   assert.equal(plan.empty, false);
-  assert.match(plan.preamble, /row cap; running all 53 checks/);
+  assert.match(plan.preamble, /row cap; running all 55 checks/);
 });
 
 test("planIncremental runs everything when a change read is ACL-trimmed", async () => {
@@ -547,7 +550,7 @@ test("planIncremental runs everything when a change read is ACL-trimmed", async 
   assert.equal(plan.row, undefined);
   assert.equal(
     plan.preamble,
-    "Incremental (dev): the change read was ACL-trimmed on sys_update_xml (changes may be hidden); running all 53 checks.",
+    "Incremental (dev): the change read was ACL-trimmed on sys_update_xml (changes may be hidden); running all 55 checks.",
   );
 });
 
@@ -565,7 +568,7 @@ test("planIncremental runs everything on a zero-row read without X-Total-Count",
   assert.equal(plan.row, undefined);
   assert.match(
     plan.preamble,
-    /^Incremental: the change read returned no rows and no X-Total-Count on sys_update_xml \(no changes cannot be told from no access\); running all 53 checks\.$/,
+    /^Incremental: the change read returned no rows and no X-Total-Count on sys_update_xml \(no changes cannot be told from no access\); running all 55 checks\.$/,
   );
 
   const both = await planIncremental(

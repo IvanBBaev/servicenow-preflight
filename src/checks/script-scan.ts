@@ -18,8 +18,9 @@ import type {
   PreflightContext,
 } from "../types.js";
 import { findingId, makeFinding } from "../findings.js";
+import type { TableQueryResult } from "../http/client.js";
 import { and, eq } from "../http/query.js";
-import { str, triageZeroRead } from "./cert-common.js";
+import { isMissingTable, str, triageZeroRead } from "./cert-common.js";
 
 /** One table whose script fields are scanned. */
 export interface ScriptSource {
@@ -48,6 +49,23 @@ export interface ScriptSource {
    * the server matched it on a value this account did not get to see.
    */
   rowGate?: { field: string; equals: string };
+  /**
+   * The table has no `active` column: every in-scope row is scanned, the
+   * `active=true` filter is never sent and `active` is never asked for (so no
+   * hit is labelled inactive). An instance either ignores a query term on a
+   * column the table lacks or, with `glide.invalid_query.returns_no_rows`,
+   * answers no rows at all — a scan that would pass having read nothing.
+   */
+  noActiveFlag?: true;
+  /**
+   * A plugin provides the table, so an instance may not have it. A read that
+   * finds it missing (see {@link isMissingTable}) is recorded in
+   * {@link ScanResult.missing} and the scan goes on; every other failure of
+   * the read is thrown as for any source. A check that scans such a source
+   * must list the table in `meta.optionalTables`
+   * ({@link optionalSourceTables}), or the runner makes its row `error`.
+   */
+  optional?: true;
 }
 
 /**
@@ -173,6 +191,12 @@ export interface ScanResult {
    * to `warn`.
    */
   unverified: string[];
+  /**
+   * Tables of {@link ScriptSource.optional} sources the instance does not
+   * have (the plugin is not installed): nothing to scan there. The caller
+   * says so in its message ({@link missingNote}); the verdict is unchanged.
+   */
+  missing: string[];
   /** Hits found beyond the cap and not kept in `hits`. */
   dropped: number;
   /** {@link dropped}, counted per pattern id (a caller that judges by pattern). */
@@ -581,8 +605,20 @@ export function blindNote(
 }
 
 /**
+ * The ` (Skipped …)` suffix naming the optional tables a scan found missing
+ * ({@link ScanResult.missing}), or `""` when there are none. Informational:
+ * an instance without the plugin ships no such scripts.
+ */
+export function missingNote(missing: readonly string[]): string {
+  const tables = [...new Set(missing)];
+  if (tables.length === 0) return "";
+  return ` (Skipped ${tables.join(", ")}: table not found — the plugin that provides it is not installed.)`;
+}
+
+/**
  * Scan the script fields of every active, in-scope row of each source (every
- * in-scope row, active or not, with `options.includeInactive`).
+ * in-scope row, active or not, with `options.includeInactive` or for a source
+ * whose table has no `active` column).
  * `scopeClause` is the resolved scope filter (`resolveScope(...).clause`).
  * No `sysparm_limit`: the client auto-paginates, so every row is seen.
  */
@@ -600,6 +636,7 @@ export async function scanScripts(
     trimmed: [],
     ambiguous: [],
     unverified: [],
+    missing: [],
     dropped: 0,
     droppedByPattern: {},
     truncated: false,
@@ -607,23 +644,35 @@ export async function scanScripts(
   };
   const artifacts = new Set<string>();
   for (const source of sources) {
-    const meta = await ctx.http.table(source.table).queryWithMeta({
-      sysparm_query: and(
-        scopeClause,
-        includeInactive ? "" : eq("active", "true"),
-        source.extraQuery ?? "",
-      ),
-      sysparm_fields: [
-        ...new Set([
-          "sys_id",
-          source.nameField,
-          ...source.scriptFields,
-          ...Object.values(source.fieldGates ?? {}).map((g) => g.field),
-          ...(source.rowGate ? [source.rowGate.field] : []),
-          ...(includeInactive ? ["active"] : []),
-        ]),
-      ].join(","),
-    });
+    const hasActive = source.noActiveFlag !== true;
+    let meta: TableQueryResult;
+    try {
+      meta = await ctx.http.table(source.table).queryWithMeta({
+        sysparm_query: and(
+          scopeClause,
+          hasActive && !includeInactive ? eq("active", "true") : "",
+          source.extraQuery ?? "",
+        ),
+        sysparm_fields: [
+          ...new Set([
+            "sys_id",
+            source.nameField,
+            ...source.scriptFields,
+            ...Object.values(source.fieldGates ?? {}).map((g) => g.field),
+            ...(source.rowGate ? [source.rowGate.field] : []),
+            ...(hasActive && includeInactive ? ["active"] : []),
+          ]),
+        ].join(","),
+      });
+    } catch (err) {
+      // Only ServiceNow's own "no such table" answer for a plugin's table is
+      // a skip; any other failed read is thrown and fails the check closed.
+      if (source.optional === true && isMissingTable(err)) {
+        out.missing.push(source.table);
+        continue;
+      }
+      throw err;
+    }
     const label = `${source.table}.${source.scriptFields.join("/")}`;
     if (meta.securityTrimmed) out.trimmed.push(label);
     else if (meta.rows.length === 0 && triageZeroRead(meta) === "ambiguous") {
@@ -644,9 +693,8 @@ export async function scanScripts(
       }
       out.scanned++;
       // An `active` value the row does not carry is not labelled inactive.
-      const activeValue = includeInactive
-        ? rawScript(row, "active")
-        : undefined;
+      const activeValue =
+        hasActive && includeInactive ? rawScript(row, "active") : undefined;
       const inactive =
         activeValue !== undefined && activeValue.trim() !== "true";
       for (const field of source.scriptFields) {
@@ -906,6 +954,93 @@ const UI_ACTIONS_ALL: ScriptSource = {
   scriptFields: ["script", "client_script_v2"],
 };
 
+/*
+ * Service Portal widgets. `script` is the server script; `client_script` (the
+ * client controller) and `link` (the link function) run in the browser, so
+ * the table is split by side like the UI actions and read once for the
+ * combined list. The table has no `active` column, and the Service Portal
+ * plugin provides it, so an instance may not have it at all.
+ * Column names and the absent `active` match the dictionary export the tests
+ * use (test/fixtures/sn-dictionary.australia.json).
+ * live-unverified: no scan of these fields has run against a live instance,
+ * and the answer of an instance without Service Portal to a read of
+ * `sp_widget` is assumed to be the Table API's "Invalid table" (HTTP 400) or
+ * a 404 in the ServiceNow error envelope.
+ */
+const WIDGET_SOURCE = {
+  table: "sp_widget",
+  nameField: "name",
+  noActiveFlag: true,
+  optional: true,
+} as const;
+const WIDGETS_SERVER: ScriptSource = {
+  ...WIDGET_SOURCE,
+  scriptFields: ["script"],
+};
+const WIDGETS_CLIENT: ScriptSource = {
+  ...WIDGET_SOURCE,
+  scriptFields: ["client_script", "link"],
+};
+const WIDGETS_ALL: ScriptSource = {
+  ...WIDGET_SOURCE,
+  scriptFields: ["script", "client_script", "link"],
+};
+
+/*
+ * Fix scripts. The table has no `active` column (dictionary export, as
+ * above): every in-scope fix script ships and is scanned.
+ * live-unverified: not yet scanned on a live instance.
+ */
+const FIX_SCRIPTS: ScriptSource = {
+  table: "sys_script_fix",
+  nameField: "name",
+  scriptFields: ["script"],
+  noActiveFlag: true,
+};
+
+/*
+ * Script actions and inbound email actions: server scripts run by an event
+ * and by an incoming email.
+ * live-unverified: the tables are not in the dictionary export; `name`,
+ * `script` and `active` are the out-of-box column names as documented, not
+ * confirmed on a live instance.
+ */
+const SCRIPT_ACTIONS: ScriptSource = {
+  table: "sysevent_script_action",
+  nameField: "name",
+  scriptFields: ["script"],
+};
+const INBOUND_EMAIL_ACTIONS: ScriptSource = {
+  table: "sysevent_in_email_action",
+  nameField: "name",
+  scriptFields: ["script"],
+};
+
+/*
+ * UI pages. `processing_script` runs on the server when the page is
+ * submitted, `client_script` in the browser; the table has no `active`
+ * column (dictionary export, as above). The Jelly in `html` — its
+ * `<g:evaluate>` blocks included — is not scanned.
+ * live-unverified: not yet scanned on a live instance.
+ */
+const UI_PAGE_SOURCE = {
+  table: "sys_ui_page",
+  nameField: "name",
+  noActiveFlag: true,
+} as const;
+const UI_PAGES_SERVER: ScriptSource = {
+  ...UI_PAGE_SOURCE,
+  scriptFields: ["processing_script"],
+};
+const UI_PAGES_CLIENT: ScriptSource = {
+  ...UI_PAGE_SOURCE,
+  scriptFields: ["client_script"],
+};
+const UI_PAGES_ALL: ScriptSource = {
+  ...UI_PAGE_SOURCE,
+  scriptFields: ["processing_script", "client_script"],
+};
+
 /** Sources whose script fields run on the server. */
 export const SERVER_SCRIPT_SOURCES: readonly ScriptSource[] = [
   BUSINESS_RULES,
@@ -915,6 +1050,11 @@ export const SERVER_SCRIPT_SOURCES: readonly ScriptSource[] = [
   REST_OPERATIONS,
   TRANSFORM_MAPS,
   TRANSFORM_SCRIPTS,
+  WIDGETS_SERVER,
+  FIX_SCRIPTS,
+  SCRIPT_ACTIONS,
+  INBOUND_EMAIL_ACTIONS,
+  UI_PAGES_SERVER,
 ];
 
 /** Sources whose script fields run in the browser. */
@@ -923,6 +1063,8 @@ export const CLIENT_SCRIPT_SOURCES: readonly ScriptSource[] = [
   UI_SCRIPTS,
   UI_POLICIES,
   UI_ACTIONS_CLIENT,
+  WIDGETS_CLIENT,
+  UI_PAGES_CLIENT,
 ];
 
 /** Every source, server and client, reading each table once. */
@@ -937,9 +1079,24 @@ export const ALL_SCRIPT_SOURCES: readonly ScriptSource[] = [
   CLIENT_SCRIPTS,
   UI_SCRIPTS,
   UI_POLICIES,
+  WIDGETS_ALL,
+  FIX_SCRIPTS,
+  SCRIPT_ACTIONS,
+  INBOUND_EMAIL_ACTIONS,
+  UI_PAGES_ALL,
 ];
 
 /** The distinct table names of `sources`, in order (for `CheckMeta.tables`). */
 export function sourceTables(sources: readonly ScriptSource[]): string[] {
   return [...new Set(sources.map((s) => s.table))];
+}
+
+/**
+ * The distinct tables of the {@link ScriptSource.optional} sources in
+ * `sources`, in order (for `CheckMeta.optionalTables`).
+ */
+export function optionalSourceTables(
+  sources: readonly ScriptSource[],
+): string[] {
+  return sourceTables(sources.filter((s) => s.optional === true));
 }

@@ -25,7 +25,13 @@ const TABLES = [
   "sys_script_client",
   "sys_ui_script",
   "sys_ui_policy",
+  "sp_widget",
+  "sys_script_fix",
+  "sysevent_script_action",
+  "sysevent_in_email_action",
+  "sys_ui_page",
 ];
+const NO_ACTIVE = ["sp_widget", "sys_script_fix", "sys_ui_page"];
 
 /** Fake client; each table's pre-trim count defaults to its seeded rows (`null` omits it). */
 function makeHttp({ tables = {}, totalCounts = {}, fail } = {}) {
@@ -172,7 +178,12 @@ test("reads every source with the scope filter, active and inactive rows, and no
   for (const r of calls.filter((x) => TABLES.includes(x.table))) {
     assert.doesNotMatch(r.params.sysparm_query, /active/);
     assert.equal(r.params.sysparm_limit, undefined);
-    assert.match(r.params.sysparm_fields, /^sys_id,.*,active$/);
+    // A table without an `active` column is never asked for it.
+    if (NO_ACTIVE.includes(r.table)) {
+      assert.doesNotMatch(r.params.sysparm_fields, /active/);
+    } else {
+      assert.match(r.params.sysparm_fields, /^sys_id,.*,active$/);
+    }
   }
   const ui = calls.find((r) => r.table === "sys_ui_action");
   assert.equal(

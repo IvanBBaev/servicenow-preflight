@@ -16,6 +16,7 @@ export const CWE_NAMES: Readonly<Record<number, string>> = {
   798: "Use of Hard-coded Credentials",
   862: "Missing Authorization",
   942: "Permissive Cross-domain Security Policy with Untrusted Domains",
+  943: "Improper Neutralization of Special Elements in Data Query Logic",
 };
 
 /** The page of one CWE entry. */

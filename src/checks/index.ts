@@ -51,6 +51,8 @@ import { flowHygiene } from "./flow-hygiene.js";
 import { authReadiness } from "./auth-readiness.js";
 import { storeReadiness } from "./store-readiness.js";
 import { aiArtifacts } from "./ai-artifacts.js";
+import { rowcountForCount } from "./rowcount-for-count.js";
+import { dynamicEncodedQuery } from "./dynamic-encoded-query.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -104,6 +106,8 @@ export { flowHygiene } from "./flow-hygiene.js";
 export { authReadiness } from "./auth-readiness.js";
 export { storeReadiness } from "./store-readiness.js";
 export { aiArtifacts } from "./ai-artifacts.js";
+export { rowcountForCount } from "./rowcount-for-count.js";
+export { dynamicEncodedQuery } from "./dynamic-encoded-query.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -239,4 +243,6 @@ export const defaultChecks: Check[] = [
   authReadiness,
   storeReadiness,
   aiArtifacts,
+  rowcountForCount,
+  dynamicEncodedQuery,
 ];

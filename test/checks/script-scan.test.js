@@ -5,6 +5,8 @@ import {
   codeLines,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   MAX_SCAN_HITS,
 } from "../../build/checks/script-scan.js";
@@ -140,6 +142,138 @@ test("scanScripts builds a scoped, active-only query with the source fields", as
   );
   assert.equal(res.scanned, 0);
   assert.deepEqual(res.ambiguous, []);
+});
+
+test("scanScripts never filters or projects by active on a noActiveFlag source", async () => {
+  const widgets = {
+    table: "sp_widget",
+    nameField: "name",
+    scriptFields: ["script", "client_script", "link"],
+    noActiveFlag: true,
+  };
+  for (const options of [{}, { includeInactive: true }]) {
+    const { http, calls: seen } = tracked(
+      ctxFor({
+        tables: {
+          sp_widget: [
+            {
+              sys_id: "w1",
+              name: "Widget",
+              script: "eval(a);",
+              client_script: "",
+              link: "ok();\neval(b);",
+            },
+          ],
+          sys_script: [],
+        },
+        totalCounts: { sp_widget: 1, sys_script: 0 },
+      }).http,
+    );
+    const res = await scanScripts(
+      { http },
+      CLAUSE,
+      [widgets, SOURCE],
+      [EVAL],
+      options,
+    );
+    assert.equal(seen[0].params.sysparm_query, CLAUSE);
+    assert.equal(
+      seen[0].params.sysparm_fields,
+      "sys_id,name,script,client_script,link",
+    );
+    // A source with the column keeps its filter (or its projection).
+    assert.equal(
+      seen[1].params.sysparm_query,
+      options.includeInactive ? CLAUSE : `${CLAUSE}^active=true`,
+    );
+    assert.equal(
+      seen[1].params.sysparm_fields,
+      options.includeInactive
+        ? "sys_id,name,script,active"
+        : "sys_id,name,script",
+    );
+    assert.equal(res.scanned, 1);
+    assert.deepEqual(
+      res.hits.map((h) => [h.table, h.sysId, h.field, h.line, h.inactive]),
+      [
+        ["sp_widget", "w1", "script", 1, undefined],
+        ["sp_widget", "w1", "link", 2, undefined],
+      ],
+    );
+  }
+});
+
+test("scanScripts skips a missing optional table and still throws for any other failure", async () => {
+  const optional = {
+    table: "sp_widget",
+    nameField: "name",
+    scriptFields: ["script"],
+    noActiveFlag: true,
+    optional: true,
+  };
+  const seeded = {
+    tables: { sys_script: [{ sys_id: "s1", name: "BR", script: "eval(x)" }] },
+    totalCounts: { sys_script: 1 },
+  };
+  const missing = await scanScripts(
+    ctxFor({ ...seeded, fail: { table: { sp_widget: { http: 404 } } } }),
+    CLAUSE,
+    [optional, SOURCE],
+    [EVAL],
+  );
+  assert.deepEqual(missing.missing, ["sp_widget"]);
+  assert.deepEqual(missing.trimmed, []);
+  assert.deepEqual(missing.ambiguous, []);
+  assert.equal(missing.scanned, 1);
+  assert.equal(missing.hits.length, 1);
+  assert.equal(
+    missingNote(missing.missing),
+    " (Skipped sp_widget: table not found — the plugin that provides it is not installed.)",
+  );
+  assert.equal(missingNote([]), "");
+
+  const present = await scanScripts(ctxFor(seeded), CLAUSE, [SOURCE], [EVAL]);
+  assert.deepEqual(present.missing, []);
+
+  // Not ServiceNow's own "no such table" answer: the read failed.
+  for (const failure of [
+    { http: 404, body: { raw: "<html>404</html>" } },
+    { http: 500 },
+    { forbidden: true },
+    { network: true },
+  ]) {
+    await assert.rejects(
+      scanScripts(
+        ctxFor({ ...seeded, fail: { table: { sp_widget: failure } } }),
+        CLAUSE,
+        [optional, SOURCE],
+        [EVAL],
+      ),
+      JSON.stringify(failure),
+    );
+  }
+  // A source that is not optional never swallows a missing table.
+  await assert.rejects(
+    scanScripts(
+      ctxFor({ ...seeded, fail: { table: { sys_script: { http: 404 } } } }),
+      CLAUSE,
+      [optional, SOURCE],
+      [EVAL],
+    ),
+    (err) => err.status === 404,
+  );
+});
+
+test("optionalSourceTables lists the distinct tables of the optional sources", () => {
+  assert.deepEqual(
+    optionalSourceTables([
+      SOURCE,
+      { ...SOURCE, table: "sp_widget", optional: true },
+      { ...SOURCE, table: "sp_widget", optional: true },
+    ]),
+    ["sp_widget"],
+  );
+  assert.deepEqual(optionalSourceTables([SOURCE]), []);
 });
 
 test("scanScripts collects trimmed and ambiguous sources", async () => {

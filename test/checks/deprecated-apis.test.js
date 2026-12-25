@@ -24,6 +24,11 @@ const TABLES = [
   "sys_script_client",
   "sys_ui_script",
   "sys_ui_policy",
+  "sp_widget",
+  "sys_script_fix",
+  "sysevent_script_action",
+  "sysevent_in_email_action",
+  "sys_ui_page",
 ];
 
 /** Fake client; each table's pre-trim count defaults to its seeded rows (`null` omits it). */

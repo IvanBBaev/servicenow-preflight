@@ -7,6 +7,8 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   sourceTables,
   type ScanPattern,
@@ -83,6 +85,8 @@ export const hardcodedIdentifiers: Check = {
     rule: "4.5",
     severity: "advisory",
     tables: sourceTables(ALL_SCRIPT_SOURCES),
+    // Service Portal widgets: an instance without the plugin has no table.
+    optionalTables: optionalSourceTables(ALL_SCRIPT_SOURCES),
     remediation:
       "Replace literal sys_ids with GlideRecord lookups by name or a system property (sys_properties), and move endpoint URLs into system properties or a REST Message, so the app works unchanged on every instance.",
     verdicts: {
@@ -107,11 +111,12 @@ export const hardcodedIdentifiers: Check = {
       );
       const total = scan.hits.length + scan.dropped;
       const findings = hitsToFindings(NAME, scan.hits, scan.dropped);
+      const skipped = missingNote(scan.missing);
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
-        ...result(status, message),
+        ...result(status, message + skipped),
         ...findings,
       });
       const found =

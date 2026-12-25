@@ -9,6 +9,8 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  missingNote,
+  optionalSourceTables,
   scanScripts,
   sourceTables,
   type ScanPattern,
@@ -92,6 +94,11 @@ export const logLeftovers: Check = {
     rule: "4.3",
     severity: "advisory",
     tables: sourceTables([...CLIENT_SCRIPT_SOURCES, ...SERVER_SCRIPT_SOURCES]),
+    // Service Portal widgets: an instance without the plugin has no table.
+    optionalTables: optionalSourceTables([
+      ...CLIENT_SCRIPT_SOURCES,
+      ...SERVER_SCRIPT_SOURCES,
+    ]),
     remediation:
       "Use jslog() instead of console output on the client and remove debug alert() calls; use gs.info, gs.warn or gs.error instead of gs.print and gs.log on the server.",
     verdicts: {
@@ -127,11 +134,12 @@ export const logLeftovers: Check = {
         client.dropped + server.dropped + (merged.length - hits.length);
       const total = hits.length + dropped;
       const findings = hitsToFindings(NAME, hits, dropped);
+      const skipped = missingNote([...client.missing, ...server.missing]);
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
-        ...result(status, message),
+        ...result(status, message + skipped),
         ...findings,
       });
       const artifacts = new Set([...client.artifacts, ...server.artifacts]);

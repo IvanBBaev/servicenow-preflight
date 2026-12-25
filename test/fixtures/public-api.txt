@@ -95,6 +95,7 @@
 ./checks value deprecatedApis
 ./checks value describeChecks
 ./checks value doctorChecks
+./checks value dynamicEncodedQuery
 ./checks value effectiveFindings
 ./checks value findCheck
 ./checks value findingId
@@ -121,6 +122,7 @@
 ./checks value remoteSetPreview
 ./checks value restEndpointSecurity
 ./checks value roleContainment
+./checks value rowcountForCount
 ./checks value scheduledJobRunAs
 ./checks value scopedAppDeps
 ./checks value scriptFieldExposure

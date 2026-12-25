@@ -78,6 +78,8 @@ export {
   authReadiness,
   storeReadiness,
   aiArtifacts,
+  rowcountForCount,
+  dynamicEncodedQuery,
   testDrift,
 } from "../checks/index.js";
 export {

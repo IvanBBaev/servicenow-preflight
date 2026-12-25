@@ -2,10 +2,10 @@
   "format": 1,
   "tool": {
     "name": "holdshort",
-    "version": "1.0.0-rc.1"
+    "version": "1.0.0-rc.2"
   },
-  "recordedAt": "2026-12-24T14:15:41.292Z",
-  "instanceHostSha256": "473a110c8b106bf0",
+  "recordedAt": "2026-12-25T12:05:00.447Z",
+  "instanceHostSha256": "541034f53b7ee011",
   "raw": false,
   "checks": [
     "instance-url-configured",
@@ -60,6 +60,8 @@
     "flow-hygiene",
     "auth-readiness",
     "store-readiness",
-    "ai-artifacts"
+    "ai-artifacts",
+    "rowcount-for-count",
+    "dynamic-encoded-query"
   ]
 }

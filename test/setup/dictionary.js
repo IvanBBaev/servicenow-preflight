@@ -22,6 +22,27 @@ for (const [table, columns] of Object.entries(releaseDependent)) {
   Object.assign(tables[table].columns, columns);
 }
 
+// Platform tables the export does not hold yet, with only the columns the
+// checks read. live-unverified: the names are the documented out-of-box ones,
+// not an export. Replace each entry by its dictionary rows in the fixture when
+// the tables are next exported.
+const notExported = {
+  sysevent_script_action: {
+    extends: "sys_metadata",
+    columns: { active: "boolean", name: "string", script: "script_plain" },
+  },
+  sysevent_in_email_action: {
+    extends: "sysrule",
+    columns: { active: "boolean", script: "script_plain" },
+  },
+};
+for (const [table, entry] of Object.entries(notExported)) {
+  if (Object.hasOwn(tables, table)) {
+    throw new Error(`"${table}" is in the dictionary export: drop it here.`);
+  }
+  tables[table] = entry;
+}
+
 // Made-up tables of the tests that exercise the client itself. A platform table
 // never belongs here: export its dictionary rows into the fixture instead.
 const unchecked = ["t", "my_table", "u_*", "x_*"];

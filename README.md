@@ -70,7 +70,7 @@ npx holdshort demo
 ✗ table-crud-acl: 1 table(s) lack an active table-level ACL for every CRUD operation: x_demo_app_task (no delete ACL).
 ! log-leftovers: 1 log leftover(s) in 1 artifact(s): Highlight urgent (script:3, console). Use jslog() on the client, gs.info/gs.warn on the server, and remove debug alert() calls.
 
-39 passed, 11 warnings, 3 failed
+41 passed, 11 warnings, 3 failed
 ```
 
 <!-- demo-sample:end -->
@@ -106,7 +106,7 @@ See [`init`](docs/cli.md#scaffold-a-project-init),
 
 ## What it checks
 
-<!-- check-count -->53 checks ship in the default suite.
+<!-- check-count -->55 checks ship in the default suite.
 
 | Area                   | Checks                                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -115,7 +115,7 @@ See [`init`](docs/cli.md#scaffold-a-project-init),
 | Tests and dependencies | `atf-run`, `atf-test-quality`, `scoped-app-deps`                                                                                                                                                                                                                                                                          |
 | Translations           | `i18n-completeness`                                                                                                                                                                                                                                                                                                       |
 | Access control         | `acl-role-sanity`, `client-callable-acl`, `rest-endpoint-security`, `script-field-exposure`, `table-crud-acl`, `ui-page-acl`, `ui-action-gating`, `acl-out-of-scope`, `portal-roles`, `module-roles`, `cors-rules`, `table-access-settings`, `cross-scope-privileges`, `public-pages`, `role-containment`, `ai-artifacts` |
-| Scripts and secrets    | `script-hygiene`, `hardcoded-identifiers`, `client-script-safety`, `onchange-isloading`, `deprecated-apis`, `log-leftovers`, `secret-in-scripts`, `before-br-recursion`, `connection-credentials`, `property-privacy`                                                                                                     |
+| Scripts and secrets    | `script-hygiene`, `hardcoded-identifiers`, `client-script-safety`, `onchange-isloading`, `deprecated-apis`, `log-leftovers`, `secret-in-scripts`, `before-br-recursion`, `connection-credentials`, `property-privacy`, `rowcount-for-count`, `dynamic-encoded-query`                                                      |
 | App hygiene            | `scheduled-job-run-as`, `mobile-menu-hygiene`, `table-namespace`, `inactive-artifacts`, `notification-conditions`, `notification-recipients`, `oob-table-artifacts`, `scripted-rest-versioning`, `transform-map-coalesce`, `flow-hygiene`, `store-readiness`                                                              |
 
 Each check returns `pass`, `warn` (advisory), `fail` (blocks) or `error` (the
