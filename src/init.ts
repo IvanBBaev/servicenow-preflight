@@ -237,7 +237,7 @@ function ciFile(
           "      contents: read",
           "      security-events: write # to upload SARIF",
           "    steps:",
-          "      - uses: actions/checkout@v5",
+          "      - uses: actions/checkout@v7",
           `      - uses: IvanBBaev/servicenow-preflight@v${tag}`,
           "        env:",
           ...names.map((n) => `          ${n}: \${{ secrets.${n} }}`),

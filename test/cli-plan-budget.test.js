@@ -306,6 +306,7 @@ test("CLI: --plan refuses what makes no sense with it (exit 2), and validates as
         [["--timings"], /--timings cannot be combined/],
         [["--write-baseline"], /cannot be combined/],
         [["--only", "no-such-check"], /unknown check/],
+        [["--changed-since", "7d"], /--changed-since needs an update set or/],
       ]) {
         const res = await runCli([...base, ...extra], { cwd: dir });
         assert.equal(res.status, 2, `${extra.join(" ")}: ${res.stderr}`);

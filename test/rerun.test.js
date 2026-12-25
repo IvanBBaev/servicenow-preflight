@@ -607,6 +607,14 @@ test("CLI: unusable reports and combinations that make no sense exit 2 before an
       assert.equal(res.status, 2, `${extra.join(" ")}: ${res.stderr}`);
       assert.match(res.stderr, message, extra.join(" "));
     }
+    // --plan validates the report's instance as the run does.
+    for (const path of [other, nourl]) {
+      const res = await runCli([...base, "--rerun-failed", path, "--plan"], {
+        cwd: dir,
+      });
+      assert.equal(res.status, 2, `--plan ${path}: ${res.stdout}`);
+      assert.match(res.stderr, /another instance|names no instance URL/);
+    }
     const all = await runCli(["run", "--all", "--rerun-failed", report], {
       cwd: dir,
     });

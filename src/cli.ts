@@ -2247,6 +2247,17 @@ async function resolveRun(
   };
 }
 
+/** `--changed-since` reads the changes of an update set or a scope. */
+function assertChangeSource(
+  updateSetId: string | undefined,
+  scope: string | undefined,
+): void {
+  if (updateSetId?.trim() || scope?.trim()) return;
+  throw new UsageError(
+    `--changed-since needs an update set or a scope to read changes from: ${INPUT_HINT.scopeOrUpdateSet}.`,
+  );
+}
+
 async function runOneInstance(
   target: RunTarget,
   args: ParsedArgs,
@@ -2361,11 +2372,7 @@ async function runOneInstance(
   // F-X-14: narrow the selection to the checks whose tables changed.
   let incremental: IncrementalPlan | undefined;
   if (args.changedSince !== undefined) {
-    if (!ctx.updateSetId?.trim() && !ctx.scope?.trim()) {
-      throw new UsageError(
-        `--changed-since needs an update set or a scope to read changes from: ${INPUT_HINT.scopeOrUpdateSet}.`,
-      );
-    }
+    assertChangeSource(ctx.updateSetId, ctx.scope);
     try {
       incremental = await planIncremental(
         ctx,
@@ -2741,6 +2748,13 @@ async function commandPlan(
   for (const target of targets) {
     const resolved = await resolveRun(target, args, cwd, undefined);
     const { loaded, select } = resolved;
+    if (args.rerun) assertRerunTarget(args.rerun, resolved.instanceUrl);
+    if (args.changedSince !== undefined) {
+      assertChangeSource(
+        args.updateSet?.trim() || loaded.config.updateSetId,
+        resolved.scope,
+      );
+    }
     plans.push(
       planRun({
         checks: defaultChecks,

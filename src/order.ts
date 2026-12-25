@@ -23,8 +23,8 @@
  * neutralised; the record XML (`payload`) is never read.
  */
 import { auditNote, failureNote } from "./coverage.js";
-import { batchIds, type ReadAudit } from "./incremental.js";
-import { assertSysId, readChunked } from "./http/query.js";
+import { auditedQuery, batchIds, type ReadAudit } from "./incremental.js";
+import { assertSysId, chunk, inClause, readChunked } from "./http/query.js";
 import type { TableQueryResult } from "./http/client.js";
 import { str } from "./checks/cert-common.js";
 import { MAX_FIELD_LENGTH, sanitizeText } from "./text.js";
@@ -375,20 +375,23 @@ export async function readCommitPlan(
       };
     });
 
-    const xml = await readChunked(
-      ctx.http,
-      "sys_update_xml",
-      "update_set",
-      [...owner.keys()].sort(byText),
-      "sys_id,name,update_set,sys_recorded_at",
-    );
-    const xmlProblem = readProblem("sys_update_xml", xml);
+    // Each chunk is audited on its own: rows from one must not hide another
+    // that returned none without a pre-trim count.
+    const xml: TableQueryResult["rows"] = [];
+    for (const batch of chunk([...owner.keys()].sort(byText))) {
+      const read = await auditedQuery(ctx, audit, "sys_update_xml", {
+        sysparm_query: inClause("update_set", batch),
+        sysparm_fields: "sys_id,name,update_set,sys_recorded_at",
+      });
+      xml.push(...read);
+    }
+    const xmlProblem = auditNote(audit);
     if (xmlProblem) return unreadable(xmlProblem);
     const records: { set: string; name: string; recordedAt: bigint }[] = [];
     let unnamed = 0;
     let unowned = 0;
     let unstamped = 0;
-    for (const row of xml.rows) {
+    for (const row of xml) {
       const set = owner.get(str(row, "update_set"));
       const name = str(row, "name");
       const recordedAt = parseRecordedAt(str(row, "sys_recorded_at"));

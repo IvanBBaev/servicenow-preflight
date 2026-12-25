@@ -405,6 +405,38 @@ test("fail closed: a missing set, trimmed, ambiguous, failed and capped reads ar
   }
 });
 
+test("fail closed: one count-less empty chunk of the record read is unreadable", async () => {
+  // 1 + 120 sets need two sys_update_xml reads; the second returns no rows
+  // and no pre-trim count, while the first returns rows.
+  const kids = Array.from({ length: 120 }, (_, i) => ({
+    sys_id: (i + 1).toString(16).padStart(32, "c"),
+    name: "Child",
+    parent: A,
+  }));
+  const { ctx } = planCtx({ tables: { sys_update_set: [...SETS, ...kids] } });
+  let xmlReads = 0;
+  const http = {
+    ...ctx.http,
+    table: (name) => ({
+      ...ctx.http.table(name),
+      queryWithMeta: async (params, opts) => {
+        const read = await ctx.http.table(name).queryWithMeta(params, opts);
+        if (name !== "sys_update_xml") return read;
+        xmlReads += 1;
+        return xmlReads === 2
+          ? { rows: [], securityTrimmed: false, totalCount: undefined }
+          : { ...read, rows: [xml(1, A, "18f0000000a0000001")] };
+      },
+    }),
+  };
+  const plan = await readCommitPlan({ ...ctx, http }, [A, B]);
+  assert.equal(xmlReads, 2);
+  assert.deepEqual(plan, {
+    status: "unreadable",
+    note: "sys_update_xml returned no rows and no pre-trim count",
+  });
+});
+
 test("fail closed: a missing or unparsable sys_recorded_at, no name or no set is unreadable", async () => {
   const cases = [
     [
