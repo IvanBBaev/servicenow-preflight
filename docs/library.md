@@ -226,7 +226,10 @@ line, a renamed record or reworded message keeps the same id. Build them with
 **`makeFinding`**; `runPreflight` validates what a check returns (malformed
 entries are dropped, a bad `id` is recomputed) and caps the list at
 `MAX_FINDINGS` (500), counting the overflow in `findingsTruncated`. `findings`
-is optional and omitted when empty, and never changes the row's status.
+is optional and omitted when empty, and never changes the row's status. A
+finding may also carry `baselined: true`: only `applyBaseline` sets it, on a
+finding a baseline entry covers, and `runPreflight` drops it from what a check
+returns.
 
 A non-pass row without findings (a degraded read, a connectivity failure)
 still stands for one finding: **`effectiveFindings(result)`** (from

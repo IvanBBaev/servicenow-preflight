@@ -4,7 +4,12 @@ import { writeAtomic } from "./atomic-write.js";
 import { UsageError, type FailOn } from "./config.js";
 import { effectiveFindings } from "./findings.js";
 import { PREFLIGHT_DIR } from "./registry.js";
-import type { CheckResult, CheckStatus, PreflightReport } from "./types.js";
+import type {
+  CheckResult,
+  CheckStatus,
+  Finding,
+  PreflightReport,
+} from "./types.js";
 import { summarizeResults } from "./summary.js";
 
 /**
@@ -15,13 +20,15 @@ import { summarizeResults } from "./summary.js";
  * {@link applyBaseline} turns a matching `fail` into a `warn` so the run passes,
  * while any finding that is not in the baseline (a new regression) still fails.
  *
- * An entry matches a result by check name and status. The stored message and
- * finding ids are the change detectors: when the result's message differs from
- * the recorded one, or the result carries a finding id the entry does not list
- * (a message shortens long lists to "+N more", so it can stay the same while a
- * record behind it is swapped), the row keeps its status and its message says
- * `Baseline does not match (changed since …)`. A baselined check therefore
- * still gates every regression in it until the baseline is re-recorded.
+ * An entry matches a result by check name and status. The recorded finding ids
+ * are the change detector: a row is accepted while each of its findings is one
+ * the entry recorded, as often as it was recorded, so fixing an accepted
+ * finding keeps the baseline valid and a new one does not. Where the ids cannot
+ * prove that (the entry records none, the row lists none, or either list was
+ * cut by the cap) the message must be identical as well. A row that is not
+ * accepted keeps its status and its message says `Baseline does not match
+ * (changed since …)`. A baselined check therefore still gates every new
+ * finding in it until the baseline is re-recorded.
  *
  * An `error` row (a read failed, so the check verified nothing) is never
  * recorded and never demoted: accepting a finding must not also accept a
@@ -41,11 +48,19 @@ export interface BaselineEntry {
   /** The result message at the time the finding was accepted. */
   message: string;
   /**
-   * The ids of the record-level findings behind the accepted result, sorted
-   * and unique. Absent when the result carried none, and in a baseline written
-   * before ids were recorded; such an entry is compared by message only.
+   * The ids of the record-level findings behind the accepted result, sorted,
+   * one per finding (an id two findings share is listed twice). An id is
+   * followed by `:<status>` when the finding's own verdict differs from the
+   * row's. Absent when
+   * the result carried none, and in a baseline written before ids were
+   * recorded; such an entry is compared by message only.
    */
   findings?: string[];
+  /**
+   * How many findings of the accepted result the cap dropped, when it dropped
+   * any. `findings` is then incomplete, so the message is compared as well.
+   */
+  findingsTruncated?: number;
   /** Why the finding is accepted (a ticket, a justification). */
   reason?: string;
   /**
@@ -109,7 +124,15 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     throw new UsageError(`Baseline ${path}: entries[${index}] ${what}.`);
   };
   if (!isRecord(raw)) return fail("must be an object");
-  const { check, status, message, findings, reason, expires } = raw;
+  const {
+    check,
+    status,
+    message,
+    findings,
+    findingsTruncated,
+    reason,
+    expires,
+  } = raw;
   if (typeof check !== "string" || check.length === 0) {
     fail('needs a non-empty "check" string');
   }
@@ -122,6 +145,16 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     !(Array.isArray(findings) && findings.every((id) => typeof id === "string"))
   ) {
     fail('has a "findings" that is not an array of strings');
+  }
+  if (
+    findingsTruncated !== undefined &&
+    !(
+      typeof findingsTruncated === "number" &&
+      Number.isInteger(findingsTruncated) &&
+      findingsTruncated >= 0
+    )
+  ) {
+    fail('has a "findingsTruncated" that is not a non-negative integer');
   }
   if (reason !== undefined && typeof reason !== "string") {
     fail('has a non-string "reason"');
@@ -139,6 +172,9 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     status: status as BaselineEntry["status"],
     message: message as string,
     ...(findings !== undefined ? { findings: findings as string[] } : {}),
+    ...(findingsTruncated !== undefined
+      ? { findingsTruncated: findingsTruncated as number }
+      : {}),
     ...(reason !== undefined ? { reason: reason as string } : {}),
     ...(expires !== undefined ? { expires: expires as string } : {}),
   };
@@ -206,20 +242,97 @@ export function writeBaseline(
   writeAtomic(path, `${JSON.stringify(b, null, 2)}\n`);
 }
 
-/** The sorted, unique finding ids of a result row. */
+/**
+ * What an entry records of one finding: its id, followed by the finding's own
+ * verdict when that differs from the row's. A finding accepted as a warning
+ * inside a failing row is then not the same finding once it fails.
+ */
+function findingKey(r: CheckResult, f: Finding): string {
+  return f.status === undefined || f.status === r.status
+    ? f.id
+    : `${f.id}:${f.status}`;
+}
+
+/** The finding keys of a result row, sorted, one per finding. */
 function findingIds(r: CheckResult): string[] {
-  return [...new Set(effectiveFindings(r).map((f) => f.id))].sort();
+  return effectiveFindings(r)
+    .map((f) => findingKey(r, f))
+    .sort();
+}
+
+/** Whether a cap count says findings were dropped; anything but zero does. */
+function isTruncated(count: unknown): boolean {
+  return count !== undefined && count !== 0;
+}
+
+/** How a result row compares with the entry of its check. */
+interface Comparison {
+  /** Whether the row is the finding the entry accepted. */
+  accepted: boolean;
+  /**
+   * How many findings of the row the entry does not cover. Set only when the
+   * ids alone decided, so the count is exact.
+   */
+  fresh?: number;
+  /**
+   * For each of the row's own findings, in order, whether the entry covers
+   * it. Absent when the entry records no ids or the row lists no findings.
+   */
+  covered?: boolean[];
 }
 
 /**
- * Whether a result is the one the entry accepted: the same message and no
- * finding the entry does not list.
+ * Compare a result row with the entry of its check.
+ *
+ * The row's finding ids are matched against the entry's as a multiset: an id
+ * is covered at most as often as the entry lists it. When the row lists its
+ * own findings and neither the row nor the entry was cut by the cap, that
+ * alone decides and the message is not compared, so a row that lost findings
+ * is still accepted. In every other case (an entry without ids, a row without
+ * findings of its own, a truncated row or entry) the message must be identical
+ * as well.
  */
-function isUnchanged(entry: BaselineEntry, r: CheckResult): boolean {
-  if (entry.message !== r.message) return false;
-  if (entry.findings === undefined) return true;
-  const accepted = new Set(entry.findings);
-  return findingIds(r).every((id) => accepted.has(id));
+function compare(entry: BaselineEntry, r: CheckResult): Comparison {
+  const sameMessage = entry.message === r.message;
+  if (entry.findings === undefined) return { accepted: sameMessage };
+  const left = new Map<string, number>();
+  for (const id of entry.findings) left.set(id, (left.get(id) ?? 0) + 1);
+  const coverage = effectiveFindings(r).map((f) => {
+    const key = findingKey(r, f);
+    const n = left.get(key) ?? 0;
+    if (n === 0) return false;
+    left.set(key, n - 1);
+    return true;
+  });
+  const fresh = coverage.filter((c) => !c).length;
+  const own = Array.isArray(r.findings) && r.findings.length > 0;
+  const covered = own ? { covered: coverage } : {};
+  const exact =
+    own &&
+    !isTruncated(r.findingsTruncated) &&
+    !isTruncated(entry.findingsTruncated);
+  if (exact) return { accepted: fresh === 0, fresh, ...covered };
+  return { accepted: sameMessage && fresh === 0, ...covered };
+}
+
+/**
+ * The row with `baselined` set on exactly the findings `covered` names
+ * (none when absent) and removed from every other one. Returns the row itself
+ * when nothing changes; never mutates it.
+ */
+function withMarks(r: CheckResult, covered?: boolean[]): CheckResult {
+  if (!Array.isArray(r.findings)) return r;
+  const marked = (i: number): boolean => covered?.[i] === true;
+  if (!r.findings.some((f, i) => marked(i) || Object.hasOwn(f, "baselined"))) {
+    return r;
+  }
+  const findings = r.findings.map((f, i) => {
+    const copy = { ...f };
+    delete copy.baselined;
+    if (marked(i)) copy.baselined = true;
+    return copy;
+  });
+  return { ...r, findings };
 }
 
 /** The comparable form of an instance URL: its lower-case origin, else the trimmed input. */
@@ -293,7 +406,14 @@ export function baselineFromReport(
       check: r.name,
       status: r.status,
       message: r.message,
-      ...(r.findings?.length ? { findings: findingIds(r) } : {}),
+      ...(r.findings?.length
+        ? {
+            findings: findingIds(r),
+            ...(isTruncated(r.findingsTruncated)
+              ? { findingsTruncated: r.findingsTruncated }
+              : {}),
+          }
+        : {}),
       reason: "",
     });
   }
@@ -316,11 +436,14 @@ function isExpired(entry: BaselineEntry, now: Date): boolean {
 
 /**
  * Apply a baseline to a report (pure). A result matched by an unexpired entry
- * (same check, same status, same message, no finding id the entry does not
- * list) becomes `warn` with a `Baselined (…)` prefix and `kind: "baseline"`.
- * When only the message or the findings differ the finding changed: the row
- * keeps its status and gets a `Baseline does not match (changed since …)`
- * prefix. An expired entry is ignored and adds a `warn` row named
+ * (same check, same status, and findings the entry covers: see
+ * {@link compare}) becomes `warn` with a `Baselined (…)` prefix and
+ * `kind: "baseline"`. Otherwise the finding changed: the row keeps its status
+ * and gets a `Baseline does not match (changed since …)` prefix, which also
+ * counts the new findings when the ids prove the count. On both kinds of row
+ * each finding the entry covers is marked `baselined`; the mark is removed
+ * from every other finding of the report, so only an entry can set it. An
+ * expired entry is ignored and adds a `warn` row named
  * {@link BASELINE_ROW}. Entries matching no result are ignored (the check may
  * be skipped this run). `pass` and `error` rows, runner rows and rows under a
  * reserved name are never touched (CLI-2). Summary and `ok` are recomputed.
@@ -336,21 +459,24 @@ export function applyBaseline(
   if (target) assertBaselineTarget(b, target);
   const live = b.entries.filter((e) => !isExpired(e, now));
   const results: CheckResult[] = report.results.map((r) => {
-    if (r.status === "pass" || r.status === "error") return r;
-    if (!isAcceptable(r)) return r;
+    if (r.status === "pass" || r.status === "error") return withMarks(r);
+    if (!isAcceptable(r)) return withMarks(r);
     const entry = live.find((e) => e.check === r.name && e.status === r.status);
-    if (!entry) return r;
-    if (!isUnchanged(entry, r)) {
+    if (!entry) return withMarks(r);
+    const { accepted, fresh, covered } = compare(entry, r);
+    const row = withMarks(r, covered);
+    if (!accepted) {
+      const count = fresh !== undefined ? `; ${fresh} new finding(s)` : "";
       return {
-        ...r,
-        message: `Baseline does not match (changed since ${b.generatedAt}): ${r.message}`,
+        ...row,
+        message: `Baseline does not match (changed since ${b.generatedAt}${count}): ${r.message}`,
       };
     }
     const prefix = `Baselined (${entry.reason || "accepted"} until ${
       entry.expires ?? "revoked"
     })`;
     return {
-      ...r,
+      ...row,
       status: "warn",
       kind: "baseline",
       message: `${prefix}: ${r.message}`,

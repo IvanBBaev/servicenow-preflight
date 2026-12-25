@@ -40,6 +40,8 @@ interface SarifResult {
   partialFingerprints?: Record<string, string>;
   properties?: Record<string, unknown>;
   locations: Record<string, unknown>[];
+  /** Present on a finding a baseline accepted, so it is not an open alert. */
+  suppressions?: { kind: "external" }[];
 }
 
 /**
@@ -86,7 +88,8 @@ function findingProperties(finding: Finding): Record<string, unknown> {
 /**
  * The SARIF results of one non-pass row. A row without findings is one
  * result. A row with findings is one result per non-pass finding, fingerprinted
- * by `finding.id` (RR-70, REL-4); the row's own result is kept as well when no
+ * by `finding.id` (RR-70, REL-4) and, when a baseline accepted the finding
+ * (`baselined`), suppressed; the row's own result is kept as well when no
  * finding carries the row's level (so the verdict that gated is still an
  * alert) or when the runner dropped findings past its cap.
  */
@@ -125,6 +128,9 @@ function rowResults(
         ...findingProperties(finding),
       },
       locations: [findingLocation(finding)],
+      ...(finding.baselined === true
+        ? { suppressions: [{ kind: "external" }] }
+        : {}),
     });
   }
   const message = messageOf(result);

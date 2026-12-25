@@ -16,7 +16,12 @@ Selected with `--format` (or `--json`):
   → level `error`, `warn` → `warning`). A row that lists findings yields **one
   result per non-`pass` finding**, each with the finding id as
   `partialFingerprints["findingId/v1"]` and the record as a logical location
-  (`table/sys_id.field:line`), so code scanning tracks findings one by one; a
+  (`table/sys_id.field:line`), so code scanning tracks findings one by one. A
+  finding a [baseline](configuration.md#baseline-accepted-findings) entry
+  covers (`"baselined": true` in the JSON report) carries
+  `suppressions: [{ "kind": "external" }]`, on an accepted row and on a row
+  that no longer matches its baseline, so only the new findings are open
+  alerts; levels are unchanged. A
   row without findings yields one result, and a row whose finding list was
   truncated keeps a row result that counts the rest. A security check that
   maps to a CWE weakness (`holdshort explain <check>` lists it) adds rule

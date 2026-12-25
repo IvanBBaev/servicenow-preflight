@@ -2101,6 +2101,98 @@ test("CLI: a baselined finding whose read later fails is an error and exits 1 (R
   }
 });
 
+test("CLI: a baseline accepts findings one by one (fixed stays accepted, new fails)", async () => {
+  // The served wildcard CORS rules change between runs: two are recorded, one
+  // is then fixed (still accepted), and a third appears (the run fails again).
+  let ids = ["r1", "r2"];
+  const server = createHttpServer((req, res) => {
+    const table = new URL(req.url, "http://127.0.0.1").pathname.replace(
+      "/api/now/table/",
+      "",
+    );
+    const rows =
+      table === "sys_cors_rule"
+        ? ids.map((id) => ({
+            sys_id: id,
+            name: `Open Door ${id}`,
+            domain: "*",
+            active: "true",
+            "sys_scope.scope": "x_acme_app",
+          }))
+        : table === "sys_scope"
+          ? [{ sys_id: "a".repeat(32), scope: "x_acme_app" }]
+          : [];
+    res.writeHead(200, {
+      "content-type": "application/json",
+      "x-total-count": String(rows.length),
+    });
+    res.end(JSON.stringify({ result: rows }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const dir = projectDir("snpf-baseline-findings-");
+  try {
+    const base = ["run", "--instance", url, "--only", "cors-rules"];
+    const apply = (format) =>
+      runCliAsync([...base, "--baseline", ...format], {
+        cwd: dir,
+        env: CREDS,
+      });
+    const first = await runCliAsync([...base, "--write-baseline"], {
+      cwd: dir,
+      env: CREDS,
+    });
+    assert.equal(first.status, 1, first.stderr);
+    const entry = JSON.parse(
+      readFileSync(join(dir, ".preflight", "baseline.json"), "utf8"),
+    ).entries[0];
+    assert.equal(entry.findings.length, 2);
+    assert.equal(Object.hasOwn(entry, "findingsTruncated"), false);
+
+    // One rule is fixed: the message changes, the baseline still holds.
+    ids = ["r2"];
+    const fixed = await apply(["--json"]);
+    assert.equal(fixed.status, 0, fixed.stderr);
+    const fixedRow = JSON.parse(fixed.stdout).runs[0].report.results[0];
+    assert.equal(fixedRow.status, "warn");
+    assert.match(fixedRow.message, /^Baselined \(accepted until revoked\)/);
+    assert.notEqual(fixedRow.message.split("): ")[1], entry.message);
+    assert.deepEqual(
+      fixedRow.findings.map((f) => f.baselined),
+      [true],
+    );
+
+    // A new rule joins: the run fails and names how many findings are new.
+    ids = ["r2", "r3"];
+    const grown = await apply(["--json"]);
+    assert.equal(grown.status, 1, grown.stderr);
+    const grownRow = JSON.parse(grown.stdout).runs[0].report.results[0];
+    assert.equal(grownRow.status, "fail");
+    assert.match(
+      grownRow.message,
+      /^Baseline does not match \(changed since [^;)]+; 1 new finding\(s\)\): /,
+    );
+    assert.deepEqual(
+      grownRow.findings.map((f) => f.baselined === true),
+      [true, false],
+    );
+
+    // SARIF: only the new finding is an open alert.
+    const sarif = await apply(["--format", "sarif"]);
+    assert.equal(sarif.status, 1, sarif.stderr);
+    const results = JSON.parse(sarif.stdout).runs[0].results;
+    assert.deepEqual(
+      results.map((r) => Object.hasOwn(r, "suppressions")),
+      [true, false],
+    );
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI rejects bad --output values with exit 2", () => {
   const dir = projectDir("snpf-output-usage-");
   const cases = [

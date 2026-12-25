@@ -237,18 +237,32 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
   becomes a `warn` (a matched `warn` stays one), prefixed
   `Baselined (<reason> until <expires>): …`, so the run passes while any new
   failure still fails it.
-- **Change detection is by message and finding ids.** Results are one row per
-  check, so when a baselined check's message differs from the recorded one (for
-  example a new table joined the list), or the row has a record-level finding
-  whose id is not in the entry's `findings` (a message shortens a long list to
-  `+N more`, so it can stay the same), the row is **not** demoted: it keeps its status and
-  reads `Baseline does not match (changed since <generatedAt>): …`, so a new
-  finding in a baselined check still fails the run. Re-record with
-  `--write-baseline --force` once the change is understood. An entry without
-  `findings` (a check that reports none, or a baseline written by an older
-  version) is compared by message only: re-record an older baseline to get the
-  stricter comparison. A row keeps at most 500 findings; a change past that
-  limit shows only if it changes the message.
+- **Change detection is by finding id, one finding at a time.** An entry lists
+  the ids of the record-level findings it accepted in `findings`, one per
+  finding. A row is accepted while every finding it carries is in that list, as
+  often as the list has it; the message is not compared. So **fixing an
+  accepted finding keeps the baseline valid** (the row stays a `Baselined`
+  warning with a shorter list) and nothing needs re-recording. A finding the
+  entry does not list, one more occurrence of a listed id, or a finding
+  accepted as a warning that now fails (the list then has `<id>:warn`), is new: the row
+  is **not** demoted, keeps its status and reads
+  `Baseline does not match (changed since <generatedAt>; 2 new finding(s)): …`,
+  so the run fails. Re-record with `--write-baseline --force` once the new
+  findings are understood. In the JSON report each finding an entry covers
+  carries `"baselined": true`, on accepted and on not matching rows, so the
+  new ones are those without it.
+  - **The limit:** a finding is identified by its check, kind, record and field
+    (see [Library](library.md)), not by its content. A change inside a record
+    and field that is already accepted (another line of the same script, a
+    different value in the same field) keeps the same id and is **not** seen.
+  - **Where the message is compared as well** (the row is accepted only when the
+    message is identical _and_ no finding is new, and the mismatch text carries
+    no count): an entry without `findings` (a check that reports none, or a
+    baseline written by an older version: re-record it to get the comparison by
+    finding); a row that carries no findings of its own; and a row or an entry
+    whose list was cut at the limit of 500 findings (the entry then has
+    `findingsTruncated`). There a fixed finding changes the message, so the
+    baseline has to be re-recorded.
 - An entry past its `expires` date (a date-only value lasts through that day,
   UTC) is ignored — the finding fails again — and a `baseline` warning row
   names it. Entries for checks that did not run are ignored.

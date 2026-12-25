@@ -148,6 +148,12 @@ export interface Finding {
   /** Verdict of this finding; defaults to the row's status. */
   status?: CheckStatus;
   location?: FindingLocation;
+  /**
+   * Set by the baseline on a finding one of its entries accepted, on accepted
+   * rows and on rows that no longer match alike. Never set by a check: the
+   * runner drops it from what a check returns.
+   */
+  baselined?: true;
 }
 
 /**

@@ -202,6 +202,10 @@
         },
         "location": {
           "$ref": "#/$defs/FindingLocation"
+        },
+        "baselined": {
+          "description": "Set by the baseline on a finding one of its entries accepted, on accepted rows and on rows that no longer match alike. Never set by a check: the runner drops it from what a check returns.",
+          "const": true
         }
       },
       "required": [

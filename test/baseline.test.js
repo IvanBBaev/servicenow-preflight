@@ -26,7 +26,7 @@ import {
 } from "../build/api/report.js";
 import { UsageError } from "../build/config.js";
 import { applyFailOn, assertBaselineTarget } from "../build/baseline.js";
-import { makeFinding } from "../build/findings.js";
+import { makeFinding, sanitizeFindings } from "../build/findings.js";
 import { reportOf } from "./helpers/json-report.js";
 import { assertMode } from "./helpers/platform.js";
 
@@ -176,6 +176,239 @@ test("writeBaseline and readBaseline keep the finding ids", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** A fail row listing one finding per sys_id (repeats give repeated ids). */
+function listed(sysIds, extra = {}) {
+  return {
+    ...shortened(...sysIds),
+    message: `${sysIds.length} records: ${sysIds.join(", ")}`,
+    ...extra,
+  };
+}
+
+/** The `baselined` mark of each finding of a row, in order. */
+function marks(row) {
+  return row.findings.map((f) => f.baselined === true);
+}
+
+test("baselineFromReport records the finding ids sorted, with duplicates", () => {
+  const row = listed(["b", "a", "b"]);
+  const [idB, idA] = row.findings.map((f) => f.id);
+  const b = baselineFromReport(report([row]), undefined, NOW);
+  assert.deepEqual(b.entries[0].findings, [idA, idB, idB].sort());
+  assert.equal("findingsTruncated" in b.entries[0], false);
+});
+
+test("baselineFromReport records that the findings were truncated", () => {
+  const b = baselineFromReport(
+    report([listed(["a", "b"], { findingsTruncated: 7 })]),
+    undefined,
+    NOW,
+  );
+  assert.equal(b.entries[0].findingsTruncated, 7);
+});
+
+test("a fixed finding keeps the baseline valid although the message changed", () => {
+  const b = baselineFromReport(
+    report([listed(["a", "b", "c"])]),
+    undefined,
+    NOW,
+  );
+  const input = report([listed(["a", "c"])]);
+  const out = applyBaseline(input, b, NOW);
+  assert.equal(out.ok, true);
+  assert.equal(out.results[0].status, "warn");
+  assert.equal(out.results[0].kind, "baseline");
+  assert.equal(
+    out.results[0].message,
+    "Baselined (accepted until revoked): 2 records: a, c",
+  );
+  assert.deepEqual(marks(out.results[0]), [true, true]);
+  // Pure: the input findings carry no mark.
+  assert.equal(
+    input.results[0].findings.some((f) => "baselined" in f),
+    false,
+  );
+});
+
+test("a new finding id fails the row and the message counts the new findings", () => {
+  const b = baselineFromReport(report([listed(["a", "b"])]), undefined, NOW);
+  const input = report([listed(["a", "x", "y"])]);
+  const out = applyBaseline(input, b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(out.results[0].status, "fail");
+  assert.equal(out.results[0].kind, undefined);
+  assert.equal(
+    out.results[0].message,
+    "Baseline does not match (changed since 2026-10-22T12:00:00.000Z; 2 new finding(s)): 3 records: a, x, y",
+  );
+  assert.deepEqual(marks(out.results[0]), [true, false, false]);
+  assert.equal(
+    input.results[0].findings.some((f) => "baselined" in f),
+    false,
+  );
+  assert.notEqual(out.results[0].findings, input.results[0].findings);
+});
+
+test("an extra occurrence of a recorded finding id fails the row", () => {
+  const b = baselineFromReport(
+    report([listed(["a", "a", "b"])]),
+    undefined,
+    NOW,
+  );
+  const same = applyBaseline(report([listed(["a", "b", "a"])]), b, NOW);
+  assert.equal(same.ok, true);
+  assert.deepEqual(marks(same.results[0]), [true, true, true]);
+
+  const out = applyBaseline(report([listed(["a", "a", "a"])]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(out.results[0].status, "fail");
+  assert.match(
+    out.results[0].message,
+    /^Baseline does not match \(changed since [^;]+; 1 new finding\(s\)\): /,
+  );
+  // Two occurrences were recorded, so two of the three are covered.
+  assert.deepEqual(marks(out.results[0]), [true, true, false]);
+});
+
+test("a truncated row falls back to the strict rule", () => {
+  const b = baselineFromReport(
+    report([listed(["a", "b", "c"])]),
+    undefined,
+    NOW,
+  );
+  // Fewer findings and all recorded, but the cap hides the rest of the row.
+  const cut = listed(["a", "b"], { findingsTruncated: 1 });
+  const out = applyBaseline(report([cut]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(out.results[0].status, "fail");
+  assert.equal(
+    out.results[0].message,
+    `Baseline does not match (changed since 2026-10-22T12:00:00.000Z): ${cut.message}`,
+  );
+  assert.deepEqual(marks(out.results[0]), [true, true]);
+
+  // The same message and only recorded ids: accepted, as before.
+  const sameMessage = { ...cut, message: listed(["a", "b", "c"]).message };
+  const ok = applyBaseline(report([sameMessage]), b, NOW);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.results[0].kind, "baseline");
+
+  // The same message with an unrecorded id: refused without a count.
+  const swapped = { ...listed(["a", "x"]), message: sameMessage.message };
+  swapped.findingsTruncated = 1;
+  const no = applyBaseline(report([swapped]), b, NOW);
+  assert.equal(no.ok, false);
+  assert.doesNotMatch(no.results[0].message, /new finding/);
+  assert.deepEqual(marks(no.results[0]), [true, false]);
+});
+
+test("a truncated entry falls back to the strict rule", () => {
+  const recorded = listed(["a", "b", "c"], { findingsTruncated: 4 });
+  const b = baselineFromReport(report([recorded]), undefined, NOW);
+  assert.equal(b.entries[0].findingsTruncated, 4);
+
+  // A finding was fixed, but the entry cannot prove what it accepted.
+  const fixed = applyBaseline(report([listed(["a", "b"])]), b, NOW);
+  assert.equal(fixed.ok, false);
+  assert.equal(
+    fixed.results[0].message,
+    "Baseline does not match (changed since 2026-10-22T12:00:00.000Z): 2 records: a, b",
+  );
+
+  // Unchanged: the same message and only recorded ids.
+  const same = applyBaseline(report([recorded]), b, NOW);
+  assert.equal(same.ok, true);
+  assert.equal(same.results[0].kind, "baseline");
+
+  // The same message with an unrecorded id is refused without a count.
+  const swapped = { ...listed(["a", "b", "x"]), message: recorded.message };
+  const no = applyBaseline(report([swapped]), b, NOW);
+  assert.equal(no.ok, false);
+  assert.doesNotMatch(no.results[0].message, /new finding/);
+});
+
+test("a row without findings is compared strictly against an entry with findings", () => {
+  const b = baselineFromReport(report([listed(["a", "b"])]), undefined, NOW);
+  const bare = { ...listed(["a", "b"]) };
+  delete bare.findings;
+  const out = applyBaseline(report([bare]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(
+    out.results[0].message,
+    `Baseline does not match (changed since 2026-10-22T12:00:00.000Z): ${bare.message}`,
+  );
+  assert.equal("findings" in out.results[0], false);
+});
+
+test("an entry without findings accepts by message only and marks nothing", () => {
+  const row = listed(["a", "b"]);
+  const { name: check, status, message } = row;
+  const b = baseline([{ check, status, message }]);
+  const out = applyBaseline(report([row]), b, NOW);
+  assert.equal(out.ok, true);
+  assert.deepEqual(marks(out.results[0]), [false, false]);
+
+  // A fixed finding changes the message, and nothing else can vouch for it.
+  const fixed = applyBaseline(report([listed(["a"])]), b, NOW);
+  assert.equal(fixed.ok, false);
+  assert.equal(
+    fixed.results[0].message,
+    "Baseline does not match (changed since 2026-10-01T00:00:00Z): 1 records: a",
+  );
+});
+
+test("applyBaseline clears a baselined mark it did not set", () => {
+  const b = baselineFromReport(report([listed(["a"])]), undefined, NOW);
+  const row = listed(["a", "x"]);
+  row.findings[1].baselined = true;
+  const out = applyBaseline(report([row]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.deepEqual(marks(out.results[0]), [true, false]);
+  assert.equal("baselined" in out.results[0].findings[1], false);
+});
+
+test("an expired entry accepts and marks nothing, even with fewer findings", () => {
+  const b = baselineFromReport(report([listed(["a", "b"])]), undefined, NOW);
+  b.entries[0].expires = "2026-10-21";
+  const out = applyBaseline(report([listed(["a"])]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(out.results[0].status, "fail");
+  assert.equal(out.results[0].message, "1 records: a");
+  assert.deepEqual(marks(out.results[0]), [false]);
+  assert.equal(out.results[1].name, BASELINE_ROW);
+});
+
+test("writeBaseline and readBaseline keep duplicates and findingsTruncated", () => {
+  const dir = tempDir();
+  try {
+    const path = join(dir, "b.json");
+    const b = baselineFromReport(
+      report([listed(["a", "a", "b"], { findingsTruncated: 3 })]),
+      undefined,
+      NOW,
+    );
+    assert.equal(b.entries[0].findings.length, 3);
+    assert.equal(new Set(b.entries[0].findings).size, 2);
+    writeBaseline(path, b);
+    const back = readBaseline(path);
+    assert.deepEqual(back, b);
+    assert.equal(back.entries[0].findingsTruncated, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a check cannot mark its own findings baselined", () => {
+  const finding = makeFinding("c", "k", "m", { table: "t", sysId: "s" });
+  const { findings } = sanitizeFindings(
+    "c",
+    [{ ...finding, baselined: true }],
+    0,
+  );
+  assert.deepEqual(findings, [finding]);
+  assert.equal("baselined" in findings[0], false);
 });
 
 test("applyBaseline marks an accepted row kind baseline", () => {
@@ -372,6 +605,18 @@ test("readBaseline rejects each malformed shape with UsageError", () => {
       [baseline([{ ...entry, message: 1 }]), /entries\[0\].*message/],
       [baseline([{ ...entry, findings: "f1" }]), /entries\[0\].*findings/],
       [baseline([{ ...entry, findings: [1] }]), /entries\[0\].*findings/],
+      [
+        baseline([{ ...entry, findingsTruncated: "1" }]),
+        /entries\[0\].*findingsTruncated/,
+      ],
+      [
+        baseline([{ ...entry, findingsTruncated: -1 }]),
+        /entries\[0\].*findingsTruncated/,
+      ],
+      [
+        baseline([{ ...entry, findingsTruncated: 1.5 }]),
+        /entries\[0\].*findingsTruncated/,
+      ],
       [baseline([{ ...entry, reason: 1 }]), /entries\[0\].*reason/],
       [baseline([{ ...entry, expires: "soon" }]), /entries\[0\].*expires/],
       [baseline([{ ...entry, expires: 20270131 }]), /entries\[0\].*expires/],
@@ -753,4 +998,26 @@ test("CLI: --write-baseline keeps --fail-on warn (RR-50)", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a finding accepted as a warning is not accepted once it fails", () => {
+  const row = (status) => ({
+    name: "deprecated-apis",
+    status: "fail",
+    message: "2 hits",
+    findings: [
+      makeFinding("deprecated-apis", "java", "a", { sysId: "a" }),
+      makeFinding("deprecated-apis", "family", "b", { sysId: "b" }, status),
+    ],
+  });
+  const b = baselineFromReport(report([row("warn")]), undefined, NOW);
+  const same = applyBaseline(report([row("warn")]), b, NOW);
+  assert.equal(same.results[0].kind, "baseline");
+  const worse = applyBaseline(report([row("fail")]), b, NOW);
+  assert.equal(worse.results[0].status, "fail");
+  assert.match(worse.results[0].message, /1 new finding\(s\)/);
+  assert.deepEqual(
+    worse.results[0].findings.map((f) => f.baselined === true),
+    [true, false],
+  );
 });

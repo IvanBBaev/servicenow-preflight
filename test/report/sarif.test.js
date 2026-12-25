@@ -421,3 +421,75 @@ test("formatSarif ignores malformed cwe entries of a library check (N-27)", () =
     shortDescription: { text: "Odd check." },
   });
 });
+
+/** A finding of the `acl` check for one table, optionally marked baselined. */
+function aclFinding(n, baselined) {
+  return {
+    id: `f1:${String(n).padStart(16, "0")}`,
+    kind: "acl-missing:create",
+    message: `x_t${n} has no create ACL`,
+    location: { table: "sys_db_object", sysId: String(n).repeat(32) },
+    ...(baselined ? { baselined: true } : {}),
+  };
+}
+
+test("formatSarif suppresses the findings a baseline accepted", () => {
+  const accepted = report([
+    {
+      name: "acl",
+      status: "warn",
+      kind: "baseline",
+      message: "Baselined (accepted until revoked): 2 tables",
+      findings: [aclFinding(1, true), aclFinding(2, true)],
+    },
+  ]);
+  const { results } = JSON.parse(formatSarif(accepted)).runs[0];
+  assert.equal(results.length, 2);
+  for (const r of results) {
+    assert.equal(r.level, "warning");
+    assert.deepEqual(r.suppressions, [{ kind: "external" }]);
+  }
+});
+
+test("formatSarif leaves the new findings of a mismatch row open", () => {
+  const mismatch = report([
+    {
+      name: "acl",
+      status: "fail",
+      message: "Baseline does not match (changed since x; 1 new finding(s)): 2",
+      findings: [aclFinding(1, true), aclFinding(2)],
+    },
+  ]);
+  const { results } = JSON.parse(formatSarif(mismatch)).runs[0];
+  assert.equal(results.length, 2);
+  // Levels are unchanged: only the suppression tells the two apart.
+  assert.deepEqual(
+    results.map((r) => r.level),
+    ["error", "error"],
+  );
+  assert.deepEqual(results[0].suppressions, [{ kind: "external" }]);
+  assert.equal(Object.hasOwn(results[1], "suppressions"), false);
+});
+
+test("formatSarif suppresses nothing without a baselined mark", () => {
+  const rows = report([
+    {
+      name: "acl",
+      status: "warn",
+      kind: "baseline",
+      message: "Baselined (accepted until revoked): 1 table",
+      findings: [aclFinding(1), { ...aclFinding(2), baselined: "yes" }],
+    },
+    {
+      name: "bare",
+      status: "warn",
+      kind: "baseline",
+      message: "Baselined (accepted until revoked): no findings",
+    },
+  ]);
+  const { results } = JSON.parse(formatSarif(rows)).runs[0];
+  assert.equal(results.length, 3);
+  for (const r of results) {
+    assert.equal(Object.hasOwn(r, "suppressions"), false);
+  }
+});
