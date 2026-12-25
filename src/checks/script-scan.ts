@@ -44,7 +44,8 @@ export interface ScriptSource {
    * scanned and counted in {@link ScanResult.scanned}; the gate column is
    * added to `sysparm_fields`. It re-checks on the client what `extraQuery`
    * asks the server for, so a row that slips through a filter is dropped. A
-   * row that does not carry the gate column is unverified and not counted.
+   * row whose gate column is absent or empty is unverified and not counted:
+   * the server matched it on a value this account did not get to see.
    */
   rowGate?: { field: string; equals: string };
 }
@@ -632,14 +633,14 @@ export async function scanScripts(
       const sysId = str(row, "sys_id");
       const name = str(row, source.nameField) || sysId || "(unnamed)";
       if (source.rowGate) {
-        const gateValue = rawScript(row, source.rowGate.field);
-        if (gateValue === undefined) {
+        const gateValue = rawScript(row, source.rowGate.field)?.trim();
+        if (!gateValue) {
           out.unverified.push(
             `${name} (${source.table}.${source.rowGate.field}: not returned)`,
           );
           continue;
         }
-        if (gateValue.trim() !== source.rowGate.equals) continue;
+        if (gateValue !== source.rowGate.equals) continue;
       }
       out.scanned++;
       // An `active` value the row does not carry is not labelled inactive.

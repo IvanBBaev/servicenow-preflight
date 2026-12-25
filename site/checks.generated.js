@@ -447,7 +447,7 @@ window.PREFLIGHT_CHECKS = [
     "name": "flow-hygiene",
     "tag": "scope",
     "desc": "No draft flow, subflow or action ships (fail); published but inactive flows and actions and flows that run as System (bypassing ACLs) warn.",
-    "fail": "A flow, subflow or action is draft only, or a read was security-trimmed.",
+    "fail": "A flow, subflow or action is a draft, or a read was security-trimmed.",
     "warn": "A published flow or action is inactive, a flow runs as System, a status, active flag or run_as is unknown, no scope set, or an ambiguous read.",
     "pass": "Every flow and action in scope is published and active and no flow runs as System, or the scope ships none."
   },

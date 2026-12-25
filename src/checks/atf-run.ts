@@ -43,10 +43,12 @@ const PENDING_STATUSES = new Set([
  * Terminal CI/CD suite statuses that mean the run *passed*. Anything settled
  * that is neither pending, nor a known pass, nor a known failure is treated as
  * unrecognised and fails closed — a suite that reported `unknown` / `not_found`
- * / `skipped` / `timed_out` must never be counted as green.
+ * / `skipped` / `timed_out` must never be counted as green. "Success with
+ * warning(s)" is a pass: every assertion held.
  */
 const SUCCESS_SUITE_STATUSES = new Set([
   "success",
+  "success_with_warnings",
   "successful",
   "passed",
   "pass",
@@ -60,6 +62,7 @@ const SUCCESS_SUITE_STATUSES = new Set([
  */
 const SUCCESS_TEST_STATUSES = new Set([
   "success",
+  "success_with_warnings",
   "successful",
   "passed",
   "pass",

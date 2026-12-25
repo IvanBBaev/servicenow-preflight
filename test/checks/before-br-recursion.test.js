@@ -146,6 +146,50 @@ test("fails on current.update() / insert() in any spelling, never echoing the sc
   }
 });
 
+test("fails on a save split over several lines or spelled current?.[…]", async () => {
+  const result = await run(
+    makeHttp({
+      rows: [
+        br({
+          sys_id: "b1",
+          name: "Split",
+          script: [
+            "x();",
+            "current",
+            "  .update();",
+            "current. // save",
+            "  insert();",
+            "current",
+            "  ['update']();",
+            "current?.['update']();",
+          ].join("\n"),
+        }),
+      ],
+    }),
+  );
+  assert.equal(result.status, "fail", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => f.location.line),
+    [2, 4, 6, 8],
+  );
+});
+
+test("a split save of another record, or a quoted one, does not match", async () => {
+  const result = await run(
+    makeHttp({
+      rows: [
+        br({
+          sys_id: "b1",
+          name: "Other",
+          script:
+            "gr.\n  current.update();\ncurrent.parent\n  .update();\nvar s = `current\n.update()\ncurrent['update']()`;",
+        }),
+      ],
+    }),
+  );
+  assert.equal(result.status, "pass", result.message);
+});
+
 test("a non-before row that slips through the server filter is not scanned", async () => {
   const afterRule = inScope(
     [
@@ -231,6 +275,38 @@ test("fails closed on a security-trimmed read, with or without findings", async 
     withHit.message,
     /security-trimmed.*Found so far: 1 before business rule\(s\) save current: Saver \(script:1, current-save\)/,
   );
+});
+
+test("a row whose when came back empty is unverified, not skipped", async () => {
+  const blank = {
+    sys_id: "b3",
+    name: "Blanked",
+    when: "",
+    script: "current.update();",
+  };
+  // The server matched the filter but blanked the column for this account.
+  const result = await run(
+    makeHttp({
+      rows: [blank],
+      totalCount: 1,
+      queryFilter: (table, rows) =>
+        table === "sys_script" ? inScope([blank], SCOPE) : rows,
+    }),
+  );
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /Blanked \(sys_script\.when: not returned\)/);
+});
+
+test("fails on updateWithReferences and insertWithReferences", async () => {
+  for (const script of [
+    "current.updateWithReferences();",
+    'current["insertWithReferences"]();',
+  ]) {
+    const result = await run(
+      makeHttp({ rows: [br({ sys_id: "b4", name: "Refs", script })] }),
+    );
+    assert.equal(result.status, "fail", script);
+  }
 });
 
 test("warns when a zero-row read is ambiguous", async () => {

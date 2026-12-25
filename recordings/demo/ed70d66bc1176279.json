@@ -1,9 +1,9 @@
 {
   "key": {
     "method": "GET",
-    "path": "/api/now/table/sys_script_client",
+    "path": "/api/now/table/sys_ui_policy",
     "query": {
-      "sysparm_fields": "sys_id,name,table",
+      "sysparm_fields": "sys_id,short_description,table,sys_class_name",
       "sysparm_limit": "1000",
       "sysparm_offset": "0",
       "sysparm_query": "sys_scope=de000000000000000000000000000001^active=true^ORDERBYsys_id"
@@ -13,15 +13,9 @@
   "statusText": "OK",
   "headers": {
     "content-type": "application/json",
-    "x-total-count": "1"
+    "x-total-count": "0"
   },
   "body": {
-    "result": [
-      {
-        "sys_id": "de000000000000000000000000000700",
-        "name": "Highlight urgent",
-        "table": "x_demo_app_request"
-      }
-    ]
+    "result": []
   }
 }

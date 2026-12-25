@@ -550,3 +550,41 @@ test("messages never echo instructions, scripts, user ids or ACL names", async (
   assert.ok(!result.message.includes(SENTINEL));
   assert.ok(!JSON.stringify(result.findings).includes(SENTINEL));
 });
+
+test("a tool link whose agent was not returned is unverified, never a pass", async () => {
+  // The server matched the link by agent; a field ACL strips the column.
+  const http = makeHttp(clean());
+  const stripped = {
+    ...http,
+    table(name) {
+      const t = http.table(name);
+      if (name !== LINK) return t;
+      return {
+        ...t,
+        queryWithMeta: async () => ({
+          rows: [linkRow(1, 0, "script", { agent: undefined })],
+          totalCount: 1,
+          securityTrimmed: false,
+        }),
+      };
+    },
+  };
+  const result = await run(stripped);
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /sn_aia_agent_tool_m2m/);
+});
+
+test("one ambiguous chunk of tool links warns even when another returned rows", async () => {
+  const seed = { agents: [], configs: [], links: [], acls: [] };
+  for (let n = 1; n <= 101; n++) {
+    seed.agents.push(agentRow(n, `Agent ${n}`));
+    seed.configs.push(configRow(n));
+    seed.acls.push(aclRow(n, `Agent ${n}`));
+  }
+  seed.links.push(linkRow(1, 0, "crud"));
+  // Rows report a count; the zero-row second chunk carries none.
+  const fake = makeHttp(seed, { count: false });
+  const result = await run(fake);
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /sn_aia_agent_tool_m2m read/);
+});

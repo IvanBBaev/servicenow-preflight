@@ -185,7 +185,43 @@ function skipBlankSpace(text: string, from: number): number {
   return i;
 }
 
-const RETURN = /(?<![\w$.])return(?![\w$])/;
+/**
+ * Whether `block` (code view) returns whenever it runs: one of its own
+ * statements is a `return`. A `return` under a nested `if`, `else` or loop
+ * runs only sometimes, and one inside a function belongs to that function.
+ */
+function alwaysReturns(block: string): boolean {
+  let conditional = false;
+  let i = skipBlank(block, 0);
+  while (i < block.length) {
+    const rest = block.slice(i);
+    const head = /^(?:if|for|while|with)\s*\(/.exec(rest);
+    const otherwise = /^else(?![\w$])/.exec(rest);
+    if (head) {
+      const close = closing(block, i + head[0].length);
+      if (close < 0) return false;
+      conditional = true;
+      i = skipBlankSpace(block, close + 1);
+      continue;
+    }
+    if (otherwise) {
+      conditional = true;
+      i = skipBlankSpace(block, i + otherwise[0].length);
+      continue;
+    }
+    if (!conditional && /^return(?![\w$])/.test(rest)) return true;
+    if (block[i] === "{") {
+      const close = closing(block, i + 1);
+      if (close < 0) return false;
+      i = close + 1;
+    } else {
+      i = statementEnd(block, i);
+    }
+    conditional = false;
+    i = skipBlank(block, i);
+  }
+  return false;
+}
 
 /**
  * Whether the handler `body` (code view) guards the load-time call with its
@@ -220,7 +256,7 @@ export function guardsLoading(body: string, p: string): boolean {
   const { test, consequent, hasElse, end } = statement;
   if (
     splitTop(test, "||").some((term) => isTrueTerm(term, p)) &&
-    RETURN.test(consequent)
+    alwaysReturns(consequent)
   ) {
     return true;
   }

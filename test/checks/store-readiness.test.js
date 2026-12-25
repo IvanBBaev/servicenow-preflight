@@ -109,7 +109,11 @@ test("reads active modules and UI pages by scope, with no limit", async () => {
       .filter((c) => c.table !== "sys_scope")
       .map((c) => [c.table, c.params.sysparm_query, c.params.sysparm_fields]),
     [
-      [MODULE, `sys_scope.scope=${SCOPE}^active=true`, "sys_id,title"],
+      [
+        MODULE,
+        `sys_scope.scope=${SCOPE}^active=true`,
+        "sys_id,title,link_type",
+      ],
       [PAGE, `sys_scope.scope=${SCOPE}`, "sys_id,name"],
     ],
   );
@@ -277,4 +281,15 @@ test("messages never echo titles or page names", async () => {
   for (const finding of result.findings) {
     assert.ok(!finding.message.includes(SENTINEL));
   }
+});
+
+test("a separator titled Support is a heading, not a support page", async () => {
+  const seed = ready();
+  seed.modules[2] = moduleRow(3, "Support", { link_type: "SEPARATOR" });
+  const result = await run(makeHttp(seed));
+  assert.equal(result.status, "warn", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => f.kind),
+    ["missing-contact-support"],
+  );
 });

@@ -454,3 +454,31 @@ for (const [label, mode, table] of [
     assertNoSentinel(result);
   });
 }
+
+for (const field of ["recipient_users", "recipient_groups"]) {
+  test(`warns when a Notification came back without ${field}`, async () => {
+    // A field-level ACL drops the field from the row: that is not proof of an
+    // empty recipient list.
+    const row = notification(0x10, "Approved");
+    delete row[field];
+    const { http } = makeHttp({ notifications: [row] });
+    const result = await run(http);
+    assert.equal(result.status, "warn", result.message);
+    assert.match(result.message, /1 recipient list was not returned/);
+    assert.ok(result.message.includes(`Approved: ${field}`), result.message);
+    assert.deepEqual(kinds(result), [`unreadable-${field}`]);
+  });
+}
+
+test("counts Notifications that share a name separately", async () => {
+  const { http } = makeHttp({
+    notifications: [
+      notification(0x10, "Approved", { users: [sid(0x21)] }),
+      notification(0x11, "Approved", { users: [sid(0x21)] }),
+    ],
+    users: [person(0x21)],
+  });
+  const result = await run(http);
+  assert.equal(result.status, "warn");
+  assert.match(result.message, /2 Notifications hard-code users/);
+});

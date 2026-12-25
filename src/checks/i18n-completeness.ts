@@ -10,6 +10,7 @@ import {
   SnHttpError,
   SnNetworkError,
   SnReplayMissError,
+  type TableQueryResult,
 } from "../http/client.js";
 import {
   and,
@@ -24,6 +25,7 @@ import { makeFinding } from "../findings.js";
 import {
   isMissingTable,
   missingTableResult,
+  triageZeroRead,
   withFindings,
 } from "./cert-common.js";
 
@@ -42,6 +44,11 @@ interface TranslationTable {
   table: string;
   /** Language-independent identity columns of one translatable unit. */
   keyColumns: readonly string[];
+  /**
+   * A column that is part of the identity only when it has a value; left out
+   * of the key otherwise, so the ids of rows without one stay as they are.
+   */
+  optionalKeyColumn?: string;
   /**
    * The column that names the table a row belongs to. Set for the tables that
    * are not application files and so have no `sys_scope`: their rows are matched
@@ -73,6 +80,8 @@ const TRANSLATION_TABLES: readonly TranslationTable[] = [
   {
     table: "sys_choice",
     keyColumns: ["name", "element", "value"],
+    // One value can repeat in a dependent list, once per parent value.
+    optionalKeyColumn: "dependent_value",
     ownerColumn: "name",
   },
   // Translated field values. A row is
@@ -177,6 +186,26 @@ function unionKeys(coverage: readonly { keys: Set<string> }[]): Set<string> {
   return union;
 }
 
+/** The tables whose reads cannot show that nothing was left out. */
+interface BlindReads {
+  /** Read security-trimmed: rows exist that the account cannot see. */
+  trimmed: Set<string>;
+  /** Read empty without a pre-trim count: nothing proves there are no rows. */
+  ambiguous: Set<string>;
+}
+
+/** Record in `blind` what `read` of `table` could not show. */
+function noteBlindRead(
+  blind: BlindReads,
+  table: string,
+  read: TableQueryResult,
+): void {
+  if (read.securityTrimmed) blind.trimmed.add(table);
+  else if (read.rows.length === 0 && triageZeroRead(read) === "ambiguous") {
+    blind.ambiguous.add(table);
+  }
+}
+
 /** What the app owns, for the translation tables without a scope of their own. */
 interface AppTables {
   /** Tables created by the app. */
@@ -185,14 +214,13 @@ interface AppTables {
   choiceSets: ReadonlySet<string>;
   /** Tables a choice row of the app can name: `tables` plus the choice sets'. */
   choiceTables: readonly string[];
-  /** The lookup tables whose read was security-trimmed. */
-  trimmed: readonly string[];
 }
 
 /** Read the tables and choice lists the app owns. */
 async function readAppTables(
   ctx: PreflightContext,
   scopeClause: string,
+  blind: BlindReads,
 ): Promise<AppTables> {
   const [owned, sets] = await Promise.all([
     ctx.http.table("sys_db_object").queryWithMeta({
@@ -204,6 +232,8 @@ async function readAppTables(
       sysparm_fields: "name,element",
     }),
   ]);
+  noteBlindRead(blind, "sys_db_object", owned);
+  noteBlindRead(blind, "sys_choice_set", sets);
   const tables = new Set(
     owned.rows.map((r) => cellValue(r.name)).filter(isSafeIdentifier),
   );
@@ -219,10 +249,6 @@ async function readAppTables(
     tables,
     choiceSets,
     choiceTables: [...choiceTables],
-    trimmed: [
-      ...(owned.securityTrimmed ? ["sys_db_object"] : []),
-      ...(sets.securityTrimmed ? ["sys_choice_set"] : []),
-    ],
   };
 }
 
@@ -259,23 +285,31 @@ async function collectKeys(
   scopeClause: string,
   app: AppTables,
   language: string,
+  blind: BlindReads,
 ): Promise<Set<string>> {
   const keys = new Set<string>();
   const inLanguage = eq("language", language);
-  for (const { table, keyColumns, ownerColumn } of TRANSLATION_TABLES) {
+  for (const spec of TRANSLATION_TABLES) {
+    const { table, keyColumns, optionalKeyColumn, ownerColumn } = spec;
+    const fields = optionalKeyColumn
+      ? [...keyColumns, optionalKeyColumn]
+      : keyColumns;
     const owners = table === "sys_choice" ? app.choiceTables : [...app.tables];
     const filters = ownerColumn
       ? chunk(owners).map((names) => inClause(ownerColumn, names))
       : [scopeClause];
     for (const filter of filters) {
-      const rows = await ctx.http.table(table).query({
+      const read = await ctx.http.table(table).queryWithMeta({
         sysparm_query: and(filter, inLanguage),
-        sysparm_fields: keyColumns.join(","),
+        sysparm_fields: fields.join(","),
       });
-      for (const row of rows) {
+      noteBlindRead(blind, table, read);
+      for (const row of read.rows) {
         if (ownerColumn && !ownsRow(app, table, row, ownerColumn)) continue;
-        const composite = keyColumns.map((c) => cellValue(row[c])).join(SEP);
-        keys.add(`${table}${SEP}${composite}`);
+        const parts = keyColumns.map((c) => cellValue(row[c]));
+        const extra = optionalKeyColumn && cellValue(row[optionalKeyColumn]);
+        if (extra) parts.push(extra);
+        keys.add(`${table}${SEP}${parts.join(SEP)}`);
       }
     }
   }
@@ -298,7 +332,9 @@ async function collectKeys(
  *   check), when there are no translatable strings at all (nothing to verify),
  *   or when the instance is unreachable / auth is degraded (cannot determine
  *   coverage — advisory, not a hard gate), or when there is no gap but the
- *   account could not see all of the app's tables or choice lists.
+ *   account could not see all of the app's tables, choice lists or
+ *   translations, or an empty read came without a pre-trim count. Finding no strings at all is "not applicable" only when the
+ *   instance itself reports zero rows for every read.
  * - `fail` when one or more target languages have missing keys, when the
  *   configured base language carries no strings while targets do (a
  *   misconfigured `baseLanguage`), or when the instance returns an HTTP error.
@@ -374,21 +410,26 @@ export const i18nCompleteness: Check = {
 
     let coverage: { language: string; keys: Set<string> }[];
     let baseKeys = new Set<string>();
-    let trimmed: readonly string[];
+    const blind: BlindReads = { trimmed: new Set(), ambiguous: new Set() };
     try {
       // Resolve the scope once per run (cached on ctx, shared with other checks)
       // and thread its single-term clause into every per-language read.
       const scopeClause = (await resolveScope(ctx, scope)).clause;
-      const app = await readAppTables(ctx, scopeClause);
-      trimmed = app.trimmed;
+      const app = await readAppTables(ctx, scopeClause, blind);
       coverage = await Promise.all(
         languages.map(async (language) => ({
           language,
-          keys: await collectKeys(ctx, scopeClause, app, language),
+          keys: await collectKeys(ctx, scopeClause, app, language, blind),
         })),
       );
       if (baseLanguage) {
-        baseKeys = await collectKeys(ctx, scopeClause, app, baseLanguage);
+        baseKeys = await collectKeys(
+          ctx,
+          scopeClause,
+          app,
+          baseLanguage,
+          blind,
+        );
       }
     } catch (err) {
       if (err instanceof SnAuthError) {
@@ -420,6 +461,28 @@ export const i18nCompleteness: Check = {
       );
     }
 
+    const trimmed = [...blind.trimmed].sort();
+    // Nothing found: "not applicable" only when the instance proved it.
+    const noStrings = (where: string): CheckResult => {
+      const found = `No translatable strings found in scope "${scope}" for ${where}`;
+      if (trimmed.length > 0) {
+        return result(
+          "warn",
+          `${found}, but the ${trimmed.join(" and ")} read was security-trimmed. Cannot confirm translation coverage; grant the account read access and run again.`,
+        );
+      }
+      if (blind.ambiguous.size > 0) {
+        return result(
+          "warn",
+          `${found}, and no pre-trim count arrived for ${[...blind.ambiguous].sort().join(", ")} — either there are none, or the account cannot read them. Cannot confirm translation coverage.`,
+        );
+      }
+      return unexamined(
+        result("warn", `${found}; nothing to verify.`),
+        "notApplicable",
+      );
+    };
+
     const targetKeyTotal = coverage.reduce((sum, c) => sum + c.keys.size, 0);
 
     if (baseLanguage && baseKeys.size === 0) {
@@ -432,12 +495,8 @@ export const i18nCompleteness: Check = {
           `Base language "${baseLanguage}" has no translatable strings in scope "${scope}", yet the target language(s) carry ${targetKeyTotal}. Set options.baseLanguage to the source language that actually holds the strings.`,
         );
       }
-      return unexamined(
-        result(
-          "warn",
-          `No translatable strings found in scope "${scope}" for base language "${baseLanguage}" or targets ${languages.join(", ")}; nothing to verify.`,
-        ),
-        "notApplicable",
+      return noStrings(
+        `base language "${baseLanguage}" or targets ${languages.join(", ")}`,
       );
     }
 
@@ -446,13 +505,7 @@ export const i18nCompleteness: Check = {
     const expectedKeys = baseLanguage ? baseKeys : unionKeys(coverage);
 
     if (expectedKeys.size === 0) {
-      return unexamined(
-        result(
-          "warn",
-          `No translatable strings found in scope "${scope}" for languages ${languages.join(", ")}; nothing to verify.`,
-        ),
-        "notApplicable",
-      );
+      return noStrings(`languages ${languages.join(", ")}`);
     }
 
     const total = expectedKeys.size;
@@ -486,7 +539,14 @@ export const i18nCompleteness: Check = {
     if (trimmed.length > 0) {
       return result(
         "warn",
-        `No translation gap found in scope "${scope}", but the ${trimmed.join(" and ")} read was security-trimmed, so translations on hidden tables or choice lists were not examined. Grant the account read access and run again.`,
+        `No translation gap found in scope "${scope}", but the ${trimmed.join(" and ")} read was security-trimmed, so hidden tables, choice lists or translations were not examined. Grant the account read access and run again.`,
+      );
+    }
+
+    if (blind.ambiguous.size > 0) {
+      return result(
+        "warn",
+        `No translation gap found in scope "${scope}", but the read of ${[...blind.ambiguous].sort().join(", ")} came back empty without a pre-trim count — either there is nothing to read, or the account cannot read it. Cannot confirm translation coverage.`,
       );
     }
 

@@ -507,16 +507,16 @@ test("family-keyed patterns not yet due are not reported", async () => {
 
   const relationship = "DiscoveryFunctions.findOrCreateRelationshipType(t);";
   const before = await runFamily({
-    buildName: "Australia",
+    buildName: "Yokohama",
     tables: include(relationship),
   });
   assert.equal(before.status, "pass", before.message);
-  const at = await runFamily({
-    buildName: "Brazil",
-    tables: include(relationship),
-  });
-  assert.equal(at.status, "warn", at.message);
-  assert.match(at.message, /find-or-create-relationship-type@Brazil/);
+  // Deprecated from Zurich Patch 10 and an Australia patch on, not only Brazil.
+  for (const buildName of ["Zurich", "Australia", "Brazil"]) {
+    const at = await runFamily({ buildName, tables: include(relationship) });
+    assert.equal(at.status, "warn", at.message);
+    assert.match(at.message, /find-or-create-relationship-type@Zurich/);
+  }
 });
 
 test("comments, strings and longer names do not match", async () => {
@@ -632,4 +632,105 @@ test("dropped hits past the cap keep their family verdict", async () => {
   });
   assert.equal(fail.status, "fail", fail.message);
   assert.match(fail.message, /5 of them removed/);
+});
+
+test("a call split over lines is still found, on its first line", async () => {
+  const server = await runFamily({
+    buildName: "Brazil",
+    tables: include(
+      "var a = 1;\nvar s = Packages\n  .java.lang.System;\nrel.findOrCreateRelationshipType\n  ('x');",
+    ),
+  });
+  assert.equal(server.status, "fail", server.message);
+  assert.deepEqual(
+    server.findings.map((f) => [f.kind, f.location.line]),
+    [
+      ["pattern:packages", 2],
+      ["pattern:find-or-create-relationship-type@Zurich", 4],
+    ],
+  );
+
+  const client = await run(
+    makeHttp({
+      tables: {
+        sys_script_client: [
+          {
+            sys_id: "c1",
+            name: "Sync",
+            script:
+              "var u = g_form.getReference(\n  'caller_id'\n);\nga.getXMLWait\n();\ngs\n  .hasRole('x');\ng_form.getReference(\n  'caller_id',\n  function (r) { use(r); }\n);",
+          },
+        ],
+      },
+    }),
+  );
+  assert.equal(client.status, "warn", client.message);
+  assert.deepEqual(
+    client.findings.map((f) => [f.kind, f.location.line]).sort(),
+    [
+      ["pattern:g-user-roles-sync", 6],
+      ["pattern:get-reference-sync", 1],
+      ["pattern:xml-wait", 4],
+    ],
+  );
+});
+
+test("getReference is judged on its own arguments, not on a nested call's", async () => {
+  const scan = (script) =>
+    run(
+      makeHttp({
+        tables: { sys_script_client: [{ sys_id: "c1", name: "Ref", script }] },
+      }),
+    );
+  for (const script of [
+    "g_form.getReference(fieldName(), onRef);",
+    "g_form.getReference(names[0], function (r) { use(r.name, 1); });",
+  ]) {
+    const result = await scan(script);
+    assert.equal(result.status, "pass", `${script}: ${result.message}`);
+  }
+  for (const script of [
+    "var r = g_form.getReference(pick('a', 'b'));",
+    "var r = g_form.getReference(fieldName());",
+  ]) {
+    const result = await scan(script);
+    assert.equal(result.status, "warn", `${script}: ${result.message}`);
+  }
+});
+
+test("a Packages property of another object is not the Java bridge", async () => {
+  const property = await runFamily({
+    buildName: "Zurich",
+    tables: include("var n = body.Packages.length;\nuse(body.Packages[0]);"),
+  });
+  assert.equal(property.status, "pass", property.message);
+  for (const script of [
+    "global.Packages.java.lang.System.gc();",
+    "x = a.b + Packages.java.lang.Math.PI;",
+  ]) {
+    const result = await runFamily({
+      buildName: "Zurich",
+      tables: include(script),
+    });
+    assert.equal(result.status, "fail", `${script}: ${result.message}`);
+  }
+});
+
+test("in a failing row, the findings that only warn say so", async () => {
+  const tables = {
+    ...include("Packages.java.x();\nnew GlideEncrypter();"),
+    sys_script_client: [
+      { sys_id: "c1", name: "Sync", script: "ga.getXMLWait();" },
+    ],
+  };
+  const result = await runFamily({ buildName: "Zurich", tables });
+  assert.equal(result.status, "fail", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => [f.kind, f.status ?? result.status]),
+    [
+      ["pattern:packages", "fail"],
+      ["pattern:glide-encrypter@Zurich", "warn"],
+      ["pattern:xml-wait", "warn"],
+    ],
+  );
 });

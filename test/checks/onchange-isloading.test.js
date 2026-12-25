@@ -127,6 +127,17 @@ test("accepts the common guard forms", () => {
       handler("  if ((isLoading) || (newValue == '')) { return false; }"),
     ],
     [
+      "load-time work and a nested condition before the return",
+      handler(
+        "  if (isLoading) {",
+        "    if (newValue == '') { x(); }",
+        "    y()",
+        "    return;",
+        "  }",
+        "  z();",
+      ),
+    ],
+    [
       "if (!isLoading) wraps the body",
       handler("  if (!isLoading) {", "    x();", "  }"),
     ],
@@ -201,6 +212,34 @@ test("flags missing, late, partial or commented guards and three-parameter handl
     [
       "guard without return",
       handler("  if (isLoading) { x(); }", "  y();"),
+      unguarded,
+    ],
+    [
+      "a return that only runs under a nested condition",
+      handler(
+        "  if (isLoading) {",
+        "    if (newValue == '') { return; }",
+        "    x();",
+        "  }",
+        "  y();",
+      ),
+      unguarded,
+    ],
+    [
+      "nested conditions without braces",
+      handler(
+        "  if (isLoading) {",
+        "    if (newValue == '') x();",
+        "    else if (oldValue == '')",
+        "      return;",
+        "  }",
+        "  y();",
+      ),
+      unguarded,
+    ],
+    [
+      "a return that belongs to a callback",
+      handler("  if (isLoading) { x(function () { return 1; }); }", "  y();"),
       unguarded,
     ],
     [

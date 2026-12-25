@@ -128,7 +128,10 @@ test("never dot-walks rest_api, which is a string and not a reference (GA-2)", a
 
 test("reads no rules by API when the app has no REST API (GA-2)", async () => {
   const { http, calls } = tracked(
-    makeHttp({ rules: [rule("Partner", "https://a.example.com")] }),
+    makeHttp({
+      totalCounts: { sys_ws_definition: 0 },
+      rules: [rule("Partner", "https://a.example.com")],
+    }),
   );
   const result = await run(http);
   assert.equal(result.status, "pass", result.message);
@@ -230,6 +233,7 @@ test("passes when every rule names an exact origin", async () => {
         rule("Partner", "https://app.customer.example.com"),
         rule("Portal", "portal.example.com"),
       ],
+      totalCounts: { sys_ws_definition: 0 },
     }),
   );
   assert.equal(result.status, "pass");
@@ -384,8 +388,26 @@ test("one finding per offending rule; a pass carries none", async () => {
   }
 
   const clean = await run(
-    makeHttp({ rules: [rule("Partner", "a.example.com")] }),
+    makeHttp({
+      rules: [rule("Partner", "a.example.com")],
+      totalCounts: { sys_ws_definition: 0 },
+    }),
   );
   assert.equal(clean.status, "pass");
   assert.equal(clean.findings, undefined);
+});
+
+test("a count-less empty read is not hidden by another read with rows", async () => {
+  const exact = [rule("Partner", "https://a.example.com")];
+  // The app's own rule is visible; the REST API read is empty without a count.
+  const noApis = await run(makeHttp({ rules: exact }));
+  assert.equal(noApis.status, "warn", noApis.message);
+  assert.match(noApis.message, /sys_ws_definition/);
+  assert.match(noApis.message, /Cannot confirm/);
+  // The APIs are visible; the read of the rules on them is the unproven one.
+  const noRules = await run(
+    makeHttp({ rules: exact, apis: [{ sys_id: "api-1" }] }),
+  );
+  assert.equal(noRules.status, "warn", noRules.message);
+  assert.match(noRules.message, /sys_cors_rule/);
 });

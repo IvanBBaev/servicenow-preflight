@@ -59,6 +59,11 @@ interface NotificationRecipients {
    * never echoed.
    */
   other: Record<RecipientKind, number>;
+  /**
+   * Lists the row came back without (a field-level ACL): not proof of an
+   * empty list.
+   */
+  unreadable: RecipientKind[];
 }
 
 /**
@@ -85,6 +90,7 @@ function recipientsOf(row: Record<string, unknown>): NotificationRecipients {
     row,
     ids: { user: users.ids, group: groups.ids },
     other: { user: users.other, group: groups.other },
+    unreadable: KINDS.filter((kind) => (row[FIELD[kind]] ?? null) === null),
   };
 }
 
@@ -164,7 +170,8 @@ function push(map: Map<string, string[]>, key: string, value: string): void {
  *   users at all (advisory: people leave, groups and recipient fields
  *   outlive them); a list holds entries that are not sys_ids (an email
  *   address, say), which are counted and never shown; the scope is unset; or
- *   the Notification read was trimmed or ambiguous.
+ *   the Notification read was trimmed or ambiguous, or came back without a
+ *   recipient list.
  * - **pass** — every hard-coded recipient is a group that resolves, or no
  *   active Notification in scope hard-codes a recipient, or the scope ships
  *   none.
@@ -266,6 +273,9 @@ export const notificationRecipients: Check = {
       const unverifiable = new Map<string, string[]>();
       const hardCoded = new Map<string, string[]>();
       const nonSysId = new Map<string, string[]>();
+      const unreadable = new Map<string, string[]>();
+      let hardCodedCount = 0;
+      let unreadableCount = 0;
       let missingCount = 0;
       let unverifiableCount = 0;
       let otherCount = 0;
@@ -274,6 +284,15 @@ export const notificationRecipients: Check = {
       for (const n of notifications) {
         for (const kind of KINDS) {
           const r = resolution[kind];
+          if (n.unreadable.includes(kind)) {
+            unreadableCount += 1;
+            push(unreadable, n.label, FIELD[kind]);
+            finding(
+              n,
+              `unreadable-${FIELD[kind]}`,
+              `${n.label} (${TABLE}): ${FIELD[kind]} was not returned, so its recipients could not be checked`,
+            );
+          }
           for (const id of n.ids[kind]) {
             if (r.missing.has(id)) {
               missingCount += 1;
@@ -309,6 +328,7 @@ export const notificationRecipients: Check = {
         }
         const users = n.ids.user.length + n.other.user;
         if (users > 0) {
+          hardCodedCount += 1;
           push(hardCoded, n.label, count(users, "user"));
           finding(
             n,
@@ -344,10 +364,17 @@ export const notificationRecipients: Check = {
           } not a sys_id (for example an email address) and could not be resolved: ${listing(nonSysId)}.`,
         );
       }
-      if (hardCoded.size > 0) {
+      if (unreadableCount > 0) {
         parts.push(
-          `${count(hardCoded.size, "Notification")} hard-code${
-            hardCoded.size === 1 ? "s" : ""
+          `${count(unreadableCount, "recipient list")} ${
+            unreadableCount === 1 ? "was" : "were"
+          } not returned for this account, so the recipients could not be checked: ${listing(unreadable)}.`,
+        );
+      }
+      if (hardCodedCount > 0) {
+        parts.push(
+          `${count(hardCodedCount, "Notification")} hard-code${
+            hardCodedCount === 1 ? "s" : ""
           } users — address a group or a recipient field instead: ${listing(hardCoded)}.`,
         );
       }

@@ -260,10 +260,34 @@ export const corsRules: Check = {
         );
       }
 
+      // An empty read without a count proves nothing, whatever the other reads
+      // returned: it must not hide behind their rows.
+      const unproven = [
+        ...(reads.some(
+          (r) => r.rows.length === 0 && triageZeroRead(r) === "ambiguous",
+        )
+          ? ["sys_cors_rule"]
+          : []),
+        ...(apis.rows.length === 0 && triageZeroRead(apis) === "ambiguous"
+          ? ["sys_ws_definition"]
+          : []),
+      ];
+      const unprovenNote =
+        unproven.length > 0
+          ? ` A read of ${unproven.join(" and ")} came back empty without a pre-trim count — either there is nothing to read, or the account cannot read it. Cannot confirm the CORS origin gate.`
+          : "";
+
       if (subdomain.length > 0) {
         return done(
           "warn",
-          `${subdomain.length} CORS rule(s) use a wildcard sub-domain: ${subdomain.join(", ")}. Prefer one rule per exact origin.`,
+          `${subdomain.length} CORS rule(s) use a wildcard sub-domain: ${subdomain.join(", ")}. Prefer one rule per exact origin.${unprovenNote}`,
+        );
+      }
+
+      if (unproven.length > 0) {
+        return result(
+          "warn",
+          `Every visible CORS rule names an exact origin (${rows.length} rule(s)), but not every read is proven complete.${unprovenNote}`,
         );
       }
 

@@ -124,7 +124,7 @@ test("a draft flow or subflow fails, case-insensitively", async () => {
   assert.equal(result.status, "fail");
   assert.match(
     result.message,
-    /^2 flows\/subflows are draft only \(never published, so they do not run\): Route request, Notify owner \(subflow\)\./,
+    /^2 flows\/subflows are draft \(not published, so what they hold now does not run\): Route request, Notify owner \(subflow\)\./,
   );
   assert.deepEqual(
     result.findings.map((f) => [f.kind, f.status]),

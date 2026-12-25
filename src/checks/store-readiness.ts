@@ -73,7 +73,8 @@ function count(n: number, noun: string, plural = `${noun}s`): string {
  * It reads the active navigator modules (`sys_app_module`, by `title`) and the
  * UI pages (`sys_ui_page`, by `name`) in the target scope and matches the
  * names case-insensitively: `privacy` (7.1), `support` or `contact` (7.2) and
- * `accessib` (7.3). A name match is a heuristic, so the check is advisory. A
+ * `accessib` (7.3). Separators (`link_type` `SEPARATOR`) are headings and do
+ * not count. A name match is a heuristic, so the check is advisory. A
  * module or page whose title or name was not returned cannot match, and a
  * requirement is never assumed met.
  *
@@ -130,7 +131,7 @@ export const storeReadiness: Check = {
       const modules = await read(
         MODULE_TABLE,
         and(resolvedScope.clause, eq("active", "true")),
-        "sys_id,title",
+        "sys_id,title,link_type",
       );
       const pages = await read(PAGE_TABLE, resolvedScope.clause, "sys_id,name");
       const reads = [modules, pages];
@@ -145,7 +146,13 @@ export const storeReadiness: Check = {
         }
         return unread;
       };
-      const unreadModules = collect(modules.meta.rows, "title");
+      // A separator is a heading in the navigator: it opens nothing.
+      const unreadModules = collect(
+        modules.meta.rows.filter(
+          (row) => str(row, "link_type").toUpperCase() !== "SEPARATOR",
+        ),
+        "title",
+      );
       const unreadPages = collect(pages.meta.rows, "name");
 
       const missing = REQUIREMENTS.filter(

@@ -125,8 +125,8 @@ function judge(rows: readonly Row[], field: string): Judged {
  * target scope, active or not. Whether a published snapshot exists is
  * approximated by `status` / `state`; snapshot rows are skipped.
  *
- * - **fail** — a flow, subflow or action is `draft` (it was never published,
- *   so it does not run on the target); or a read was security-trimmed.
+ * - **fail** — a flow, subflow or action is `draft` (not published, so
+ *   what it holds now does not run on the target); or a read was security-trimmed.
  * - **warn** — a published flow or action is inactive; a flow runs as
  *   System (`run_as=system`: it bypasses the triggering user's ACLs); a
  *   status, state, active flag or run_as that is empty or not a known value
@@ -153,7 +153,7 @@ export const flowHygiene: Check = {
     verdicts: {
       pass: "Every flow and action in scope is published and active and no flow runs as System, or the scope ships none.",
       warn: "A published flow or action is inactive, a flow runs as System, a status, active flag or run_as is unknown, no scope set, or an ambiguous read.",
-      fail: "A flow, subflow or action is draft only, or a read was security-trimmed.",
+      fail: "A flow, subflow or action is a draft, or a read was security-trimmed.",
     },
   },
   async run(ctx): Promise<CheckResult> {
@@ -232,11 +232,11 @@ export const flowHygiene: Check = {
         fails.push(
           `${count(flow.draft.length, "flow/subflow", "flows/subflows")} ${verb(
             flow.draft.length,
-          )} draft only (never published, so ${verb(
+          )} draft (not published, so what ${verb(
             flow.draft.length,
-            "it does",
-            "they do",
-          )} not run): ${listing(flow.draft.map(flowLabel))}.`,
+            "it holds",
+            "they hold",
+          )} now does not run): ${listing(flow.draft.map(flowLabel))}.`,
         );
         add(flow.draft, FLOW_TABLE, "flow-draft", flowLabel, "fail");
       }

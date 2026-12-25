@@ -38,6 +38,12 @@ interface Source {
   blocking: boolean;
   /** An empty table means the artifact applies to every table (a global UI action). */
   emptyIsGlobal: boolean;
+  /**
+   * The child class (`sys_class_name`) whose records also come back from this
+   * table but are bound to a catalog item or variable set: their table is
+   * empty by design.
+   */
+  catalogClass?: string;
 }
 
 const SOURCES: readonly Source[] = [
@@ -58,6 +64,7 @@ const SOURCES: readonly Source[] = [
     labelField: "name",
     blocking: false,
     emptyIsGlobal: false,
+    catalogClass: "catalog_script_client",
   },
   {
     table: "sys_ui_action",
@@ -76,6 +83,7 @@ const SOURCES: readonly Source[] = [
     labelField: "short_description",
     blocking: false,
     emptyIsGlobal: false,
+    catalogClass: "catalog_ui_policy",
   },
 ];
 
@@ -160,6 +168,9 @@ interface SourceOutcome {
  * name starts with the app namespace plus an underscore (`x_acme_app_`), so a
  * sibling app `x_acme_app2` never counts as the app's own. `global` and a UI
  * action with an empty table (it shows on every table) are outside the app.
+ * Catalog client scripts and catalog UI policies extend the client script and
+ * UI policy tables but are bound to a catalog item, so their empty table is
+ * skipped.
  * Tables listed in `options.oobTableArtifacts.allow` (case-insensitive) are
  * accepted as intended, for example an extension of `task`.
  *
@@ -252,7 +263,9 @@ export const oobTableArtifacts: Check = {
         // No `sysparm_limit`: auto-pagination inspects every artifact in scope.
         const meta = await ctx.http.table(source.table).queryWithMeta({
           sysparm_query: and(resolved.clause, eq("active", "true")),
-          sysparm_fields: `sys_id,${source.labelField},${source.tableField}`,
+          sysparm_fields: `sys_id,${source.labelField},${source.tableField}${
+            source.catalogClass ? ",sys_class_name" : ""
+          }`,
         });
         const outcome: SourceOutcome = {
           source,
@@ -276,6 +289,14 @@ export const oobTableArtifacts: Check = {
           let target = str(row, source.tableField).toLowerCase();
           if (raw !== undefined && target === "" && source.emptyIsGlobal) {
             target = "global";
+          }
+          if (
+            raw !== undefined &&
+            target === "" &&
+            source.catalogClass !== undefined &&
+            str(row, "sys_class_name") === source.catalogClass
+          ) {
+            continue; // Bound to a catalog item, not to a table.
           }
           if (target === "") {
             // Not returned, or empty where the platform requires a table: the

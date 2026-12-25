@@ -148,9 +148,9 @@ test("reads the four tables by scope and active=true with the card's fields and 
   await run(http);
   const fields = {
     sys_script: "sys_id,name,collection",
-    sys_script_client: "sys_id,name,table",
+    sys_script_client: "sys_id,name,table,sys_class_name",
     sys_ui_action: "sys_id,name,table",
-    sys_ui_policy: "sys_id,short_description,table",
+    sys_ui_policy: "sys_id,short_description,table,sys_class_name",
   };
   assert.deepEqual(
     calls.map((c) => c.table),
@@ -411,6 +411,49 @@ test("an unreadable client script, UI action or UI policy table warns, never pas
   assert.match(result.message, /1 UI action returned no readable table/);
   assert.match(result.message, /1 UI policy returned no readable table/);
   assert.equal(result.findings.length, 4);
+});
+
+test("catalog client scripts and catalog UI policies carry no table and are not flagged", async () => {
+  const { http } = makeHttp({
+    tables: {
+      sys_script_client: [
+        row({
+          name: "Catalog",
+          table: "",
+          sys_class_name: "catalog_script_client",
+        }),
+      ],
+      sys_ui_policy: [
+        row({
+          short_description: "Catalog policy",
+          table: "",
+          sys_class_name: "catalog_ui_policy",
+        }),
+      ],
+    },
+  });
+  const result = await run(http);
+  assert.equal(result.status, "pass", result.message);
+  assert.equal(result.findings, undefined);
+});
+
+test("a catalog client script whose table is not returned or is foreign still warns", async () => {
+  for (const extra of [{}, { table: "incident" }]) {
+    const { http } = makeHttp({
+      tables: {
+        sys_script_client: [
+          row({
+            name: "Catalog",
+            sys_class_name: "catalog_script_client",
+            ...extra,
+          }),
+        ],
+      },
+    });
+    const result = await run(http);
+    assert.equal(result.status, "warn", result.message);
+    assert.equal(result.findings.length, 1);
+  }
 });
 
 test("an unresolved scope name warns and reads nothing", async () => {

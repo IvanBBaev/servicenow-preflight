@@ -255,6 +255,7 @@ published to npm, so the changes since `0.5.0` are this section and the
   (case-insensitive) are accepted; a malformed option allows nothing and
   warns. A table column that is not returned or empty is unreadable: the row
   is not counted as checked and fails for a business rule, warns otherwise.
+  Catalog client scripts and catalog UI policies have no table and are skipped.
   A scope that does not resolve to a scope name in `sys_scope`, and the
   `global` scope, warn and read nothing, so an unknown scope never passes. A
   security-trimmed read fails and a zero-row read without a pre-trim count
@@ -275,7 +276,8 @@ published to npm, so the changes since `0.5.0` are this section and the
   the record again and recurses (rule 1.5; blocker). It reads `sys_script`
   with `when=before` and re-checks `when` on every row, so a row of another
   kind is never scanned and a row without a readable `when` is never
-  cleared. Spaced calls, `current?.update(` and `current["update"](` match;
+  cleared. Spaced calls, `current?.update(`, `current["update"](` and the
+  `…WithReferences(` forms match;
   `gr.current.update()`, `current.parent.update()` and calls in comments or
   string literals do not. A trimmed read fails; an ambiguous read or a rule
   that could not be fully scanned warns. Script scans gain an optional
@@ -316,8 +318,8 @@ published to npm, so the changes since `0.5.0` are this section and the
 - **`flow-hygiene` check** (F-C-17) — reads every Flow Designer flow,
   subflow and template (`sys_hub_flow`) and custom action
   (`sys_hub_action_type_definition`) in scope, active or not. A `draft`
-  flow, subflow or action (never published, so it does not run on the
-  target) fails. A published flow or action that is inactive, and a flow
+  flow, subflow or action (not published, so what it holds now does not
+  run on the target) fails. A published flow or action that is inactive, and a flow
   whose Run As is System (`run_as=system`, which bypasses the triggering
   user's ACLs), warn. A status, state, active flag or `run_as` that is empty
   or not a known value (`draft` / `published`, `system` / `user`) is
@@ -449,8 +451,8 @@ published to npm, so the changes since `0.5.0` are this section and the
   and judges APIs the release notes deprecate or remove against the family
   the instance runs. `GlideElementDynamicAttribute` (removed in Australia)
   fails from Australia on and warns on Zurich; `GlideEncrypter` (deprecated
-  in Zurich) and `findOrCreateRelationshipType(` (deprecated in Brazil)
-  warn from that family on. A hit names the pattern with its family
+  in Zurich) and `findOrCreateRelationshipType(` (deprecated from
+  Zurich Patch 10) warn from that family on. A hit names the pattern with its family
   (`glide-encrypter@Zurich`, also in the finding kind). When the family
   cannot be read, every release-keyed pattern is still scanned and only
   warns; the property read never blocks the scan. The existing patterns and
@@ -485,6 +487,45 @@ published to npm, so the changes since `0.5.0` are this section and the
   asking the ATF tables for coverage columns, `connection-credentials` for
   `use_mid_server`, and `scoped-app-deps` for `id` on `sys_plugins`. None of
   them ever returned a value on a real instance.
+- **A baseline no longer accepts a new finding behind an unchanged message** —
+  a message shortens a long list to `+N more`, so swapping a record in the
+  hidden part left it the same and the new failure was demoted to a warning.
+  `--write-baseline` now also records the finding ids, and a finding the entry
+  does not list fails the run. A baseline written by an older version still
+  applies, compared by message only: re-record it with
+  `--write-baseline --force`.
+- **`deprecated-apis` finds calls split over several lines**, such as
+  `Packages` followed by `.java` on the next line, which used to pass the gate.
+  It no longer fails on a property named `Packages` of another object, judges
+  `g_form.getReference` on its own arguments only, and reports the findings
+  that only warn as warnings when the row fails.
+- **`atf-run` accepts "Success with warning(s)"** — ServiceNow counts such a
+  test as passed, but the check failed on the status.
+- **`cors-rules` and `i18n-completeness` no longer pass on an unproven read** —
+  a read that came back empty without a row count, or a translation read that
+  hides rows from the account, was covered up by another read that returned
+  rows. Both now warn and name the table.
+- **`i18n-completeness` keeps dependent choices apart**: a choice value that
+  repeats under different parent values counts once per parent, so a missing
+  translation of one is reported.
+- **Bare addresses in instance text no longer become links** in the
+  `markdown` report: `https://…` and `www.…` were linked by GitHub.
+- **The GitHub Action clears earlier reports before each run**, so a second use
+  in one job cannot publish the first one's JSON or SARIF.
+- **A release re-run after npm accepted the version** skips the publish when
+  npm serves the same bytes and stops when it serves others. It always failed
+  before, so the GitHub Release was never created.
+- **`ci/certification/scan.sh`** scans nothing, instead of the whole tree, when
+  `--diff` finds no changed XML or JS file, and no longer skips files with
+  non-ASCII names.
+- **An undefined Azure Pipelines variable counts as a missing credential** —
+  Azure passes the literal `$(SNPF_PASS)`, which was sent to the instance as
+  the password. Under `TF_BUILD` such a credential is now unset, so the run
+  stops with exit `2` before any request.
+- **CI examples and templates:** the main GitHub example in `docs/ci.md` no
+  longer runs on `pull_request` with instance credentials, `init` writes
+  `actions/checkout@v7`, and the Azure template says what a missing variable
+  really does.
 
 ### Security
 

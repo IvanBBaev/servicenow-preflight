@@ -59,8 +59,13 @@ interface Read {
   table: string;
   rows: Row[];
   trimmed: boolean;
-  /** No rows came back and no pre-trim count proved there are none. */
+  /**
+   * No rows came back, for the read or one of its chunks, and no pre-trim
+   * count proved there are none.
+   */
   ambiguous: boolean;
+  /** Rows that came back without the field they were matched on. */
+  unattributed?: number;
 }
 
 /** Build a well-formed result for this check. */
@@ -105,7 +110,8 @@ function returned(row: Row, field: string): boolean {
 
 /**
  * Rows of `table` whose `field` is one of `ids`, in IN-clause chunks. A row
- * whose `field` is not one of `ids` is dropped.
+ * whose `field` is not one of `ids` is dropped; one whose `field` was not
+ * returned is counted as unattributed.
  */
 async function readByField(
   http: SnClient,
@@ -116,7 +122,7 @@ async function readByField(
 ): Promise<Read> {
   const wanted = new Set(ids);
   const out: Read = { table, rows: [], trimmed: false, ambiguous: false };
-  let unproven = false;
+  let unattributed = 0;
   for (const batch of chunk([...wanted])) {
     // No `sysparm_limit`: the client auto-paginates.
     const meta = await http.table(table).queryWithMeta({
@@ -125,13 +131,15 @@ async function readByField(
     });
     out.trimmed = out.trimmed || meta.securityTrimmed;
     if (meta.rows.length === 0 && triageZeroRead(meta) === "ambiguous") {
-      unproven = true;
+      out.ambiguous = true;
     }
     for (const row of meta.rows) {
-      if (wanted.has(str(row, field))) out.rows.push(row);
+      const key = str(row, field);
+      if (wanted.has(key)) out.rows.push(row);
+      else if (key === "") unattributed += 1;
     }
   }
-  out.ambiguous = unproven && out.rows.length === 0;
+  out.unattributed = unattributed;
   return out;
 }
 
@@ -443,6 +451,13 @@ export const aiArtifacts: Check = {
           } returned no rows and no pre-trim count — "none" cannot be told from "no access", so ${
             ambiguous.length === 1 ? "that table" : "those tables"
           } could not be verified.`,
+        );
+      }
+
+      for (const { table, unattributed = 0 } of reads) {
+        if (unattributed === 0) continue;
+        warns.push(
+          `${count(unattributed, `${table} row`)} returned no agent, so ${verb(unattributed, "it", "they")} could not be matched to an AI agent or verified.`,
         );
       }
 

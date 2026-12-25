@@ -45,6 +45,11 @@ interface RoleInfo {
   label: string;
   /** `admin`, `security_admin` or an elevated-privilege role. */
   privileged: boolean;
+  /**
+   * The row came back without a name or without `elevated_privilege` (a
+   * field-level ACL), so "not privileged" is not proven.
+   */
+  unclear: boolean;
   /** The role ships in the target scope. */
   inScope: boolean;
   /** The row as read, for the finding location. */
@@ -58,12 +63,15 @@ function roleInfo(
 ): RoleInfo {
   const id = str(row, "sys_id");
   const name = str(row, "name");
+  const privileged =
+    PRIVILEGED_NAMES.has(name.toLowerCase()) ||
+    isTruthy(row, "elevated_privilege");
   return {
     id,
     label: name || id,
-    privileged:
-      PRIVILEGED_NAMES.has(name.toLowerCase()) ||
-      isTruthy(row, "elevated_privilege"),
+    privileged,
+    unclear:
+      !privileged && (name === "" || (row.elevated_privilege ?? null) === null),
     inScope: inScope || aclInScope(row, scope),
     row,
   };
@@ -75,7 +83,10 @@ interface Walk {
   roles: Map<string, RoleInfo>;
   /** Containment edges: role sys_id → contained role sys_ids. */
   edges: Map<string, Set<string>>;
-  /** Contained role sys_ids whose sys_user_role row could not be read. */
+  /**
+   * Contained role sys_ids whose sys_user_role row could not be read, or came
+   * back without the fields that tell a privileged role.
+   */
   unreadable: Set<string>;
   /** Containment rows whose `role` or `contains` is not a usable sys_id. */
   malformed: number;
@@ -159,6 +170,10 @@ async function walk(
       for (const id of batch) {
         if (!out.roles.has(id)) out.unreadable.add(id);
       }
+    }
+
+    for (const id of reached) {
+      if (out.roles.get(id)?.unclear) out.unreadable.add(id);
     }
 
     frontier = [...reached].filter((id) => {

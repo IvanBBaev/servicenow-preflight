@@ -13,7 +13,11 @@ import {
   describeHits,
   hitsToFindings,
   scanScripts,
+  patternMatches,
   sourceTables,
+  type AcceptLine,
+  type BodyInspection,
+  type LexedLines,
   type ScanHit,
   type ScanPattern,
   type ScanResult,
@@ -23,9 +27,33 @@ const NAME = "deprecated-apis";
 
 /** Server-side APIs that do not exist in scoped apps — any hit fails. */
 export const SERVER_DEPRECATED_PATTERNS: readonly ScanPattern[] = [
-  // `Packages.java…`, `Packages .java…` and `Packages["java"]…`.
-  { id: "packages", regex: /\bPackages\s*[.[]/, view: "code" },
+  // `Packages.java…`, `Packages .java…` and `Packages["java"]…`, also through
+  // `this` / `global`; a `Packages` property of another object is plain data.
+  {
+    id: "packages",
+    regex:
+      /(?:(?<![\w$])(?<!\.\s*)|\b(?:this|global|globalThis)\s*\.\s*)Packages\s*[.[]/,
+    view: "code",
+  },
 ];
+
+/**
+ * Whether the call whose `(` ends `match` closes with at most one argument.
+ * Nested brackets are skipped, so only the call's own commas count. A call
+ * still open at the end of the text is not judged.
+ */
+function singleArgument(match: string, line: AcceptLine): boolean {
+  let depth = 0;
+  for (let i = line.index + match.length; i < line.text.length; i++) {
+    const ch = line.text[i]!;
+    if ("([{".includes(ch)) depth += 1;
+    else if (")]}".includes(ch)) {
+      if (depth === 0) return true;
+      depth -= 1;
+    } else if (ch === "," && depth === 0) return false;
+  }
+  return false;
+}
 
 /** Synchronous or server-only calls in browser-side scripts — hits warn. */
 export const CLIENT_DEPRECATED_PATTERNS: readonly ScanPattern[] = [
@@ -33,11 +61,45 @@ export const CLIENT_DEPRECATED_PATTERNS: readonly ScanPattern[] = [
   // A single argument (no callback) makes getReference synchronous.
   {
     id: "get-reference-sync",
-    regex: /\bg_form\.getReference\s*\([^,)]*\)/,
+    regex: /\bg_form\s*\.\s*getReference\s*\(/,
+    accept: singleArgument,
     view: "code",
   },
-  { id: "g-user-roles-sync", regex: /\bgs\.hasRole\b/, view: "code" },
+  { id: "g-user-roles-sync", regex: /\bgs\s*\.\s*hasRole\b/, view: "code" },
 ];
+
+/**
+ * Body rule for the calls the per-line scan cannot see because they are split
+ * over lines: each code-view pattern is matched against the whole code view,
+ * and a match is reported on its first line unless that line already hit.
+ */
+function splitCalls(
+  patterns: readonly ScanPattern[],
+): (lexed: LexedLines) => BodyInspection {
+  return (lexed) => {
+    const body = lexed.code.join("\n");
+    const hits: { line: number; patternId: string }[] = [];
+    for (const pattern of patterns) {
+      if ((pattern.view ?? "code") !== "code") continue;
+      const flags = pattern.regex.flags.replace(/[gy]/g, "");
+      const seen = new Set<number>();
+      let line = 1;
+      let from = 0;
+      for (const match of body.matchAll(
+        new RegExp(pattern.regex.source, `${flags}g`),
+      )) {
+        for (; from < match.index; from++) if (body[from] === "\n") line += 1;
+        if (seen.has(line)) continue;
+        const at = { index: match.index, text: body, code: body, raw: body };
+        if (pattern.accept && !pattern.accept(match[0], at)) continue;
+        seen.add(line);
+        if (patternMatches(pattern, lexed.code[line - 1]!)) continue;
+        hits.push({ line, patternId: pattern.id });
+      }
+    }
+    return { hits };
+  };
+}
 
 /**
  * A pattern keyed to the release family that deprecated or removed the API
@@ -79,15 +141,17 @@ export const SERVER_FAMILY_PATTERNS: readonly FamilyPattern[] = [
     view: "code",
     removedIn: "Australia",
   },
-  // Brazil, Discovery: findOrCreateRelationshipType is deprecated (also from
-  // Zurich Patch 10 and Australia Patch 3); it no longer creates CI
-  // relationship types — use findCIRelationshipType.
+  // Discovery: findOrCreateRelationshipType is deprecated "beginning with
+  // Zurich Patch 10, Australia Patch 2 Hotfix 2a, Australia Patch 3, and
+  // Brazil"; it no longer creates CI relationship types — use
+  // findCIRelationshipType. Keyed to Zurich as a whole: on an earlier patch
+  // the next patch update already changes what the call does.
   // https://www.servicenow.com/docs/r/release-notes/rn-summary-deprecated-info.html
   {
     id: "find-or-create-relationship-type",
     regex: /\bfindOrCreateRelationshipType\s*\(/,
     view: "code",
-    deprecatedIn: "Brazil",
+    deprecatedIn: "Zurich",
   },
 ];
 
@@ -289,14 +353,28 @@ export function deprecatedApisCheck(families: FamilyPatterns = {}): Check {
         const serverDue = duePatterns(serverFamily, running.family);
         const clientDue = duePatterns(clientFamily, running.family);
         // Server first, so the blocking hits lead the (capped) list.
-        const server = await scanScripts(ctx, clause, SERVER_SCRIPT_SOURCES, [
+        const serverPatterns = [
           ...SERVER_DEPRECATED_PATTERNS,
           ...serverDue.map((d) => d.pattern),
-        ]);
-        const client = await scanScripts(ctx, clause, CLIENT_SCRIPT_SOURCES, [
+        ];
+        const clientPatterns = [
           ...CLIENT_DEPRECATED_PATTERNS,
           ...clientDue.map((d) => d.pattern),
-        ]);
+        ];
+        const server = await scanScripts(
+          ctx,
+          clause,
+          SERVER_SCRIPT_SOURCES,
+          serverPatterns,
+          { inspectBody: splitCalls(serverPatterns) },
+        );
+        const client = await scanScripts(
+          ctx,
+          clause,
+          CLIENT_SCRIPT_SOURCES,
+          clientPatterns,
+          { inspectBody: splitCalls(clientPatterns) },
+        );
 
         const due = [...serverDue, ...clientDue];
         const idsOf = (verdicts: FamilyVerdict[]): Set<string> =>
@@ -321,13 +399,20 @@ export function deprecatedApisCheck(families: FamilyPatterns = {}): Check {
           server.dropped + client.dropped + (merged.length - hits.length);
         const total = hits.length + dropped;
         const findings = hitsToFindings(NAME, hits, dropped);
+        // A failing row also lists hits that only warn: mark those as such.
+        const blockingKinds = new Set(
+          ["packages", ...removedIds].map((id) => `pattern:${id}`),
+        );
+        const warnOnly = (findings.findings ?? []).filter(
+          (f) => !blockingKinds.has(f.kind),
+        );
         const scanResult = (
           status: CheckStatus,
           message: string,
-        ): CheckResult => ({
-          ...result(status, message),
-          ...findings,
-        });
+        ): CheckResult => {
+          if (status === "fail") for (const f of warnOnly) f.status = "warn";
+          return { ...result(status, message), ...findings };
+        };
         const artifacts = new Set([...server.artifacts, ...client.artifacts]);
         const trimmed = [...server.trimmed, ...client.trimmed];
         const ambiguous = [...server.ambiguous, ...client.ambiguous];

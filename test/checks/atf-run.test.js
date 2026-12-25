@@ -39,6 +39,25 @@ test("warns when no ATF suite is configured", async () => {
   assert.match(result.message, /no atf suite configured/i);
 });
 
+test("a success with warnings is a pass, for the suite and for a test", async () => {
+  const result = await atfRun.run(
+    ctx({
+      options: { atfSuiteId: "suite-1" },
+      fixtures: {
+        cicd: {
+          runTestSuite: { status: "success_with_warnings", resultId: "run-1" },
+        },
+        tables: {
+          sys_atf_test_result: [
+            { sys_id: "t1", test: "Create", status: "success_with_warnings" },
+          ],
+        },
+      },
+    }),
+  );
+  assert.equal(result.status, "pass", result.message);
+});
+
 test("passes when the suite settles green with no red tests", async () => {
   const result = await atfRun.run(
     ctx({

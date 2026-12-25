@@ -7,7 +7,10 @@ import {
   blindNote,
   describeHits,
   hitsToFindings,
+  patternMatches,
   scanScripts,
+  type BodyInspection,
+  type LexedLines,
   type ScanPattern,
   type ScriptSource,
 } from "./script-scan.js";
@@ -27,26 +30,62 @@ export const BEFORE_BUSINESS_RULES: ScriptSource = {
 
 /**
  * A call that saves `current` again: `current.update(`, `current.insert(`
- * (also with spaces, `?.` or as `current["update"](`). `current` must stand
+ * (also with spaces or line breaks, `?.` or as `current["update"](`). `current` must stand
  * alone — not part of a longer name (`$current`, `currentUser`) and not a
  * property of another object (`gr.current.update(`); `current.parent.update(`
  * saves a different record and does not match. Comments and literal bodies
  * are blanked in the code view, so quoted or commented calls do not match.
+ * Run on a whole script, not per line (see {@link inspectBeforeRule}): the
+ * lookbehind follows the literal so that it runs only where `current` is.
+ * `updateWithReferences` and `insertWithReferences` save `current` too.
  */
 export const BEFORE_BR_PATTERNS: readonly ScanPattern[] = [
   {
     id: "current-save",
-    regex: /(?<![\w$]|\.\s*)current\s*\??\.\s*(?:update|insert)\s*\(/,
+    regex:
+      /current(?<!(?:[\w$]|\.\s*)current)\s*\??\.\s*(?:update|insert)(?:WithReferences)?\s*\(/,
     view: "code",
   },
   {
     id: "current-save",
     regex:
-      /(?<![\w$]|\.\s*)current\s*\[\s*(["'`])(?:update|insert)\1\s*\]\s*\(/,
+      /current(?<!(?:[\w$]|\.\s*)current)\s*(?:\?\.\s*)?\[\s*(["'`])(?:update|insert)(?:WithReferences)?\1\s*\]\s*\(/,
     view: "raw",
     startInCode: true,
   },
 ];
+
+/**
+ * The body-level rule for one before rule: every {@link BEFORE_BR_PATTERNS}
+ * match in the whole script, at the line of its `current`, so a call split
+ * over several lines (`current` / `.update()`) is found too. A line counts
+ * once.
+ */
+function inspectBeforeRule(lexed: LexedLines): BodyInspection {
+  const code = lexed.code.join("\n");
+  const raw = lexed.raw.join("\n");
+  const lines = new Set<number>();
+  for (const pattern of BEFORE_BR_PATTERNS) {
+    const text = pattern.view === "raw" ? raw : code;
+    patternMatches(
+      {
+        ...pattern,
+        accept: (_match, { index }) => {
+          lines.add(text.slice(0, index).split("\n").length);
+          return false; // go on to the next match
+        },
+      },
+      text,
+      code,
+      raw,
+    );
+  }
+  return {
+    hits: [...lines]
+      .sort((a, b) => a - b)
+      .map((line) => ({ line, patternId: "current-save" })),
+  };
+}
 
 /** Build a well-formed result for this check. */
 function result(status: CheckStatus, message: string): CheckResult {
@@ -97,12 +136,9 @@ export const beforeBrRecursion: Check = {
 
     try {
       const { clause } = await resolveScope(ctx, scope);
-      const scan = await scanScripts(
-        ctx,
-        clause,
-        [BEFORE_BUSINESS_RULES],
-        BEFORE_BR_PATTERNS,
-      );
+      const scan = await scanScripts(ctx, clause, [BEFORE_BUSINESS_RULES], [], {
+        inspectBody: inspectBeforeRule,
+      });
       const total = scan.hits.length + scan.dropped;
       const scanResult = (
         status: CheckStatus,

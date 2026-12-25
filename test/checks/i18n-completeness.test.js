@@ -8,6 +8,11 @@ import { inScope, tracked } from "../helpers/seed.js";
 const INSTANCE = "https://dev12345.service-now.com";
 const SCOPE = "x_acme_app";
 
+/** Counts with which the instance proves every empty read empty. */
+const PROVEN_EMPTY = Object.fromEntries(
+  i18nCompleteness.meta.tables.map((t) => [t, 0]),
+);
+
 /**
  * Build a fake whose per-language coverage is driven by explicit KEY lists (not
  * row counts). Coverage is measured per key now, so each language maps to the
@@ -18,6 +23,7 @@ const SCOPE = "x_acme_app";
  */
 function keyClient(perLanguage) {
   return createFakeSnClient({
+    totalCounts: PROVEN_EMPTY,
     tables: {
       sys_ui_message: inScope(
         [
@@ -47,6 +53,7 @@ function keyClient(perLanguage) {
  */
 function docClient(perLanguage) {
   return createFakeSnClient({
+    totalCounts: PROVEN_EMPTY,
     tables: {
       sys_documentation: inScope(
         [
@@ -409,6 +416,7 @@ test("F-R-4: full coverage carries no findings", async () => {
  */
 function translatedClient(perLanguage) {
   return createFakeSnClient({
+    totalCounts: PROVEN_EMPTY,
     tables: {
       sys_translated: inScope(
         Object.entries(perLanguage).flatMap(([language, units]) =>
@@ -515,7 +523,7 @@ function unscopedClient({ choices = [], texts = [], totalCounts } = {}) {
         }),
       ),
     },
-    totalCounts,
+    totalCounts: { ...PROVEN_EMPTY, ...totalCounts },
   });
 }
 
@@ -614,4 +622,104 @@ test("hidden app tables turn a pass into a warn (GA-3)", async () => {
   );
   assert.equal(result.status, "warn", result.message);
   assert.match(result.message, /sys_db_object read was security-trimmed/);
+});
+
+test("a trimmed translation read never passes", async () => {
+  const http = createFakeSnClient({
+    tables: {
+      sys_ui_message: inScope(
+        ["en", "fr"].map((language) => ({
+          sys_id: language,
+          key: "a",
+          language,
+        })),
+        SCOPE,
+      ),
+    },
+    totalCounts: { sys_ui_message: 9 },
+  });
+  const result = await runFrOverEn(http);
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /sys_ui_message read was security-trimmed/);
+});
+
+test("an empty read is not applicable only when the instance proves it", async () => {
+  const run = (totalCounts, options) =>
+    i18nCompleteness.run({
+      instanceUrl: INSTANCE,
+      http: createFakeSnClient({ totalCounts }),
+      scope: SCOPE,
+      options,
+    });
+  for (const options of [
+    { languages: ["fr"], baseLanguage: "en" },
+    { languages: ["fr", "de"] },
+  ]) {
+    const proven = await run(PROVEN_EMPTY, options);
+    assert.equal(proven.status, "warn");
+    assert.equal(proven.skipReason, "notApplicable");
+    const trimmed = await run({ ...PROVEN_EMPTY, sys_ui_message: 4 }, options);
+    const countless = await run(undefined, options);
+    for (const result of [trimmed, countless]) {
+      assert.equal(result.status, "warn");
+      assert.equal(result.skipReason, undefined, result.message);
+      assert.match(result.message, /Cannot confirm/);
+    }
+    assert.match(trimmed.message, /sys_ui_message/);
+  }
+});
+
+test("choices that differ only in their dependent value are separate units", async () => {
+  const choice = (language, dependent_value) => ({
+    sys_id: `${language}-${dependent_value}`,
+    language,
+    name: "x_acme_app_task",
+    element: "subcategory",
+    value: "other",
+    dependent_value,
+  });
+  const http = createFakeSnClient({
+    tables: {
+      sys_db_object: inScope(
+        [{ sys_id: "t1", name: "x_acme_app_task" }],
+        SCOPE,
+      ),
+      sys_choice: [
+        choice("en", "hardware"),
+        choice("en", "software"),
+        choice("fr", "hardware"),
+      ],
+    },
+  });
+  const result = await runFrOverEn(http);
+  assert.equal(result.status, "fail", result.message);
+  assert.deepEqual(
+    result.findings.map((f) => f.location.logicalId),
+    ["lang:fr/sys_choice/x_acme_app_task/subcategory/other/software"],
+  );
+});
+
+test("a count-less empty read is not hidden by another read with rows", async () => {
+  const client = (totalCounts) =>
+    createFakeSnClient({
+      tables: {
+        sys_ui_message: inScope(
+          ["en", "fr"].map((language) => ({
+            sys_id: language,
+            key: "a",
+            language,
+          })),
+          SCOPE,
+        ),
+      },
+      totalCounts,
+    });
+  assert.equal((await runFrOverEn(client(PROVEN_EMPTY))).status, "pass");
+  // Without a count for sys_db_object the app's tables are unknown, so
+  // sys_choice and sys_translated_text were never read.
+  const result = await runFrOverEn(
+    client({ ...PROVEN_EMPTY, sys_db_object: undefined }),
+  );
+  assert.equal(result.status, "warn", result.message);
+  assert.match(result.message, /sys_db_object/);
 });

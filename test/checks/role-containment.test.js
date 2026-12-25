@@ -500,3 +500,58 @@ for (const [label, mode, table] of [
     assert.equal(result.status, "error");
   });
 }
+
+/** `http` whose rows with sys_id `id` come back without `field`. */
+function withoutField(http, id, field) {
+  return {
+    ...http,
+    table(name) {
+      const t = http.table(name);
+      return {
+        ...t,
+        queryWithMeta: async (params) => {
+          const meta = await t.queryWithMeta(params);
+          const rows = meta.rows.map((row) => {
+            if (row.sys_id !== id) return row;
+            const copy = { ...row };
+            delete copy[field];
+            return copy;
+          });
+          return { ...meta, rows };
+        },
+      };
+    },
+  };
+}
+
+for (const field of ["elevated_privilege", "name"]) {
+  test(`fails when a contained role came back without its ${field}`, async () => {
+    // A field-level ACL drops the field from the row: the role may be the
+    // privileged one, whichever scope it is in.
+    for (const [scope, id] of [
+      ["app", 0x11],
+      ["other", 0x12],
+    ]) {
+      const hidden = role(id, "x_hidden.role", { scope });
+      const { http } = makeHttp({
+        roles: [role(0x10, "x_acme_app.user"), hidden],
+        edges: [edge(0x10, id)],
+      });
+      const result = await run(withoutField(http, sid(id), field));
+      assert.equal(result.status, "fail", `${scope}: ${result.message}`);
+      assert.match(result.message, /1 contained role could not be read/);
+      assert.ok(result.message.includes(sid(id)), result.message);
+    }
+  });
+}
+
+test("a contained admin still fails as privileged without its elevated_privilege", async () => {
+  const { http } = makeHttp({
+    roles: [role(0x10, "x_acme_app.user"), ADMIN],
+    edges: [edge(0x10, 1)],
+  });
+  const result = await run(withoutField(http, sid(1), "elevated_privilege"));
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /x_acme_app\.user → admin/);
+  assert.doesNotMatch(result.message, /could not be read/);
+});
