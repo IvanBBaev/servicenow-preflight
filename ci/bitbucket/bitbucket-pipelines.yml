@@ -1,0 +1,57 @@
+# holdshort for Bitbucket Pipelines. This file is `bitbucket-pipelines.yml` in
+# the repository root; if the repository already has one, merge the step and
+# the two pipelines into it.
+#
+# Set SNPF_INSTANCE, SNPF_USER, SNPF_PASS as repository variables
+# (Repository settings > Repository variables) and mark each credential
+# "Secured", so Bitbucket masks its value in the log. Bitbucket puts the
+# variables in the script's environment and holdshort reads them from there:
+# a credential is never written on the command line. A variable that is not
+# defined is unset, and the run then stops with exit 2 before any request
+# (pass --allow-no-auth only for an instance that needs no login). Deployment
+# variables reach only a step that names a `deployment:` environment, which
+# this step does not.
+#
+# The CLI is pinned to one exact release (the template in the holdshort
+# repository is stamped by `npm version`), never `latest`, so a re-run uses the
+# same code. `--registry` pins where npx resolves the package; a repo `.npmrc`
+# cannot redirect it. Point it at your mirror if you proxy npm.
+#
+# Reports: Bitbucket picks up JUnit XML by itself from a directory named
+# `test-results` or `test-reports`, which is why the JUnit file is written to
+# `test-results/`. The JSON and Markdown reports are kept as artifacts.
+#
+# Any exit code but 0 fails the step: 1 a check blocked the release, 2 a usage
+# or configuration error (a missing variable), 3 the tool could not run, or the
+# request budget ran out before the whole gate was covered (a partial run).
+image: node:22
+
+definitions:
+  steps:
+    - step: &holdshort
+        name: holdshort
+        script:
+          - >-
+            npx --yes --registry=https://registry.npmjs.org/
+            holdshort@1.0.0-rc.2 run
+            --output junit=test-results/holdshort.xml
+            --output json=snpf.json
+            --output markdown=snpf.md
+        artifacts:
+          - snpf.json
+          - snpf.md
+
+pipelines:
+  branches:
+    main:
+      - step: *holdshort
+  custom:
+    holdshort:
+      - step: *holdshort
+  # pull-requests: runs with the repository variables in the step's
+  # environment. Enable it only when every pull request author is trusted with
+  # those credentials:
+  #
+  # pull-requests:
+  #   "**":
+  #     - step: *holdshort

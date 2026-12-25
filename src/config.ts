@@ -454,8 +454,8 @@ const ENV = {
 } as const;
 
 /**
- * RR-37: the variables that mark a CI run. `CI` covers GitHub Actions, GitLab
- * and most others; Azure Pipelines (`TF_BUILD`), Jenkins (`JENKINS_URL`),
+ * RR-37: the variables that mark a CI run. `CI` covers GitHub Actions, GitLab,
+ * Bitbucket Pipelines and most others; Azure Pipelines (`TF_BUILD`), Jenkins (`JENKINS_URL`),
  * TeamCity (`TEAMCITY_VERSION`) and Buildkite (`BUILDKITE`) do not set it.
  */
 const CI_VARIABLES = [

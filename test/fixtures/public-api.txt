@@ -191,6 +191,7 @@
 ./report type Baseline
 ./report type BaselineEntry
 ./report type BaselineTarget
+./report type CheckDiff
 ./report type CheckTiming
 ./report type CodeQualityIssue
 ./report type ControlMapping
@@ -198,10 +199,16 @@
 ./report type CoverageSource
 ./report type CoverageType
 ./report value DEFAULT_REPORT_PATH
+./report type DiffFinding
+./report type DiffGate
+./report type DiffIncomplete
+./report type DiffTotals
 ./report type EnvelopeOptions
 ./report type EvaluateOptions
 ./report type FailOn
 ./report type GateCoverage
+./report type HtmlOptions
+./report type HtmlRun
 ./report type MappedCheckStatus
 ./report type MappedControl
 ./report type MarkdownOptions
@@ -214,6 +221,7 @@
 ./report type ReleaseRecords
 ./report type ReleaseRun
 ./report type ReleaseSeal
+./report type ReportDiff
 ./report type ReportEnvelope
 ./report type ReportFormatOptions
 ./report type ReportRun
@@ -229,6 +237,7 @@
 ./report type TimingsCollector
 ./report type TraceRunFields
 ./report type Tracer
+./report type UnconfirmedReason
 ./report type Verdict
 ./report value applyBaseline
 ./report value baselineFromReport
@@ -237,6 +246,7 @@
 ./report value controlStates
 ./report value coverageLine
 ./report value createTracer
+./report value diffReports
 ./report value evaluate
 ./report value examinedTables
 ./report value formatAzureLogIssues
@@ -245,6 +255,8 @@
 ./report value formatGitHubAnnotationsAll
 ./report value formatGitLabCodeQuality
 ./report value formatGitLabCodeQualityAll
+./report value formatHtml
+./report value formatHtmlAll
 ./report value formatJUnit
 ./report value formatJUnitSuites
 ./report value formatJson

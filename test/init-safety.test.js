@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { applyInit, planInit } from "../build/init.js";
 
 const BASE = { auth: "basic", multi: false, ci: "none" };
-const CIS = ["github", "gitlab", "azure"];
+const CIS = ["github", "gitlab", "azure", "bitbucket", "jenkins"];
 const noSymlinks = process.platform === "win32";
 const noChmod =
   process.platform === "win32" || process.getuid?.() === 0
@@ -75,6 +75,29 @@ test("CFG-8: the Azure pipeline has no PR trigger by default", () => {
   assert.match(yml, /^pr: none$/m);
   assert.doesNotMatch(yml, /^pr:\n {2}- main$/m);
   assert.match(yml, /^trigger:\n {2}branches:\n {4}include:\n {6}- main$/m);
+});
+
+test("CFG-8: the Bitbucket pipeline runs on main and by hand, not on pull requests", () => {
+  const yml = ciContent("bitbucket");
+  const active = yml
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  assert.doesNotMatch(active, /pull-requests|^ {2}default:/m);
+  assert.match(
+    active,
+    /^pipelines:\n {2}branches:\n {4}main:\n {6}- step: \*holdshort\n {2}custom:\n {4}holdshort:\n {6}- step: \*holdshort$/m,
+  );
+  // The opt-in is there, commented, with the reason.
+  assert.match(yml, /# pull-requests: runs with the repository variables/);
+});
+
+test("CFG-8: the Jenkinsfile sets no trigger of its own", () => {
+  const groovy = ciContent("jenkins")
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("//"))
+    .join("\n");
+  assert.doesNotMatch(groovy, /\btriggers\b|pollSCM|cron/);
 });
 
 test("RC-8: the commented PR trigger points at the env: mapping below it", () => {

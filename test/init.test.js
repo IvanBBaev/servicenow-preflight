@@ -69,6 +69,17 @@ test("the plan per CI provider", () => {
     ".gitignore",
   ]);
 
+  assert.deepEqual(files("bitbucket"), [
+    "preflight.config.json",
+    "bitbucket-pipelines.yml",
+    ".gitignore",
+  ]);
+  assert.deepEqual(files("jenkins"), [
+    "preflight.config.json",
+    "Jenkinsfile",
+    ".gitignore",
+  ]);
+
   const [, github] = planInit({ ...BASE, ci: "github" }, "1.2.3");
   assert.match(
     github.content,
@@ -81,6 +92,81 @@ test("the plan per CI provider", () => {
   const [, azure] = planInit({ ...BASE, ci: "azure" }, "1.2.3");
   assert.match(azure.content, /npx --yes holdshort@1\.2\.3 run/);
   assert.match(azure.content, /SNPF_PASS: \$\(SNPF_PASS\)/);
+  const [, bitbucket] = planInit({ ...BASE, ci: "bitbucket" }, "1.2.3");
+  assert.match(bitbucket.content, /^image: node:22$/m);
+  assert.match(bitbucket.content, /^ +holdshort@1\.2\.3 run$/m);
+  assert.match(
+    bitbucket.content,
+    /--output junit=test-results\/holdshort\.xml/,
+  );
+  assert.match(
+    bitbucket.content,
+    /# Set SNPF_INSTANCE, SNPF_USER, SNPF_PASS as repository variables/,
+  );
+  const [, jenkins] = planInit({ ...BASE, ci: "jenkins" }, "1.2.3");
+  assert.match(jenkins.content, /docker \{ image 'node:22' \}/);
+  assert.match(jenkins.content, /^ +holdshort@1\.2\.3 run \\$/m);
+  assert.match(jenkins.content, /usernameVariable: 'SNPF_USER'/);
+  assert.match(jenkins.content, /passwordVariable: 'SNPF_PASS'/);
+  assert.match(jenkins.content, /junit testResults: 'snpf-junit\.xml'/);
+});
+
+test("the Bitbucket and Jenkins pipelines follow --multi, --auth and --instance", () => {
+  const content = (ci, extra) =>
+    planInit(normaliseAnswers({ ...BASE, ...extra, ci }), "1.2.3").find(
+      (op) =>
+        op.path === "bitbucket-pipelines.yml" || op.path === "Jenkinsfile",
+    ).content;
+  const multi = {
+    multi: true,
+    instanceUrl: "https://acme-dev.service-now.com",
+  };
+  assert.match(content("bitbucket", multi), /^ +holdshort@1\.2\.3 run dev$/m);
+  assert.match(content("jenkins", multi), /^ +holdshort@1\.2\.3 run dev \\$/m);
+
+  // The instance is in the config (or the registry): CI gets no SNPF_INSTANCE.
+  const withUrl = { instanceUrl: "https://acme.service-now.com" };
+  for (const ci of ["bitbucket", "jenkins"]) {
+    assert.match(content(ci, {}), /SNPF_INSTANCE/, ci);
+    assert.doesNotMatch(content(ci, withUrl), /SNPF_INSTANCE/, ci);
+    assert.doesNotMatch(content(ci, multi), /SNPF_INSTANCE/, ci);
+  }
+
+  assert.match(
+    content("bitbucket", { ...withUrl, auth: "oauth-client" }),
+    /# Set SNPF_OAUTH_CLIENT_ID, SNPF_OAUTH_CLIENT_SECRET as repository variables/,
+  );
+  assert.match(
+    content("bitbucket", { ...withUrl, auth: "bearer" }),
+    /# Set SNPF_TOKEN as a repository variable$/m,
+  );
+  assert.match(
+    content("bitbucket", { ...withUrl, auth: "mtls" }),
+    /# Set SNPF_MTLS_CERT, SNPF_MTLS_KEY as repository variables/,
+  );
+
+  const oauth = content("jenkins", { auth: "oauth-client" });
+  assert.match(oauth, /usernameVariable: 'SNPF_OAUTH_CLIENT_ID'/);
+  assert.match(oauth, /passwordVariable: 'SNPF_OAUTH_CLIENT_SECRET'/);
+  assert.doesNotMatch(oauth, /SNPF_USER|SNPF_PASS/);
+  const bearer = content("jenkins", { auth: "bearer" });
+  assert.match(
+    bearer,
+    /string\(credentialsId: 'holdshort-servicenow', variable: 'SNPF_TOKEN'\)/,
+  );
+  assert.doesNotMatch(bearer, /usernamePassword\(|SNPF_USER|SNPF_PASS/);
+  // A secret file binding gives a path; holdshort reads `@path` values.
+  const mtls = content("jenkins", { auth: "mtls" });
+  assert.match(
+    mtls,
+    /file\(credentialsId: 'holdshort-servicenow-cert', variable: 'MTLS_CERT_FILE'\)/,
+  );
+  assert.match(
+    mtls,
+    /file\(credentialsId: 'holdshort-servicenow-key', variable: 'MTLS_KEY_FILE'\)/,
+  );
+  assert.match(mtls, /^ +export SNPF_MTLS_CERT="@\$MTLS_CERT_FILE"$/m);
+  assert.match(mtls, /^ +export SNPF_MTLS_KEY="@\$MTLS_KEY_FILE"$/m);
 });
 
 test("single mode writes the URL and scope into the config", () => {
@@ -153,7 +239,14 @@ test("answers are validated", () => {
 
 test("no op ever targets .env, and the env hints only name variables", () => {
   for (const auth of ["basic", "oauth-client", "bearer", "mtls"]) {
-    for (const ci of ["github", "gitlab", "azure", "none"]) {
+    for (const ci of [
+      "github",
+      "gitlab",
+      "azure",
+      "bitbucket",
+      "jenkins",
+      "none",
+    ]) {
       for (const multi of [false, true]) {
         const answers = {
           auth,
@@ -225,7 +318,30 @@ test("the interactive flow gives the same plan as the flag form", async () => {
     planInit(normaliseAnswers(prompted), "1.2.3"),
     planInit(normaliseAnswers(flags), "1.2.3"),
   );
-  assert.match(String(output.read()), /Instance URL/);
+  const asked = String(output.read());
+  assert.match(asked, /Instance URL/);
+  assert.match(
+    asked,
+    /CI provider \(github \/ gitlab \/ azure \/ bitbucket \/ jenkins \/ none\) \[none\]: /,
+  );
+});
+
+test("the prompt takes bitbucket and jenkins, and refuses an unknown provider", async () => {
+  for (const ci of ["bitbucket", "jenkins"]) {
+    const input = new PassThrough();
+    input.end(`\n\n\n\n${ci}\n`);
+    const answers = await promptInit(BASE, {
+      input,
+      output: new PassThrough(),
+    });
+    assert.deepEqual(answers, { ...BASE, ci });
+  }
+  const input = new PassThrough();
+  input.end("\n\n\n\ncircleci\n");
+  await assert.rejects(
+    promptInit(BASE, { input, output: new PassThrough() }),
+    /Unknown --ci "circleci"; use github, gitlab, azure, bitbucket, jenkins, none\./,
+  );
 });
 
 test("blank answers and the end of input keep the defaults", async () => {
@@ -281,7 +397,69 @@ test("a non-TTY init never prompts, and init flags stay on init", (t) => {
   const extra = cli(["init", "dev"], dir);
   assert.equal(extra.status, 2);
   assert.match(extra.stderr, /no positional arguments/);
-  const unknown = cli(["init", "--ci", "jenkins"], dir);
+  const unknown = cli(["init", "--ci", "circleci"], dir);
   assert.equal(unknown.status, 2);
-  assert.match(unknown.stderr, /Unknown --ci "jenkins"/);
+  assert.match(
+    unknown.stderr,
+    /Unknown --ci "circleci"; use github, gitlab, azure, bitbucket, jenkins, none\./,
+  );
 });
+
+for (const [ci, file] of [
+  ["bitbucket", "bitbucket-pipelines.yml"],
+  ["jenkins", "Jenkinsfile"],
+]) {
+  test(`init --yes --ci ${ci} writes ${file} and never overwrites it`, (t) => {
+    const dir = tempDir(t);
+    const init = cli(
+      [
+        "init",
+        "--yes",
+        `--ci=${ci}`,
+        "--multi",
+        "-i",
+        "https://acme-dev.service-now.com",
+      ],
+      dir,
+    );
+    assert.equal(init.status, 0, init.stderr);
+    assert.match(
+      init.stdout,
+      new RegExp(`Created ${file.replace(".", "\\.")}`),
+    );
+    assert.match(init.stdout, /Created \.preflight\/instances\.json/);
+    const written = readFileSync(join(dir, file), "utf8");
+    assert.equal(
+      written,
+      planInit(
+        normaliseAnswers({
+          ...BASE,
+          ci,
+          multi: true,
+          instanceUrl: "https://acme-dev.service-now.com",
+        }),
+        JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version,
+      ).find((op) => op.path === file).content,
+    );
+    assert.match(written, /holdshort@\S+ run dev/);
+    assert.equal(existsSync(join(dir, ".env")), false);
+    assert.equal(cli(["config", "validate"], dir).status, 0);
+
+    const again = cli(["init", "--yes", "--ci", ci], dir);
+    assert.equal(again.status, 2);
+    assert.match(again.stderr, /would overwrite preflight\.config\.json/);
+    assert.ok(again.stderr.includes(file), again.stderr);
+    assert.equal(readFileSync(join(dir, file), "utf8"), written);
+
+    const forced = cli(["init", "--yes", "--ci", ci, "--force"], dir);
+    assert.equal(forced.status, 0, forced.stderr);
+    assert.match(
+      forced.stdout,
+      new RegExp(`Overwrote ${file.replace(".", "\\.")}`),
+    );
+    assert.match(
+      readFileSync(join(dir, file), "utf8"),
+      /holdshort@\S+ run( \\)?$/m,
+    );
+  });
+}

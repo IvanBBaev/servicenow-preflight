@@ -9,6 +9,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Bitbucket Pipelines and Jenkins templates, and `init --ci bitbucket|jenkins`**
+  — `ci/bitbucket/bitbucket-pipelines.yml` runs the pinned CLI in a `node:22`
+  step on pushes to `main` and by hand, reads `SNPF_INSTANCE`, `SNPF_USER` and
+  `SNPF_PASS` from (secured) repository variables, writes JUnit to
+  `test-results/`, where Bitbucket picks it up by itself, and keeps the JSON
+  and Markdown reports as artifacts. `ci/jenkins/Jenkinsfile` is a declarative
+  pipeline on a `docker { image 'node:22' }` agent (the NodeJS plugin
+  alternative is in its comments): `withCredentials` binds a username and
+  password credential to `SNPF_USER` / `SNPF_PASS`, the `sh` step is a
+  single-quoted Groovy string so no secret is interpolated into the command,
+  and `post { always { … } }` publishes the JUnit file and archives the JSON
+  and Markdown reports. `holdshort init --ci bitbucket` and `--ci jenkins`
+  write the same files as `bitbucket-pipelines.yml` and `Jenkinsfile`, with
+  `--multi` and every `--auth` kind; with the default answers the file is the
+  shipped template byte for byte. Both pin the exact CLI release and an
+  explicit npm registry, `scripts/sync-version.mjs` stamps them on
+  `npm version` like the GitLab and Azure ones, and neither runs on pull
+  requests by default. The two templates were written from the products'
+  documented syntax and are not yet confirmed on a Bitbucket or Jenkins
+  server ([docs/ci.md](docs/ci.md#bitbucket-pipelines-and-jenkins)).
+- **`holdshort diff <old.json> <new.json>`** — what changed between two JSON
+  reports: per check, the findings that are new, fixed and unchanged,
+  matched by finding id as a multiset, the checks whose row status changed
+  and the checks that ran in only one of the reports. It reads the two files
+  and nothing else (no instance, config, credentials or network). It fails
+  closed: an old finding is fixed only when the new report can say so, and
+  is "not confirmed fixed" when the check did not run there, its row is an
+  `error`, it examined nothing or its findings were cut at the cap; a check
+  with `findingsTruncated` in either report is marked incomplete; a partial
+  run is named. Reports of two different instances are exit `2` unless
+  `--allow-different-instances` is given, and so is a file that is not a
+  usable `schemaVersion` 1 report (a malformed row or finding is an error,
+  never skipped). Exit `0` whatever changed; with `--fail-on-new`, exit `1`
+  on a new `fail` or `error` finding, a finding that was a warning and now
+  fails, a check that became an `error` or an incomplete check. Formats: `pretty`, `json` (`schemaVersion: 1`, documented
+  in `docs/cli.md`) and `markdown` for a pull-request comment, also through
+  `--output <format>=<path>`; `--env <name>` picks the run of a `run --all`
+  report. Report text is neutralised for the terminal and escaped in
+  Markdown as in the Markdown report. `holdshort/report` exports the pure
+  comparison, `diffReports`, with its types (`ReportDiff`, `CheckDiff`,
+  `DiffFinding`, `DiffTotals`, `DiffGate`, `DiffIncomplete`,
+  `UnconfirmedReason`).
 - **`rowcount-for-count` check** (certification rule 3.1) — reports every
   `getRowCount()` call in the server scripts in scope (business rules, Script
   Includes, UI Action scripts, scheduled jobs, scripted REST operations,
@@ -69,6 +111,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs against; those of the two `sysevent_*` tables are the documented
   out-of-box names and, like the scan itself, are not yet confirmed on a live
   instance.
+- **HTML report** (`--format html`, `--output html=<path>`) — one
+  self-contained file a release manager, an auditor or a change advisory
+  board can open in a browser or attach to a change request, for `run`,
+  `drift` and `doctor`. It shows the verdict banner (a partial run is never
+  `Passed`), the summary counts, the run (instance, URL origin, sealed
+  release, tool version, time), the checks ordered fail, error, warn, pass
+  with their record-level findings in `<details>` (truncated lists and
+  baseline-accepted findings are marked, a row that examined nothing reads
+  `Not examined`), the control table with `--controls`, the coverage summary
+  and the release seal. The document has inline CSS only: no script, no
+  external resources and no links, under a
+  `default-src 'none'; style-src 'unsafe-inline'` Content-Security-Policy.
+  Every string of the report is stripped of control and bidirectional
+  characters, escaped and written as text only. Statuses carry a text label,
+  the page follows the light or dark scheme and has a print style. With
+  `--all` it is one document with a section per instance. `--controls` now
+  accepts an html report as well as a markdown one. Library:
+  `formatHtml(report, opts)` and `formatHtmlAll(runs, opts)` from
+  `holdshort/report`.
 
 ### Changed
 

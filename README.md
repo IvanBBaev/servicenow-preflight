@@ -145,6 +145,7 @@ docs site.
 | `junit`    | JUnit XML, one test case per check.                                |
 | `sarif`    | SARIF 2.1.0 for code scanning, one result per finding.             |
 | `markdown` | A table for a pull-request comment.                                |
+| `html`     | One self-contained file for a browser or a change request.         |
 | `github`   | GitHub Actions annotations.                                        |
 | `azure`    | Azure Pipelines `##vso[task.logissue]` lines.                      |
 | `gitlab`   | GitLab Code Quality JSON for the merge-request Reports tab.        |
@@ -163,6 +164,7 @@ docs site.
 | `holdshort run --format release`      | What does the release contain? A summary for the change advisory board.            |
 | `holdshort verify --report <file>`    | Is the update set still the one that passed the gate? Run it just before a commit. |
 | `holdshort order <sys_id> <sys_id>…`  | In which order do several update sets have to be committed?                        |
+| `holdshort diff <old> <new>`          | Which findings are new, fixed or unchanged between two JSON reports?               |
 
 A re-run is a partial result: gate the final state with a full run. Details are in
 [docs/cli.md](docs/cli.md).
@@ -184,8 +186,8 @@ checks, uploads SARIF and writes the step summary:
 ```
 
 Credentials are never action inputs — pass them through `env:`. GitLab CI,
-Azure Pipelines, plain `npx`, credential-free runs and the untrusted
-pull-request rules are in [docs/ci.md](docs/ci.md).
+Azure Pipelines, Bitbucket Pipelines, Jenkins, plain `npx`, credential-free
+runs and the untrusted pull-request rules are in [docs/ci.md](docs/ci.md).
 
 ## Library
 
@@ -234,7 +236,7 @@ Custom checks, subpath exports, cancellation and the gate verdict are in
 | [Configuration](docs/configuration.md)     | The config file, validation, severity policy, `--fail-on`, baseline. |
 | [Multi-instance](docs/multi-instance.md)   | The instance registry, `sync`, `drift` and the promote gate.         |
 | [Report formats](docs/reports.md)          | Every `--format`, the JSON envelope.                                 |
-| [CI integration](docs/ci.md)               | GitHub Action, GitLab CI, Azure Pipelines, plain `npx`.              |
+| [CI integration](docs/ci.md)               | GitHub Action, GitLab, Azure, Bitbucket, Jenkins, plain `npx`.       |
 | [Library API](docs/library.md)             | The exported API and writing your own checks.                        |
 | [Required access](docs/required-access.md) | The tables each check reads and a least-privilege recipe.            |
 | [Releasing](docs/RELEASING.md)             | How a release is cut.                                                |

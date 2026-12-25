@@ -922,6 +922,8 @@ test(
       "scripts/sync-version.mjs",
       "ci/gitlab/servicenow-preflight.gitlab-ci.yml",
       "ci/azure/servicenow-preflight.yml",
+      "ci/bitbucket/bitbucket-pipelines.yml",
+      "ci/jenkins/Jenkinsfile",
     ]) {
       mkdirSync(join(dir, path, ".."), { recursive: true });
       writeFileSync(join(dir, path), read(path));
@@ -959,5 +961,15 @@ test(
       "utf8",
     );
     assert.match(azure, /^ {4}default: 1\.0\.0-rc\.1$/m);
+    for (const path of [
+      "ci/bitbucket/bitbucket-pipelines.yml",
+      "ci/jenkins/Jenkinsfile",
+    ]) {
+      assert.match(
+        readFileSync(join(dir, path), "utf8"),
+        /^ +holdshort@1\.0\.0-rc\.1 run/m,
+        path,
+      );
+    }
   },
 );

@@ -1,0 +1,84 @@
+// holdshort for Jenkins: a declarative pipeline. This file is `Jenkinsfile` in
+// the repository root; if the repository already has one, merge the stage and
+// the post block into it.
+//
+// Node.js 22. The agent is the node:22 image (Docker Pipeline plugin, and
+// Docker on the agent): the Jenkinsfile itself then fixes the Node version, and
+// nothing has to be installed on the controller or the agent. Without Docker,
+// use the NodeJS plugin instead: replace the agent block with `agent any` and
+// add this line to the pipeline block, where node-22 is the name of a Node.js
+// 22 installation under Manage Jenkins > Tools:
+//   tools { nodejs 'node-22' }
+//
+// Credentials. Create a "Username with password" credential with the ID
+// holdshort-servicenow (the ServiceNow user and its password).
+// withCredentials binds it to SNPF_USER and SNPF_PASS in the environment of
+// the steps inside it, and Jenkins masks both values in the log.
+// holdshort reads them from the environment; the script names no credential.
+// Keep the sh string single-quoted. In a double-quoted Groovy string, Groovy
+// would put a secret into the command text before the shell runs: it then
+// shows in the process list, and Jenkins warns about it. The `$NAME`s in the
+// script are expanded by the shell.
+//
+// Instance. The URL is not a secret: set SNPF_INSTANCE as a global
+// environment variable (Manage Jenkins > System > Global properties), or add
+//   environment { SNPF_INSTANCE = 'https://<instance>.service-now.com' }
+// to the pipeline block, or put `instanceUrl` in preflight.config.json.
+//
+// Under Jenkins (JENKINS_URL is set) a run with no credentials or no instance
+// stops with exit 2 before any request; pass --allow-no-auth only for an
+// instance that needs no login.
+//
+// The CLI is pinned to one exact release (the template in the holdshort
+// repository is stamped by `npm version`), never `latest`, so a re-run uses the
+// same code. `--registry` pins where npx resolves the package; a repo `.npmrc`
+// cannot redirect it. Point it at your mirror if you proxy npm. In the node
+// image the build runs as the Jenkins user, which has no writable home there,
+// so the script points npm's cache at the workspace.
+//
+// Reports: junit shows the checks under the build's test results, and
+// archiveArtifacts keeps the JSON and Markdown reports with the build. Both are
+// in post/always, so a failed gate still publishes them; the allowEmpty
+// options keep them quiet when the run stopped before it wrote a report.
+//
+// Any exit code but 0 fails the stage and the build: 1 a check blocked the
+// release, 2 a usage or configuration error (a missing credential), 3 the tool
+// could not run, or the request budget ran out before the whole gate was
+// covered (a partial run).
+//
+// The file sets no trigger: the job decides when it runs. The job holds the
+// instance credentials, so do not let it build pull requests from authors
+// who are not trusted with them.
+pipeline {
+  agent {
+    docker { image 'node:22' }
+  }
+  stages {
+    stage('holdshort') {
+      steps {
+        withCredentials([
+          usernamePassword(
+            credentialsId: 'holdshort-servicenow',
+            usernameVariable: 'SNPF_USER',
+            passwordVariable: 'SNPF_PASS'
+          )
+        ]) {
+          sh '''
+            export npm_config_cache="$WORKSPACE/.npm-cache"
+            npx --yes --registry=https://registry.npmjs.org/ \
+              holdshort@1.0.0-rc.2 run \
+              --output junit=snpf-junit.xml \
+              --output json=snpf.json \
+              --output markdown=snpf.md
+          '''
+        }
+      }
+    }
+  }
+  post {
+    always {
+      junit testResults: 'snpf-junit.xml', allowEmptyResults: true
+      archiveArtifacts artifacts: 'snpf.json, snpf.md', allowEmptyArchive: true
+    }
+  }
+}

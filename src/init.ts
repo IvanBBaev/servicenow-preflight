@@ -9,9 +9,17 @@ import { join, resolve, sep } from "node:path";
 import { writeAtomic } from "./atomic-write.js";
 import { UsageError } from "./config.js";
 import { isSafeIdentifier } from "./http/query.js";
+import { bitbucketPipeline, jenkinsfile } from "./init-pipelines.js";
 import { PREFLIGHT_DIR, REGISTRY_BASENAME } from "./registry.js";
 
-export const INIT_CI = ["github", "gitlab", "azure", "none"] as const;
+export const INIT_CI = [
+  "github",
+  "gitlab",
+  "azure",
+  "bitbucket",
+  "jenkins",
+  "none",
+] as const;
 export type InitCi = (typeof INIT_CI)[number];
 
 export const INIT_AUTH = ["basic", "oauth-client", "bearer", "mtls"] as const;
@@ -296,6 +304,16 @@ function ciFile(
           "      testResultsFiles: $(Agent.TempDirectory)/snpf-junit.xml",
           "",
         ].join("\n"),
+      };
+    case "bitbucket":
+      return {
+        path: "bitbucket-pipelines.yml",
+        content: bitbucketPipeline({ auth: answers.auth, names, tag, args }),
+      };
+    case "jenkins":
+      return {
+        path: "Jenkinsfile",
+        content: jenkinsfile({ auth: answers.auth, names, tag, args }),
       };
   }
 }

@@ -132,9 +132,148 @@ see [records are not files](reports.md#records-are-not-files).
 
 - **Azure Pipelines issues** on the run summary: `args: run --format azure`
   (stdout is then the logging commands, not the pretty report).
+- **An HTML report** for people outside the pipeline: add
+  `--output html=preflight.html` and upload the file as a job artifact. It is
+  one self-contained file (see [HTML report](reports.md#html-report)).
 - **SonarQube**: write `--output sonar=holdshort-sonar.json` with
   `SNPF_REPORT_PATH` set to a file your analysis indexes, then pass
   `sonar.externalIssuesReportPaths=holdshort-sonar.json` to the scanner.
+
+## Bitbucket Pipelines and Jenkins
+
+Two more templates live in [`ci/`](../ci/); `holdshort init --ci bitbucket`
+and `--ci jenkins` write the same files into your repository. Both pin the CLI
+to the exact release they come from, never `latest`, pass an explicit npm
+registry, and take the credentials from the environment only.
+
+> **Not run by the maintainer.** Both templates were written from the
+> products' documented syntax and are not yet confirmed on a Bitbucket or
+> Jenkins server. The files `init` writes are checked for their shape, the
+> pinned version and the report paths, not for how the products run them.
+> Treat them as unverified until they pass in your pipeline, and please
+> [report](../SUPPORT.md) what needed changing.
+
+**Bitbucket Pipelines** — copy
+[`ci/bitbucket/bitbucket-pipelines.yml`](../ci/bitbucket/bitbucket-pipelines.yml)
+to `bitbucket-pipelines.yml` in the repository root, or merge its step into the
+file you have:
+
+```yaml
+image: node:22
+
+definitions:
+  steps:
+    - step: &holdshort
+        name: holdshort
+        script:
+          - >-
+            npx --yes --registry=https://registry.npmjs.org/
+            holdshort@X.Y.Z run
+            --output junit=test-results/holdshort.xml
+            --output json=snpf.json
+            --output markdown=snpf.md
+        artifacts:
+          - snpf.json
+          - snpf.md
+
+pipelines:
+  branches:
+    main:
+      - step: *holdshort
+  custom:
+    holdshort:
+      - step: *holdshort
+```
+
+- **Variables.** Add `SNPF_INSTANCE`, `SNPF_USER` and `SNPF_PASS` under
+  _Repository settings › Repository variables_ and mark the credentials
+  **Secured**, so Bitbucket masks them in the log. Bitbucket puts repository
+  variables in the script's environment, so the file maps nothing and no
+  secret is on the command line. A deployment variable reaches only a step
+  that names a `deployment:` environment; the template's step does not.
+- **Reports.** Bitbucket picks up JUnit XML by itself from a directory named
+  `test-results` or `test-reports`, which is why the JUnit file is written to
+  `test-results/`, and the pipeline shows the checks as test results.
+  `snpf.json` and `snpf.md` are the step's artifacts. Whether Bitbucket keeps
+  the artifacts of a failed step is not yet confirmed.
+- **When it runs.** On pushes to `main` and by hand (_Run pipeline_ ›
+  `custom: holdshort`), not on pull requests: the step holds the instance
+  credentials. The `pull-requests` pipeline is in the file as a comment.
+- **Build status.** Any exit code but `0` fails the step. Bitbucket shows no
+  difference between them; the code is in the step's log: `1` a check blocked
+  the release, `2` a usage or configuration error (a variable that is not
+  defined), `3` the tool could not run, or the request budget ran out before
+  the whole gate was covered (a [partial run](reports.md#partial-runs)). Only
+  `3` is worth a re-run.
+
+**Jenkins** — copy [`ci/jenkins/Jenkinsfile`](../ci/jenkins/Jenkinsfile) to
+`Jenkinsfile` in the repository root, or merge its stage and `post` block into
+the pipeline you have:
+
+```groovy
+pipeline {
+  agent {
+    docker { image 'node:22' }
+  }
+  stages {
+    stage('holdshort') {
+      steps {
+        withCredentials([
+          usernamePassword(
+            credentialsId: 'holdshort-servicenow',
+            usernameVariable: 'SNPF_USER',
+            passwordVariable: 'SNPF_PASS'
+          )
+        ]) {
+          sh '''
+            export npm_config_cache="$WORKSPACE/.npm-cache"
+            npx --yes --registry=https://registry.npmjs.org/ \
+              holdshort@X.Y.Z run \
+              --output junit=snpf-junit.xml \
+              --output json=snpf.json \
+              --output markdown=snpf.md
+          '''
+        }
+      }
+    }
+  }
+  post {
+    always {
+      junit testResults: 'snpf-junit.xml', allowEmptyResults: true
+      archiveArtifacts artifacts: 'snpf.json, snpf.md', allowEmptyArchive: true
+    }
+  }
+}
+```
+
+- **Node.js 22.** The default is a `docker { image 'node:22' }` agent (the
+  Docker Pipeline plugin, and Docker on the agent): the Jenkinsfile itself
+  fixes the Node version and nothing is installed on the controller. Without
+  Docker, use the NodeJS plugin: `agent any` plus `tools { nodejs 'node-22' }`,
+  where `node-22` is a Node.js 22 installation under _Manage Jenkins › Tools_.
+- **Credentials.** Create a _Username with password_ credential with the ID
+  `holdshort-servicenow`; `withCredentials` binds it to `SNPF_USER` and
+  `SNPF_PASS` for the steps inside it, and Jenkins masks both in the log.
+  `init --auth oauth-client` binds the same kind of credential to the OAuth
+  client ID and secret, `--auth bearer` a _Secret text_ credential to
+  `SNPF_TOKEN`, and `--auth mtls` two _Secret file_ credentials whose paths
+  the script passes on as `@path` values. Set `SNPF_INSTANCE` as a global
+  environment variable (_Manage Jenkins › System › Global properties_) or in
+  an `environment { }` block, or put `instanceUrl` in the config file.
+- **Keep the `sh` string single-quoted.** In a double-quoted Groovy string,
+  Groovy would put a secret into the command text before the shell runs,
+  where the process list shows it; Jenkins warns about exactly that. The
+  template's script names no credential: the CLI reads them from the
+  environment.
+- **Reports.** `junit` puts the checks under the build's _Test Result_, and
+  `archiveArtifacts` keeps `snpf.json` and `snpf.md` with the build. Both are
+  in `post { always { … } }`, so a failed gate still publishes them.
+- **Build status.** Any exit code but `0` fails the stage and the build, with
+  the same meanings as above (`1` blocked, `2` usage or configuration, `3`
+  could not run or partial); the code is in the console log. The file sets no
+  trigger: the job decides when it runs, and it holds the instance
+  credentials, so do not let it build pull requests from authors who are not
+  trusted with them.
 
 ## Plain `npx`
 
@@ -166,7 +305,7 @@ the local copy.
 
 A missing secret fails closed. When the run is under CI and no credentials
 resolve, `run` and `sync` stop with exit `2` before any request. CI means any
-of `CI` (GitHub Actions, GitLab and most others), `TF_BUILD` (Azure
+of `CI` (GitHub Actions, GitLab, Bitbucket Pipelines and most others), `TF_BUILD` (Azure
 Pipelines), `JENKINS_URL` (Jenkins), `TEAMCITY_VERSION` (TeamCity) or
 `BUILDKITE` (Buildkite) set to anything but empty, `0` or `false`; the message
 names the variable it found:

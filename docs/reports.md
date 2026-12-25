@@ -37,6 +37,10 @@ Selected with `--format` (or `--json`):
   image or a ping in the PR comment. Fail and warn rows also carry the check's remediation hint on
   a second line (`<br><sub>Fix: …</sub>`); pass rows do not. With `--all`, a one-line roll-up (`**dev** ✅ · **prod** ❌`)
   leads one block per instance.
+- **`html`** — one self-contained HTML file to open in a browser or attach
+  to a change request: the verdict, the counts, the checks with their
+  findings, and the control, coverage and seal sections. No script, no
+  external resources, no links. See [HTML report](#html-report).
 - **`github`** — GitHub Actions workflow commands: one `::error` (fail, error)
   or `::warning` (warn) line per non-`pass` check, titled with the check (and the
   instance under `--all`), then the plain summary line. Inside a GitHub job they
@@ -128,10 +132,71 @@ holdshort --format sarif > preflight.sarif
 holdshort --json | jq '.runs[0].report.summary'
 holdshort --format markdown > preflight.md
 gh pr comment "$PR_NUMBER" --body-file preflight.md
+holdshort --output html=preflight.html        # a file for a browser or a change request
 holdshort --format azure                      # inside an Azure Pipelines step
 holdshort --output gitlab=gl-code-quality.json
 SNPF_REPORT_PATH=src/app.js holdshort --output sonar=holdshort-sonar.json
 ```
+
+## HTML report
+
+`--format html` (or `--output html=<path>`, next to any other format) writes
+one HTML document for people who do not read CI logs: a release manager, an
+auditor, a change advisory board. `run`, `drift` and `doctor` take it.
+
+```bash
+holdshort run prod --update-set <sys_id> --output html=preflight.html
+holdshort run prod --format html --controls controls.json > preflight.html
+```
+
+In this order the document holds:
+
+- **The verdict banner:** `Passed` or `Failed`, the same decision as the exit
+  code (after policy, baseline and `--fail-on`). A [partial run](#partial-runs)
+  reads `Partial run` (or `Failed (partial run)`) with the partial-run note,
+  never `Passed`.
+- **The summary counts** (passed, warnings, failed, errors) and **the run:**
+  the instance name and URL (origin only), the sealed update set or scope,
+  the tool version, the time the report was written and `--fail-on warn`
+  when it applies. Only what the run knows is listed.
+- **The checks,** failures first, then errors, warnings and passes, each with
+  its status, name and message, and the remediation hint on fail and warn
+  rows. Under `--fail-on warn` a warn row that gated the run reads
+  `Fail (warning, --fail-on warn)`. A row that examined nothing reads
+  `Not examined` (or `Warning, not examined`), never a plain `Pass`.
+- **The findings of each check** in a `<details>` element (open for rows that
+  did not pass): status, kind, message, table, record name and `sys_id`,
+  field and line. A finding a baseline accepted reads `Accepted (baseline)`.
+  When the runner dropped findings past its cap, a note counts the rest.
+- **The control table** with `--controls`, the **coverage summary** and the
+  **release seal** when the report carries them, as described in the
+  sections below.
+
+What the file guarantees:
+
+- **No script, no external resources.** The document has inline CSS only and
+  a `Content-Security-Policy` of
+  `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
+  so it works offline and loads nothing when opened or attached.
+- **Instance text is escaped and never linked.** Record names, messages,
+  table names and every other string of the report are stripped of control,
+  escape and bidirectional characters and escaped (`& < > " '`), and are
+  written as text only: never into an attribute, a style, a URL or a
+  comment. The document contains no links; the instance URL is plain text.
+- **Readable without colour.** Every status has a text label and a mark
+  (`✓`, `!`, `✗`, `–`). The page follows the light or dark colour scheme and
+  has a print style without backgrounds; findings of rows that did not pass
+  are open, so they print.
+- **Deterministic.** Apart from the time the CLI stamps under "Run", the same
+  report gives the same file.
+
+With `--all` the document leads with the overall verdict and one line per
+instance, then one section per instance. A replayed run adds its note under
+the banner. Library callers use `formatHtml(report, opts)` and
+`formatHtmlAll(runs, opts)` from `holdshort/report` (`HtmlOptions`:
+`instance`, `url`, `version`, `generatedAt`, `failOn`, `checks`, `controls`,
+`title`); the formatter reads no clock, so without `generatedAt` the document
+carries no time.
 
 ## CWE mapping
 
@@ -177,6 +242,7 @@ holdshort run prod --format sarif --output markdown=preflight.md --controls cont
 
 The markdown report then adds a table after the check results: each control
 in file order with its status, and each mapped check with its own status.
+The [html report](#html-report) shows the same table.
 
 - **A control passes only when every mapped check ran and passed.** Its
   status is the worst of its checks: `error`, then `failed`, then `not run`,
@@ -197,16 +263,17 @@ in file order with its status, and each mapped check with its own status.
   the control's position and a check name, never other text of the file.
   Give each control name once: JSON keeps only the last list of a repeated
   name, and that is not reported.
-- **Markdown only:** the table exists only in markdown, so `--controls` needs
-  `--format markdown` or an `--output markdown=<path>`; otherwise it is exit
+- **Markdown and html only:** the table exists only in those two reports, so
+  `--controls` needs `--format markdown` or `html`, or an
+  `--output markdown=<path>` or `html=<path>`; otherwise it is exit
   `2`. The GitHub step summary, which is markdown, shows the table too. With
   `--all`, every instance block has its own table.
 - **Never a verdict:** the table changes no row, no summary count and not the
   exit code. Control names are neutralised like every other cell.
 
 The library takes the same mapping: `parseControlMapping(text)` (from
-`holdshort/report`) returns it, the `controls` option of `formatMarkdown` and
-`formatMarkdownAll` renders it, and `controlStates(report, controls)` gives
+`holdshort/report`) returns it, the `controls` option of `formatMarkdown`,
+`formatMarkdownAll`, `formatHtml` and `formatHtmlAll` renders it, and `controlStates(report, controls)` gives
 the states.
 
 ## Coverage summary
@@ -246,8 +313,8 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
   coverage. A release with no records prints no line, and so does a run
   without an update set or a scope.
 - **Where it appears:** `pretty` prints the line after the summary;
-  `markdown` adds it under the table with every record type in a folded
-  table; `json` carries the full object as `report.coverage` (`source`,
+  `markdown` and `html` add it under the table with every record type in a
+  folded table; `json` carries the full object as `report.coverage` (`source`,
   `complete`, `records`, `examinedRecords`, `notExaminedRecords`,
   `notExaminedTypes`, `unclassified`, `types[]`, `note`). Every other format
   keeps stdout as it was and prints the line on stderr.
@@ -388,6 +455,7 @@ says so:
 | `junit`    | the suite's `partial` and `partialReasons` properties, and the note in its `<system-out>`            |
 | `sarif`    | `properties.partial` / `partialReasons` on the run, and an invocation notification carrying the note |
 | `markdown` | `(partial run)` in the heading, the note as a quote below it, and `(partial)` in the `--all` roll-up |
+| `html`     | `Partial run` (or `Failed (partial run)`) as the verdict, never `Passed`, and the note in the banner |
 | `github`   | a leading `::warning title=holdshort partial run::` annotation, and a tail on the summary line       |
 | `azure`    | a leading `##vso[task.logissue type=warning;code=holdshort]` issue, and a tail on the summary line   |
 | `gitlab`   | a leading `minor` issue (`check_name` `holdshort`) carrying the note                                 |
@@ -439,3 +507,10 @@ single `Finding`) and is published at
 generated from the TypeScript types (`npm run gen:schema`), and `npm run check`
 fails when the committed copy is stale. The library builds the same envelope
 with `toEnvelope(runs, { version })` and `formatJson(envelope)`.
+
+Three commands read a saved JSON report: `run --rerun-failed <file>`
+([Re-run failures](cli.md#re-run-failures)), `verify --report <file>`
+([Verify a gated release](cli.md#verify-a-gated-release-verify)) and
+`diff <old.json> <new.json>`
+([Compare two reports](cli.md#compare-two-reports-diff)), which lists the
+findings that are new, fixed and unchanged between two of them.

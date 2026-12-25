@@ -105,7 +105,7 @@
     "gen:access": "node scripts/gen-access.mjs",
     "gen:schema": "node scripts/gen-schema.mjs",
     "sync:version": "node scripts/sync-version.mjs",
-    "version": "node scripts/sync-version.mjs && git add ci/azure/servicenow-preflight.yml ci/gitlab/servicenow-preflight.gitlab-ci.yml",
+    "version": "node scripts/sync-version.mjs && git add ci/gitlab/servicenow-preflight.gitlab-ci.yml ci/azure/servicenow-preflight.yml ci/bitbucket/bitbucket-pipelines.yml ci/jenkins/Jenkinsfile",
     "prepublishOnly": "npm run check",
     "smoke:pack": "node scripts/pack-smoke.mjs",
     "record:sample": "node scripts/record-replay-sample.mjs",

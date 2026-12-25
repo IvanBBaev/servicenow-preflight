@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Stamp the package version into the GitLab and Azure CI templates, so each
-// release's templates default to that exact CLI version instead of `latest`
-// (RR-18: OPS-27, SEC-8, CUS-6).
+// Stamp the package version into the CI templates (GitLab, Azure, Bitbucket
+// Pipelines, Jenkins), so each release's templates default to that exact CLI
+// version instead of `latest` (RR-18: OPS-27, SEC-8, CUS-6).
 //
 //   node scripts/sync-version.mjs            rewrite the templates in place
 //   node scripts/sync-version.mjs --check    exit 1 if a template is stale
@@ -24,6 +24,18 @@ export const TEMPLATES = [
   {
     path: "ci/azure/servicenow-preflight.yml",
     pattern: /^( {2}- name: version\n {4}type: string\n {4}default: ).*$/m,
+    line: (version) => `$1${version}`,
+  },
+  // The two below pin the version in the command itself: `holdshort@<version>`
+  // at the start of its own line.
+  {
+    path: "ci/bitbucket/bitbucket-pipelines.yml",
+    pattern: /^( +holdshort@)[^\s@]+(?= )/m,
+    line: (version) => `$1${version}`,
+  },
+  {
+    path: "ci/jenkins/Jenkinsfile",
+    pattern: /^( +holdshort@)[^\s@]+(?= )/m,
     line: (version) => `$1${version}`,
   },
 ];

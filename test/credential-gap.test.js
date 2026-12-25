@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  ciVariable,
   loadConfig,
   resolveAuthFromEnv,
   resolveTlsFromEnv,
@@ -238,6 +239,35 @@ for (const [system, name, value] of otherCi) {
     assert.doesNotMatch(res.stderr, /No credentials resolved/);
   });
 }
+
+// Bitbucket Pipelines sets `CI=true` on every build (next to its own
+// `BITBUCKET_*` variables), so the generic variable is what marks it.
+test("CLI: Bitbucket Pipelines (CI) with no credentials exits 2", () => {
+  const res = runCli(["run", "-i", URL_, ...ONLY], {
+    CI: "true",
+    BITBUCKET_BUILD_NUMBER: "42",
+  });
+  assert.equal(res.status, 2, res.stderr);
+  assert.match(res.stderr, /No credentials resolved for .* and CI is set/);
+  assert.equal(res.stdout, "");
+});
+
+test("ciVariable names the variable that marks Bitbucket and Jenkins", () => {
+  assert.equal(ciVariable({ CI: "true", BITBUCKET_BUILD_NUMBER: "42" }), "CI");
+  assert.equal(
+    ciVariable({ JENKINS_URL: "https://jenkins.example.com/" }),
+    "JENKINS_URL",
+  );
+  // A Jenkins agent that also exports CI: the generic name comes first.
+  assert.equal(
+    ciVariable({ JENKINS_URL: "https://jenkins.example.com/", CI: "true" }),
+    "CI",
+  );
+  for (const off of ["", "0", "false", " FALSE "]) {
+    assert.equal(ciVariable({ JENKINS_URL: off, CI: off }), undefined, off);
+  }
+  assert.equal(ciVariable({}), undefined);
+});
 
 test("CLI: CI=false does not mask another CI variable", () => {
   const res = runCli(["run", "-i", URL_, ...ONLY], {

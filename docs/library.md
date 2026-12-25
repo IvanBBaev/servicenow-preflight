@@ -77,6 +77,14 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
   [partial](reports.md#partial-runs); every reporter then says so.
   `isPartial(report)` and `partialNote(report)` (the one-sentence note the
   reporters print) read the marker.
+- **`diffReports(oldReport, newReport)`** (`holdshort/report`) →
+  `ReportDiff`: what [`holdshort diff`](cli.md#compare-two-reports-diff)
+  compares, over two reports you already have. Pure. Per check, the findings
+  that are `new`, `fixed`, `unchanged` or `unconfirmed` (in the old report
+  only, where the new one cannot say they are gone: the check did not run,
+  errored, examined nothing or was cut at the cap), with `totals` and the
+  `gate` that `--fail-on-new` decides on. It does not validate or neutralise
+  its input; the CLI does that when it reads the files.
 - **`readGateCoverage(ctx, checks, results)`** (`holdshort/report`) →
   `Promise<GateCoverage | undefined>`: the [coverage summary](reports.md#coverage-summary)
   the CLI adds to `run`. `runPreflight` and `runGate` never read it, so they

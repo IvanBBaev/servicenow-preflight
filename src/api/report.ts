@@ -1,12 +1,12 @@
 /**
  * `holdshort/report` — report envelope and output formats (JSON,
- * JUnit, SARIF, Markdown, GitHub annotations, Azure Pipelines logging
+ * JUnit, SARIF, Markdown, HTML, GitHub annotations, Azure Pipelines logging
  * commands, GitLab Code Quality, Sonar generic issues), the control mapping
- * for the markdown report, the findings baseline, the
+ * for the markdown and html reports, the findings baseline, the
  * gate verdict (`evaluate`), the release seal (`readReleaseSeal`,
  * `verifySeal`), the release content summary (`readReleaseContent`,
  * `formatRelease`), the partial-run marker (`withPartial`, `partialNote`),
- * and run tracing / timings.
+ * the comparison of two reports (`diffReports`), and run tracing / timings.
  *
  * @packageDocumentation
  */
@@ -31,6 +31,12 @@ export {
   formatMarkdownAll,
   type MarkdownOptions,
 } from "../report/markdown.js";
+export {
+  formatHtml,
+  formatHtmlAll,
+  type HtmlOptions,
+  type HtmlRun,
+} from "../report/html.js";
 export {
   controlStates,
   parseControlMapping,
@@ -60,6 +66,16 @@ export {
 } from "../seal.js";
 export type { ReleaseSeal } from "../types.js";
 export { isPartial, partialNote, withPartial } from "../report/partial.js";
+export {
+  diffReports,
+  type CheckDiff,
+  type DiffFinding,
+  type DiffGate,
+  type DiffIncomplete,
+  type DiffTotals,
+  type ReportDiff,
+  type UnconfirmedReason,
+} from "../diff-report.js";
 export type { PartialReason } from "../types.js";
 export {
   readReleaseContent,

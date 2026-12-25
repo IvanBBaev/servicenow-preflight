@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -588,3 +588,31 @@ test("CLI init --check runs doctor against the scaffolded config", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const [ci, file] of [
+  ["bitbucket", "bitbucket-pipelines.yml"],
+  ["jenkins", "Jenkinsfile"],
+]) {
+  test(`CLI init --ci ${ci} --check writes ${file}, then runs doctor`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "snpf-init-check-"));
+    const instance = await startInstance({ sys_user: account() });
+    try {
+      writeFileSync(join(dir, ".keep"), "");
+      const res = await runCliAsync(
+        ["init", "--yes", "--instance", instance.url, "--ci", ci, "--check"],
+        { cwd: dir, env: { SNPF_USER: "ci.user", SNPF_PASS: "secret" } },
+      );
+      assert.equal(res.status, 0, res.stderr + res.stdout);
+      assert.ok(res.stdout.includes(`Created ${file}\n`), res.stdout);
+      assert.match(res.stdout, /holdshort doctor\n/);
+      assert.match(res.stdout, /✓ connectivity-auth/);
+      // The instance is in the config, so the pipeline asks for no URL.
+      const written = readFileSync(join(dir, file), "utf8");
+      assert.match(written, /holdshort@\S+ run/);
+      assert.doesNotMatch(written, /SNPF_INSTANCE/);
+    } finally {
+      await instance.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

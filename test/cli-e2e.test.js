@@ -2196,7 +2196,7 @@ test("CLI: a baseline accepts findings one by one (fixed stays accepted, new fai
 test("CLI rejects bad --output values with exit 2", () => {
   const dir = projectDir("snpf-output-usage-");
   const cases = [
-    [["run", "--output", "html=a.html"], /Unknown --output format "html"/],
+    [["run", "--output", "xml=a.xml"], /Unknown --output format "xml"/],
     [["run", "--output", "sarif"], /--output sarif= needs a file path/],
     [["run", "--output=json="], /--output json= needs a file path/],
     [

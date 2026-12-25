@@ -97,6 +97,12 @@ import {
   formatGitHubAnnotationsAll,
 } from "./report/github.js";
 import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
+import {
+  formatHtml,
+  formatHtmlAll,
+  withHtmlNote,
+  type HtmlOptions,
+} from "./report/html.js";
 import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
 import {
   readReleaseContent,
@@ -120,6 +126,17 @@ import { readControlMapping, type ControlMapping } from "./controls.js";
 import { CWE_NAMES } from "./cwe.js";
 import { formatPlan, formatPlanJson, planRun, type RunPlan } from "./plan.js";
 import { readFailedRun, RerunReportError, type FailedRun } from "./rerun.js";
+import {
+  diffDocument,
+  DiffReportError,
+  instanceMismatch,
+  readDiffSide,
+} from "./diff-report.js";
+import {
+  formatDiffJson,
+  formatDiffMarkdown,
+  formatDiffPretty,
+} from "./report/diff.js";
 import {
   formatAzureLogIssues,
   formatAzureLogIssuesAll,
@@ -220,6 +237,7 @@ type OutputFormat =
   | "junit"
   | "sarif"
   | "markdown"
+  | "html"
   | "github"
   | "azure"
   | "gitlab"
@@ -232,6 +250,7 @@ const FORMATS: readonly OutputFormat[] = [
   "junit",
   "sarif",
   "markdown",
+  "html",
   "github",
   "azure",
   "gitlab",
@@ -389,6 +408,10 @@ interface ParsedArgs {
   out?: string;
   /** `verify`: the JSON report whose seal is checked (N-23). */
   reportPath?: string;
+  /** `diff`: exit 1 on a new failing finding or a check that cannot be compared. */
+  failOnNew: boolean;
+  /** `diff`: compare reports of two different instances. */
+  allowDifferentInstances: boolean;
   /** `config migrate`: rewrite the config file in place. */
   write: boolean;
   /**
@@ -645,6 +668,8 @@ function parseArgs(argv: string[]): ParsedArgs {
     noSummary: false,
     allowStageSkip: false,
     requirePassingRuns: false,
+    failOnNew: false,
+    allowDifferentInstances: false,
     format: "pretty",
     force: false,
     write: false,
@@ -798,6 +823,12 @@ function parseArgs(argv: string[]): ParsedArgs {
         break;
       case "--report":
         args.reportPath = takeValue(arg);
+        break;
+      case "--fail-on-new":
+        args.failOnNew = true;
+        break;
+      case "--allow-different-instances":
+        args.allowDifferentInstances = true;
         break;
       case "--write":
         args.write = true;
@@ -1322,6 +1353,13 @@ function render(
         ...(checks ? { checks } : {}),
         ...(controls ? { controls } : {}),
       });
+    case "html":
+      return formatHtml(report, {
+        ...htmlOptions(checks, controls),
+        ...(instance !== undefined ? { instance } : {}),
+        ...(url !== undefined ? { url } : {}),
+        ...(failOn !== undefined ? { failOn } : {}),
+      });
     case "github":
       return formatGitHubAnnotations(report, instance, opts);
     case "azure":
@@ -1381,6 +1419,23 @@ function render(
       return `${lines.join("\n")}\n`;
     }
   }
+}
+
+/**
+ * What every html report of one invocation shares: the tool version, the
+ * time it was written (as the json envelope's `generatedAt`), the checks
+ * that ran and the control mapping.
+ */
+function htmlOptions(
+  checks: readonly Check[] | undefined,
+  controls: ControlMapping | undefined,
+): HtmlOptions {
+  return {
+    version: readVersion(),
+    generatedAt: new Date().toISOString(),
+    ...(checks ? { checks } : {}),
+    ...(controls ? { controls } : {}),
+  };
 }
 
 /**
@@ -1496,6 +1551,10 @@ function renderAll(
       ...(checks ? { checks } : {}),
       ...(controls ? { controls } : {}),
     });
+  }
+  if (format === "html") {
+    // One HTML document: an overall verdict, then a section per instance.
+    return formatHtmlAll(reports, htmlOptions(checks, controls));
   }
   if (format === "github") {
     // Every instance's annotations, then a summary line per instance.
@@ -1854,6 +1913,8 @@ function withReplayNote(
       return withCodeQualityNote(out, note, reportPath());
     case "sonar":
       return withSonarNote(out, note, reportPath());
+    case "html":
+      return withHtmlNote(out, note);
     case "markdown":
     case "release":
       return `> ${note}\n\n${out}`;
@@ -2682,8 +2743,8 @@ function assertRerunTarget(
 
 /**
  * N-27: the `--controls` mapping, read and checked before any request. The
- * control table exists only in markdown, so the flag needs a markdown
- * report (`--format markdown` or `--output markdown=<path>`); otherwise it
+ * control table exists only in markdown and html, so the flag needs one of
+ * those reports (`--format` or `--output <format>=<path>`); otherwise it
  * would be silently ignored.
  */
 function loadControls(
@@ -2691,12 +2752,10 @@ function loadControls(
   cwd: string,
 ): ControlMapping | undefined {
   if (args.controlsPath === undefined) return undefined;
-  if (
-    args.format !== "markdown" &&
-    !args.outputs.some((o) => o.format === "markdown")
-  ) {
+  const formats = [args.format, ...args.outputs.map((o) => o.format)];
+  if (!formats.includes("markdown") && !formats.includes("html")) {
     throw new UsageError(
-      "--controls adds a table to the markdown report; use it with --format markdown or --output markdown=<path>.",
+      "--controls adds a table to the markdown and html reports; use it with --format markdown or html, or --output markdown=<path> or html=<path>.",
     );
   }
   return readControlMapping(
@@ -2837,7 +2896,7 @@ function writeTimings(
 
 /**
  * N-22: the coverage line on stderr for formats whose document has no place
- * for it (pretty, markdown, json and release carry it themselves), so stdout
+ * for it (pretty, markdown, html, json and release carry it themselves), so stdout
  * stays parseable.
  */
 function writeCoverage(
@@ -2847,6 +2906,7 @@ function writeCoverage(
   if (
     format === "pretty" ||
     format === "markdown" ||
+    format === "html" ||
     format === "json" ||
     format === "release"
   ) {
@@ -3321,6 +3381,83 @@ async function commandDrift(args: ParsedArgs, cwd: string): Promise<void> {
   writeFailOnNote([{ report }]);
 }
 
+/** The formats `diff` renders. */
+const DIFF_FORMATS: readonly OutputFormat[] = ["pretty", "json", "markdown"];
+
+/**
+ * `diff <old.json> <new.json>` — what changed between two JSON reports: the
+ * findings that are new, fixed and unchanged, per check. Reads the two files
+ * only: no network, no credentials, no config. Exit 0 whatever changed; with
+ * `--fail-on-new`, 1 on a new failing finding, a check that became an error
+ * or one whose findings were cut at the cap.
+ */
+function commandDiff(args: ParsedArgs, cwd: string): void {
+  if (args.positionals.length !== 2) {
+    throw new UsageError(
+      `diff compares exactly two JSON reports, but got ${String(args.positionals.length)}: holdshort diff <old.json> <new.json>.`,
+    );
+  }
+  const [oldPath, newPath] = args.positionals as [string, string];
+  for (const format of [args.format, ...args.outputs.map((o) => o.format)]) {
+    if (!DIFF_FORMATS.includes(format)) {
+      throw new UsageError(
+        `diff has no ${format} format: use ${DIFF_FORMATS.join(", ")}.`,
+      );
+    }
+  }
+  const unused: [boolean, string][] = [
+    [args.all, "--all"],
+    [args.instanceUrl !== undefined, "--instance"],
+    [args.configPath !== undefined, "--config"],
+    [args.registryPath !== undefined, "--registry"],
+    [args.allowNoAuth, "--allow-no-auth"],
+    [args.allowInsecureHttp, "--allow-insecure-http"],
+    [args.allowConfigCode, "--allow-config-code"],
+    [
+      args.maxInFlight !== undefined || args.rps !== undefined,
+      "--max-inflight / --rps",
+    ],
+  ];
+  const given = unused.filter(([set]) => set).map(([, flag]) => flag);
+  if (given.length > 0) {
+    throw new UsageError(
+      `${given.join(", ")} ${given.length === 1 ? "does" : "do"} not apply to diff: it reads two report files and nothing else. For a report of several instances, name the one to compare with --env <name>.`,
+    );
+  }
+  refuseRunOptions(args, "it reads two report files and nothing else");
+  assertWritableOutputs(args, cwd);
+  const read = (path: string): ReturnType<typeof readDiffSide> => {
+    try {
+      return readDiffSide(resolve(cwd, path), args.env);
+    } catch (err) {
+      if (err instanceof DiffReportError) throw new UsageError(err.message);
+      throw err;
+    }
+  };
+  const before = read(oldPath);
+  const after = read(newPath);
+  if (!args.allowDifferentInstances) {
+    const mismatch = instanceMismatch(before, after);
+    if (mismatch !== undefined) throw new UsageError(mismatch);
+  }
+  const doc = diffDocument(before, after, {
+    version: readVersion(),
+    oldPath,
+    newPath,
+  });
+  const renderAs = (format: OutputFormat): string =>
+    format === "json"
+      ? formatDiffJson(doc)
+      : format === "markdown"
+        ? formatDiffMarkdown(doc)
+        : formatDiffPretty(doc);
+  deliver(
+    args.failOnNew && doc.gate.fail ? 1 : 0,
+    renderAs(args.format),
+    outputSinks(args, cwd, renderAs),
+  );
+}
+
 /**
  * `verify` and `order` take the target and the instance only: refuse the
  * run, sync and drift options they would otherwise ignore, so a typed option
@@ -3792,10 +3929,21 @@ async function main(): Promise<void> {
   if (
     args.command !== "run" &&
     args.command !== "drift" &&
-    (args.failOn !== undefined || args.outputs.length > 0)
+    (args.failOn !== undefined ||
+      (args.outputs.length > 0 && args.command !== "diff"))
   ) {
     throw new UsageError(
-      `--fail-on / --output apply to run and drift only, not ${args.command}.`,
+      args.command === "diff"
+        ? "--fail-on applies to run and drift only, not diff: use --fail-on-new."
+        : `--fail-on / --output apply to run and drift only, not ${args.command}.`,
+    );
+  }
+  if (
+    args.command !== "diff" &&
+    (args.failOnNew || args.allowDifferentInstances)
+  ) {
+    throw new UsageError(
+      `--fail-on-new / --allow-different-instances apply to diff only, not ${args.command}.`,
     );
   }
   if (args.command !== "run" && args.controlsPath !== undefined) {
@@ -3908,6 +4056,9 @@ async function main(): Promise<void> {
       return;
     case "verify":
       await commandVerify(args, cwd);
+      return;
+    case "diff":
+      commandDiff(args, cwd);
       return;
     case "order":
       await commandOrder(args, cwd);

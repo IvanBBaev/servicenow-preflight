@@ -226,7 +226,7 @@ test("run --controls fails closed with exit 2 before any request", async () => {
       assert.equal(res.status, 2, `${format}: ${res.stderr}`);
       assert.match(
         res.stderr,
-        /--controls adds a table to the markdown report; use it with --format markdown or --output markdown=<path>\./,
+        /--controls adds a table to the markdown and html reports; use it with --format markdown or html, or --output markdown=<path> or html=<path>\./,
       );
     }
     assert.equal(instance.requests(), before, "no failed case made a request");

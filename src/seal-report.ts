@@ -169,15 +169,15 @@ export function pickRun(
 }
 
 /**
- * The runs of a holdshort v1 JSON report's text: valid JSON, the envelope's
- * `schemaVersion`, tool name and a `runs` array of 1 to 1000 entries.
- * Throws `Err` (default {@link SealReportError}) otherwise; the message never
- * echoes the text.
+ * The envelope of a holdshort v1 JSON report's text: valid JSON, the
+ * envelope's `schemaVersion`, tool name and a `runs` array of 1 to 1000
+ * entries. Throws `Err` (default {@link SealReportError}) otherwise; the
+ * message never echoes the text.
  */
-export function parseReportRuns(
+export function parseReportEnvelope(
   text: string,
   Err: ReportErrorClass = SealReportError,
-): unknown[] {
+): Record<string, unknown> & { runs: unknown[] } {
   let envelope: unknown;
   try {
     envelope = JSON.parse(text);
@@ -201,7 +201,78 @@ export function parseReportRuns(
       `The report holds ${String(runs.length)} runs; expected 1 to ${String(MAX_RUNS)}.`,
     );
   }
-  return runs;
+  return { ...envelope, runs };
+}
+
+/** The runs of a holdshort v1 JSON report's text ({@link parseReportEnvelope}). */
+export function parseReportRuns(
+  text: string,
+  Err: ReportErrorClass = SealReportError,
+): unknown[] {
+  return parseReportEnvelope(text, Err).runs;
+}
+
+/** The most result rows a report's run may hold. */
+const MAX_ROWS = 10_000;
+
+/** The longest row name accepted. */
+const MAX_NAME_LENGTH = 200;
+
+const ROW_STATUSES: readonly string[] = ["pass", "warn", "fail", "error"];
+
+/** One result row of a report's run, checked: a name and a known status. */
+export interface ReportRow extends Record<string, unknown> {
+  name: string;
+  status: "pass" | "warn" | "fail" | "error";
+}
+
+/**
+ * The result rows of one run (see {@link pickRun}): the run holds a report
+ * object with a `results` list of at most 10 000 rows, each an object with a
+ * name of 1 to 200 characters and a status of pass, warn, fail or error.
+ * Throws `Err` otherwise. Shared by `run --rerun-failed` (N-31) and `diff`.
+ */
+export function reportRows(
+  run: Record<string, unknown>,
+  Err: ReportErrorClass = SealReportError,
+): ReportRow[] {
+  const report = run.report;
+  if (!isRecord(report) || !Array.isArray(report.results)) {
+    throw new Err("The report's run has no report object with a results list.");
+  }
+  const results: unknown[] = report.results;
+  if (results.length > MAX_ROWS) {
+    throw new Err(
+      `The report's run holds more than ${String(MAX_ROWS)} result rows.`,
+    );
+  }
+  for (const row of results) {
+    if (
+      !isRecord(row) ||
+      typeof row.name !== "string" ||
+      row.name === "" ||
+      row.name.length > MAX_NAME_LENGTH ||
+      typeof row.status !== "string" ||
+      !ROW_STATUSES.includes(row.status)
+    ) {
+      throw new Err(
+        "The report has a result row that is not a holdshort result (a name and a status of pass, warn, fail or error).",
+      );
+    }
+  }
+  return results as ReportRow[];
+}
+
+/**
+ * The instance origin (`https://host`) a run records, or `undefined` when it
+ * records none or one that is not an http(s) URL.
+ */
+export function runOrigin(run: Record<string, unknown>): string | undefined {
+  const url =
+    typeof run.url === "string" && run.url.length <= 2048
+      ? reportUrl(run.url)
+      : undefined;
+  return url !== undefined && /^https?:\/\//.test(url) ? url : undefined;
 }
 
 /**
@@ -226,11 +297,8 @@ export function parseSealedRun(
     );
   }
   const seal = checkSeal(run.report.seal);
-  const url =
-    typeof run.url === "string" && run.url.length <= 2048
-      ? reportUrl(run.url)
-      : undefined;
-  if (url === undefined || !/^https?:\/\//.test(url)) {
+  const url = runOrigin(run);
+  if (url === undefined) {
     throw new SealReportError(
       "The report's run names no instance URL, so it cannot be matched to the instance to verify.",
     );

@@ -15,7 +15,8 @@
 /**
  * Subcommand: run checks, try them offline on sample data (`demo`), sync a
  * manifest, compare two instances, check that a gated release is unchanged
- * (`verify`), plan the commit order of several update sets (`order`), browse the
+ * (`verify`), plan the commit order of several update sets (`order`), compare
+ * two JSON reports (`diff`), browse the
  * check catalogue (`list` / `explain`), work on the config file (`config
  * schema | validate | migrate`), scaffold a project (`init`), or check that
  * the account and transport can run the gate (`doctor`). In help order.
@@ -27,6 +28,7 @@ export type Subcommand =
   | "drift"
   | "verify"
   | "order"
+  | "diff"
   | "list"
   | "explain"
   | "config"
@@ -40,6 +42,7 @@ export const SUBCOMMANDS: readonly Subcommand[] = [
   "drift",
   "verify",
   "order",
+  "diff",
   "list",
   "explain",
   "config",
@@ -100,6 +103,11 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: NETWORKED,
   },
   {
+    flags: "-e, --env <name>",
+    desc: "The instance to compare, for reports of several (run --all)",
+    commands: ["diff"],
+  },
+  {
     flags: "--all",
     desc: "Run every instance in the registry",
     commands: ["run"],
@@ -148,12 +156,12 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // Output.
   {
     flags: "--format <fmt>, --json",
-    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar, release (--json: json)",
+    desc: "pretty (default), json, junit, sarif, markdown, html, github, azure, gitlab, sonar, release (--json: json)",
     commands: ["run"],
   },
   {
     flags: "--format <fmt>",
-    desc: "pretty (default), json, junit, sarif, markdown, github, azure, gitlab, sonar",
+    desc: "pretty (default), json, junit, sarif, markdown, html, github, azure, gitlab, sonar",
     commands: ["drift", "doctor"],
   },
   {
@@ -162,14 +170,24 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     commands: ["demo", "list", "explain", "order"],
   },
   {
+    flags: "--format <fmt>",
+    desc: "pretty (default), json or markdown",
+    commands: ["diff"],
+  },
+  {
     flags: "--json",
     desc: "Shorthand for --format json",
-    commands: ["demo", "drift", "doctor", "list", "explain", "order"],
+    commands: ["demo", "drift", "doctor", "list", "explain", "order", "diff"],
   },
   {
     flags: "--output <fmt>=<path>",
     desc: "Also write the report as <fmt> to <path> (repeatable)",
     commands: ["run", "drift"],
+  },
+  {
+    flags: "--output <fmt>=<path>",
+    desc: "Also write the diff as <fmt> to <path> (repeatable)",
+    commands: ["diff"],
   },
   {
     flags: "--fail-on <level>",
@@ -188,7 +206,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   },
   {
     flags: "--controls <path>",
-    desc: "Add a control status table to markdown (JSON file)",
+    desc: "Add a control table to markdown / html (JSON file)",
     commands: ["run"],
   },
   {
@@ -309,6 +327,17 @@ export const FLAG_HELP: readonly FlagHelp[] = [
     desc: "The JSON report of the run whose seal to check",
     commands: ["verify"],
   },
+  // diff.
+  {
+    flags: "--fail-on-new",
+    desc: "Exit 1 on a new fail or error finding, a warning that now fails, a check that became an error, or findings cut at the cap",
+    commands: ["diff"],
+  },
+  {
+    flags: "--allow-different-instances",
+    desc: "Compare reports of two different instances",
+    commands: ["diff"],
+  },
   // config.
   {
     flags: "--out <file>",
@@ -333,7 +362,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   },
   {
     flags: "--ci <provider>",
-    desc: "CI pipeline to scaffold: github, gitlab, azure or none",
+    desc: "CI pipeline to scaffold: github, gitlab, azure, bitbucket, jenkins or none",
     commands: ["init"],
   },
   {
@@ -430,6 +459,17 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     ],
     exit: "0 ordered, 1 no safe order (a cycle that needs a merge, a tie on a shared record, a set batched under an unlisted set), 2 usage error, 3 the sets could not be read in full",
     seeAlso: "verify, help auth",
+  },
+  diff: {
+    usage: ["diff <old.json> <new.json> [options]"],
+    summary:
+      "Compare two JSON reports (run --format json): per check, the findings that are new, fixed and unchanged, matched by finding id, and the checks whose status changed. A finding is fixed only when the new report can say so: a check that did not run, read nothing, errored or had its findings cut at the cap leaves the old findings not confirmed fixed. Reads the two files only: no instance, config, credentials or network.",
+    examples: [
+      "holdshort diff main.json pr.json",
+      "holdshort diff main.json pr.json --fail-on-new --output markdown=diff.md",
+    ],
+    exit: "0 compared, whatever changed; with --fail-on-new, 1 on a new fail or error finding, a warning that now fails, a check that became an error or findings cut at the cap; 2 an unusable report, reports of different instances or usage error; 3 an --output file could not be written",
+    seeAlso: "run, verify",
   },
   list: {
     usage: ["list [--format pretty|json]"],
@@ -556,7 +596,10 @@ const EXIT_CODES_HELP = `Exit codes
   the same report would exit 1. verify exits 1 when the release changed
   after the gate, 2 when the report has no complete seal, and 3 when the
   release cannot be read in full now. order exits 1 when no commit order is
-  safe and 3 when the update sets cannot be read in full.
+  safe and 3 when the update sets cannot be read in full. diff exits 0
+  whatever changed between the two reports; with --fail-on-new it exits 1 on
+  a new fail or error finding, a finding that was a warning and now fails, a
+  check that became an error, or a check whose findings were cut at the cap, and 2 on a report it cannot use.
 `;
 
 /** Greedy word wrap of `text` to `width`, continuation lines indented. */
@@ -643,6 +686,7 @@ export function globalHelp(): string {
       "Check a gated release is unchanged since the gate",
     ],
     ["order <set...>", "Plan the commit order of several update sets"],
+    ["diff <old> <new>", "Show what changed between two JSON reports"],
     ["list", "List every check"],
     ["explain <check>", "Show one check's rule, tables and remediation"],
     ["config <action>", "Print the config schema, validate or migrate it"],

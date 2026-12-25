@@ -1,6 +1,7 @@
 /**
  * F-X-12: the composite GitHub Action and the GitLab / Azure templates.
- * Raw-text assertions, no YAML dependency.
+ * Raw-text assertions, no YAML dependency. The Bitbucket and Jenkins
+ * templates are in ci-templates.test.js.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
