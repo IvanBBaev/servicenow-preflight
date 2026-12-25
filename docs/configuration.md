@@ -237,12 +237,18 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
   becomes a `warn` (a matched `warn` stays one), prefixed
   `Baselined (<reason> until <expires>): …`, so the run passes while any new
   failure still fails it.
-- **Change detection is by message.** Results are one row per check, so when a
-  baselined check's message differs from the recorded one (for example a new
-  table joined the list), the row is **not** demoted: it keeps its status and
+- **Change detection is by message and finding ids.** Results are one row per
+  check, so when a baselined check's message differs from the recorded one (for
+  example a new table joined the list), or the row has a record-level finding
+  whose id is not in the entry's `findings` (a message shortens a long list to
+  `+N more`, so it can stay the same), the row is **not** demoted: it keeps its status and
   reads `Baseline does not match (changed since <generatedAt>): …`, so a new
   finding in a baselined check still fails the run. Re-record with
-  `--write-baseline --force` once the change is understood.
+  `--write-baseline --force` once the change is understood. An entry without
+  `findings` (a check that reports none, or a baseline written by an older
+  version) is compared by message only: re-record an older baseline to get the
+  stricter comparison. A row keeps at most 500 findings; a change past that
+  limit shows only if it changes the message.
 - An entry past its `expires` date (a date-only value lasts through that day,
   UTC) is ignored — the finding fails again — and a `baseline` warning row
   names it. Entries for checks that did not run are ignored.

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { writeAtomic } from "./atomic-write.js";
 import { UsageError, type FailOn } from "./config.js";
+import { effectiveFindings } from "./findings.js";
 import { PREFLIGHT_DIR } from "./registry.js";
 import type { CheckResult, CheckStatus, PreflightReport } from "./types.js";
 import { summarizeResults } from "./summary.js";
@@ -14,10 +15,11 @@ import { summarizeResults } from "./summary.js";
  * {@link applyBaseline} turns a matching `fail` into a `warn` so the run passes,
  * while any finding that is not in the baseline (a new regression) still fails.
  *
- * Results carry no per-finding identity, so an entry matches a result by check
- * name and status. The stored message is the change detector: when the result's
- * message differs from the recorded one, the finding moved (for example a new
- * table joined the list), so the row keeps its status and its message says
+ * An entry matches a result by check name and status. The stored message and
+ * finding ids are the change detectors: when the result's message differs from
+ * the recorded one, or the result carries a finding id the entry does not list
+ * (a message shortens long lists to "+N more", so it can stay the same while a
+ * record behind it is swapped), the row keeps its status and its message says
  * `Baseline does not match (changed since …)`. A baselined check therefore
  * still gates every regression in it until the baseline is re-recorded.
  *
@@ -38,6 +40,12 @@ export interface BaselineEntry {
   status: Exclude<CheckStatus, "pass" | "error">;
   /** The result message at the time the finding was accepted. */
   message: string;
+  /**
+   * The ids of the record-level findings behind the accepted result, sorted
+   * and unique. Absent when the result carried none, and in a baseline written
+   * before ids were recorded; such an entry is compared by message only.
+   */
+  findings?: string[];
   /** Why the finding is accepted (a ticket, a justification). */
   reason?: string;
   /**
@@ -101,7 +109,7 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     throw new UsageError(`Baseline ${path}: entries[${index}] ${what}.`);
   };
   if (!isRecord(raw)) return fail("must be an object");
-  const { check, status, message, reason, expires } = raw;
+  const { check, status, message, findings, reason, expires } = raw;
   if (typeof check !== "string" || check.length === 0) {
     fail('needs a non-empty "check" string');
   }
@@ -109,6 +117,12 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     fail('needs "status" "fail" or "warn"');
   }
   if (typeof message !== "string") fail('needs a "message" string');
+  if (
+    findings !== undefined &&
+    !(Array.isArray(findings) && findings.every((id) => typeof id === "string"))
+  ) {
+    fail('has a "findings" that is not an array of strings');
+  }
   if (reason !== undefined && typeof reason !== "string") {
     fail('has a non-string "reason"');
   }
@@ -124,6 +138,7 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     check: check as string,
     status: status as BaselineEntry["status"],
     message: message as string,
+    ...(findings !== undefined ? { findings: findings as string[] } : {}),
     ...(reason !== undefined ? { reason: reason as string } : {}),
     ...(expires !== undefined ? { expires: expires as string } : {}),
   };
@@ -189,6 +204,22 @@ export function writeBaseline(
   }
   // CLI-19: atomic, so a crash never leaves half a baseline behind.
   writeAtomic(path, `${JSON.stringify(b, null, 2)}\n`);
+}
+
+/** The sorted, unique finding ids of a result row. */
+function findingIds(r: CheckResult): string[] {
+  return [...new Set(effectiveFindings(r).map((f) => f.id))].sort();
+}
+
+/**
+ * Whether a result is the one the entry accepted: the same message and no
+ * finding the entry does not list.
+ */
+function isUnchanged(entry: BaselineEntry, r: CheckResult): boolean {
+  if (entry.message !== r.message) return false;
+  if (entry.findings === undefined) return true;
+  const accepted = new Set(entry.findings);
+  return findingIds(r).every((id) => accepted.has(id));
 }
 
 /** The comparable form of an instance URL: its lower-case origin, else the trimmed input. */
@@ -262,6 +293,7 @@ export function baselineFromReport(
       check: r.name,
       status: r.status,
       message: r.message,
+      ...(r.findings?.length ? { findings: findingIds(r) } : {}),
       reason: "",
     });
   }
@@ -284,10 +316,11 @@ function isExpired(entry: BaselineEntry, now: Date): boolean {
 
 /**
  * Apply a baseline to a report (pure). A result matched by an unexpired entry
- * (same check, same status, same message) becomes `warn` with a
- * `Baselined (…)` prefix and `kind: "baseline"`. When only the message differs
- * the finding changed: the row keeps its status and gets a
- * `Baseline does not match (changed since …)` prefix. An expired entry is ignored and adds a `warn` row named
+ * (same check, same status, same message, no finding id the entry does not
+ * list) becomes `warn` with a `Baselined (…)` prefix and `kind: "baseline"`.
+ * When only the message or the findings differ the finding changed: the row
+ * keeps its status and gets a `Baseline does not match (changed since …)`
+ * prefix. An expired entry is ignored and adds a `warn` row named
  * {@link BASELINE_ROW}. Entries matching no result are ignored (the check may
  * be skipped this run). `pass` and `error` rows, runner rows and rows under a
  * reserved name are never touched (CLI-2). Summary and `ok` are recomputed.
@@ -307,7 +340,7 @@ export function applyBaseline(
     if (!isAcceptable(r)) return r;
     const entry = live.find((e) => e.check === r.name && e.status === r.status);
     if (!entry) return r;
-    if (entry.message !== r.message) {
+    if (!isUnchanged(entry, r)) {
       return {
         ...r,
         message: `Baseline does not match (changed since ${b.generatedAt}): ${r.message}`,

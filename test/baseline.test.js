@@ -26,6 +26,7 @@ import {
 } from "../build/api/report.js";
 import { UsageError } from "../build/config.js";
 import { applyFailOn, assertBaselineTarget } from "../build/baseline.js";
+import { makeFinding } from "../build/findings.js";
 import { reportOf } from "./helpers/json-report.js";
 import { assertMode } from "./helpers/platform.js";
 
@@ -122,6 +123,59 @@ test("applyBaseline does not demote a fail whose message changed", () => {
     "Baseline does not match (changed since 2026-10-01T00:00:00Z): 3 tables: x_c",
   );
   assert.deepEqual(out.summary, { pass: 0, warn: 0, fail: 1, error: 0 });
+});
+
+/** A fail whose shortened message hides which records are behind it. */
+function shortened(...sysIds) {
+  return {
+    name: "update-set-data-records",
+    status: "fail",
+    message: "2 records: a, +1 more",
+    findings: sysIds.map((sysId) =>
+      makeFinding("update-set-data-records", "data-record", sysId, {
+        table: "sys_update_xml",
+        sysId,
+      }),
+    ),
+  };
+}
+
+test("applyBaseline does not demote a new finding hidden behind the same message", () => {
+  const b = baselineFromReport(report([shortened("a", "b")]), undefined, NOW);
+  const out = applyBaseline(report([shortened("a", "c")]), b, NOW);
+  assert.equal(out.ok, false);
+  assert.equal(out.results[0].status, "fail");
+  assert.match(out.results[0].message, /^Baseline does not match/);
+});
+
+test("applyBaseline accepts the recorded findings in any order", () => {
+  const b = baselineFromReport(report([shortened("a", "b")]), undefined, NOW);
+  const out = applyBaseline(report([shortened("b", "a")]), b, NOW);
+  assert.equal(out.ok, true);
+  assert.equal(out.results[0].kind, "baseline");
+});
+
+test("a baseline entry without finding ids is compared by message only", () => {
+  const { name: check, status, message } = shortened();
+  const out = applyBaseline(
+    report([shortened("a", "c")]),
+    baseline([{ check, status, message }]),
+    NOW,
+  );
+  assert.equal(out.ok, true);
+});
+
+test("writeBaseline and readBaseline keep the finding ids", () => {
+  const dir = tempDir();
+  try {
+    const path = join(dir, "b.json");
+    const b = baselineFromReport(report([shortened("a", "b")]), undefined, NOW);
+    assert.equal(b.entries[0].findings.length, 2);
+    writeBaseline(path, b);
+    assert.deepEqual(readBaseline(path), b);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("applyBaseline marks an accepted row kind baseline", () => {
@@ -316,6 +370,8 @@ test("readBaseline rejects each malformed shape with UsageError", () => {
       [baseline([entry, { ...entry, check: "" }]), /entries\[1\].*check/],
       [baseline([{ ...entry, status: "pass" }]), /entries\[0\].*status/],
       [baseline([{ ...entry, message: 1 }]), /entries\[0\].*message/],
+      [baseline([{ ...entry, findings: "f1" }]), /entries\[0\].*findings/],
+      [baseline([{ ...entry, findings: [1] }]), /entries\[0\].*findings/],
       [baseline([{ ...entry, reason: 1 }]), /entries\[0\].*reason/],
       [baseline([{ ...entry, expires: "soon" }]), /entries\[0\].*expires/],
       [baseline([{ ...entry, expires: 20270131 }]), /entries\[0\].*expires/],
