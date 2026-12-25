@@ -496,9 +496,12 @@ function withoutAzureMacros(
   warn: (message: string) => void,
 ): NodeJS.ProcessEnv {
   if (!env.TF_BUILD?.trim()) return env;
-  const unexpanded = Object.keys(env).filter(
-    (key) => CREDENTIAL_KEY.test(key) && AZURE_MACRO.test(env[key] ?? ""),
-  );
+  // Sorted: Windows hands a child its environment in key order, others do not.
+  const unexpanded = Object.keys(env)
+    .filter(
+      (key) => CREDENTIAL_KEY.test(key) && AZURE_MACRO.test(env[key] ?? ""),
+    )
+    .sort();
   if (unexpanded.length === 0) return env;
   const out: NodeJS.ProcessEnv = { ...env };
   for (const key of unexpanded) delete out[key];

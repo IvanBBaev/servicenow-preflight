@@ -256,7 +256,7 @@ test("CLI: unexpanded Azure variables in credentials count as unset", () => {
     ...AZURE_UNSET,
   });
   assert.equal(both.status, 2, both.stderr);
-  assert.match(both.stderr, /SNPF_USER, SNPF_PASS hold an unexpanded Azure/);
+  assert.match(both.stderr, /SNPF_PASS, SNPF_USER hold an unexpanded Azure/);
   assert.match(both.stderr, /No credentials resolved/);
 
   // The same for a password command: unset, not a program to start.
