@@ -179,7 +179,8 @@ in file order with its status, and each mapped check with its own status.
   / `--skip`, left out by `--changed-since`, or not reached because the run
   stopped) is `not run`. In a run whose request budget ran out
   (`--max-requests`) a passing check is `not run` too, since it may have met
-  a refused read, so no control passes there. A check that skipped, warned or had its finding
+  a refused read, so no control passes there. A check that skipped, warned, passed as not
+  applicable without examining anything, or had its finding
   accepted by a baseline is a `warning`. The summary line, for example
   "Controls: 2 of 3 passed (1 not run)", names every outcome that is not a
   pass.

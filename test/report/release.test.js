@@ -157,7 +157,10 @@ test("instance text is escaped: no link, emphasis, mention or broken cell", asyn
   const release = await readReleaseContent(setCtx().ctx);
   const out = formatRelease({ report: passing(), release });
   assert.doesNotMatch(out, /\[click\]\(https/);
-  assert.match(out, /\\\[click\\\]\\\(https:\/\/evil\.example\\\) \\\*now\\\*/);
+  assert.match(
+    out,
+    /\\\[click\\\]\\\(https:<!-- -->\/\/evil\.example\\\) \\\*now\\\*/,
+  );
   assert.doesNotMatch(out, /(^|[^\\])@org/m);
   assert.match(out, /@<!-- -->org\/team/);
   assert.match(out, /Jane \\\| Doe/);

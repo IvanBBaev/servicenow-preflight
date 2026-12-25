@@ -86,7 +86,8 @@ function known(status: unknown): CheckStatus {
  * The state of every mapped control in `report`. A check's status is the
  * worst of its rows (a name can repeat); a check with no row is `not run`.
  * A control is `pass` only when all of its checks passed, so a skipped,
- * deselected, errored or warned check never reads as satisfied. In a report
+ * deselected, errored or warned check never reads as satisfied. A pass that
+ * examined nothing (`examined: false`) counts as `warn`. In a report
  * whose request budget ran out (`partialReasons` has `max-requests`) a
  * passing row counts as `not run`, so no control passes there.
  */
@@ -100,8 +101,12 @@ export function controlStates(
   const worst = new Map<string, MappedCheckStatus>();
   for (const row of report.results) {
     const seen = known(row.status);
-    const status: MappedCheckStatus =
-      spent && seen === "pass" ? "not run" : seen;
+    let status: MappedCheckStatus = seen;
+    if (seen === "pass") {
+      if (spent) status = "not run";
+      // Not applicable here: nothing was examined, so nothing is evidenced.
+      else if (row.examined === false) status = "warn";
+    }
     const before = worst.get(row.name);
     if (before === undefined || rank(status) < rank(before)) {
       worst.set(row.name, status);

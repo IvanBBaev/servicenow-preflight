@@ -151,3 +151,14 @@ test("sonar: a replay note adds its own rule and a leading issue", () => {
   assert.equal(doc.issues[0].ruleId, "holdshort.note");
   assert.equal(doc.rules[0].id, "holdshort.note");
 });
+
+test("sonar: a row without a message still gets one", () => {
+  const { issues } = JSON.parse(
+    formatSonarIssues({
+      ok: false,
+      results: [{ name: "x", status: "fail", message: "" }],
+      summary: { pass: 0, warn: 0, fail: 1, error: 0 },
+    }),
+  );
+  assert.equal(issues[0].primaryLocation.message, "x: fail");
+});

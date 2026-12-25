@@ -372,7 +372,7 @@ test("formatMarkdown neutralises control names (N-27)", () => {
   );
   assert.equal(
     row,
-    "| ✅ | SOX \\| \\[click\\]\\(https://x.test\\) \\!\\[i\\]\\(y\\) @<!-- -->org/team &lt;b&gt;&amp;&lt;/b&gt; 'c' \\*e\\* next | passed | ✅ `a` passed |",
+    "| ✅ | SOX \\| \\[click\\]\\(https:<!-- -->//x.test\\) \\!\\[i\\]\\(y\\) @<!-- -->org/team &lt;b&gt;&amp;&lt;/b&gt; 'c' \\*e\\* next | passed | ✅ `a` passed |",
   );
 });
 
@@ -393,4 +393,23 @@ test("formatMarkdown without controls renders no control table (N-27)", () => {
   const md = formatMarkdown(summarize([pass("a")]), "dev");
   assert.ok(!md.includes("Controls:"));
   assert.ok(!md.includes("| Control |"));
+});
+
+test("a bare URL in instance text never becomes a link", () => {
+  // GitHub autolinks http://, https:// and www. without any link syntax.
+  const out = formatMarkdown({
+    ok: false,
+    summary: { pass: 0, warn: 0, fail: 1, error: 0 },
+    results: [
+      {
+        name: "a",
+        status: "fail",
+        message: "see https://evil.example/x or WWW.evil.example",
+      },
+    ],
+  });
+  assert.match(
+    out,
+    /see https:<!-- -->\/\/evil\.example\/x or WWW<!-- -->\.evil\.example/,
+  );
 });

@@ -82,7 +82,7 @@ Who created and who last updated each record (`sys_created_by` / `sys_updated_by
 | `sys_db_object` | `sys_db_object_cccccccccccccccccccccccccccccccc` | Gone table | `INSERT_OR_UPDATE` | alice | alice |
 | `sys_dictionary` | `sys_dictionary_u_custom_table_u_size` | u\_custom\_table.u\_size | `INSERT_OR_UPDATE` | alice | alice |
 | `sys_hub_flow` | `sys_hub_flow_ffffffffffffffffffffffffffffffff` | A flow | `INSERT_OR_UPDATE` | alice | alice |
-| `sys_script` | `sys_script_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | Set priority \[click\]\(https://evil.example\) \*now\* | `INSERT_OR_UPDATE` | alice | bob |
+| `sys_script` | `sys_script_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | Set priority \[click\]\(https:<!-- -->//evil.example\) \*now\* | `INSERT_OR_UPDATE` | alice | bob |
 | `sys_script` | `sys_script_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | Old rule | `DELETE` | alice | carol |
 | `sys_user` | `sys_user_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee` | Jane \| Doe | `INSERT_OR_UPDATE` | alice | mallory\|x'y |
 | `sys_user_has_role` | `sys_user_has_role_dddddddddddddddddddddddddddddddd` | admin | `INSERT_OR_UPDATE` | @<!-- -->org/team | alice |

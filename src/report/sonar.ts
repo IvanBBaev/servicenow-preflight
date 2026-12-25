@@ -91,7 +91,9 @@ function messageOf(issue: ReportIssue, instance: string | undefined): string {
   const where = recordLocator(issue.finding);
   const head = instance ? `[${instance}] ` : "";
   const tail = where !== undefined ? ` — record: ${where}` : "";
-  return sanitizeText(`${head}${issue.message}${tail}`, MAX_MESSAGE_LENGTH);
+  // An issue without a message is no use to a reader and may be refused.
+  const text = issue.message.trim() || `${issue.check}: ${issue.status}`;
+  return sanitizeText(`${head}${text}${tail}`, MAX_MESSAGE_LENGTH);
 }
 
 function build(

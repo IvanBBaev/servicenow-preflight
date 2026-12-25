@@ -66,7 +66,8 @@ const DEFAULT_TITLE = "holdshort";
  * PR comment either (RR-70, REL-9): `[ ] ( ) !` (links and tracking images),
  * `* _ ~` (emphasis) and a backslash (which would undo an escape) are escaped,
  * and an `@` gets an empty HTML comment after it, so `@user` / `@org/team`
- * notify no one. Also used by the release reporter.
+ * notify no one. A bare `https://…` or `www.…`, which GitHub links without any
+ * link syntax, is broken up the same way. Also used by the release reporter.
  */
 export function escapeMarkdownCell(value: string): string {
   return value
@@ -76,7 +77,9 @@ export function escapeMarkdownCell(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/`/g, "'")
     .replace(/[\\[\]()!*_~|]/g, "\\$&")
-    .replace(/@/g, "@<!-- -->");
+    .replace(/@/g, "@<!-- -->")
+    .replace(/:\/\//g, ":<!-- -->//")
+    .replace(/www\./gi, (m) => `${m.slice(0, 3)}<!-- -->.`);
 }
 
 /**

@@ -171,6 +171,19 @@ test("controlStates passes a control only when every mapped check passed", () =>
   ]);
 });
 
+test("a check that passed without examining anything is no evidence", () => {
+  const mapping = parseControlMapping('{"A":["table-crud-acl"]}', KNOWN);
+  const row = { name: "table-crud-acl", status: "pass", message: "n/a" };
+  const report = (extra) => ({
+    ok: true,
+    summary: { pass: 1, warn: 0, fail: 0, error: 0 },
+    results: [{ ...row, ...extra }],
+  });
+  const off = { examined: false, skipReason: "notApplicable" };
+  assert.equal(controlStates(report(off), mapping)[0].status, "warn");
+  assert.equal(controlStates(report({}), mapping)[0].status, "pass");
+});
+
 test("N-29: no control passes in a run whose request budget ran out", () => {
   const report = {
     ok: false,
