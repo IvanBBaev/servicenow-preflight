@@ -114,14 +114,22 @@ import {
   formatReleaseAll,
   type ReleaseRun,
 } from "./report/release.js";
+import { formatReleaseJson, releaseDocument } from "./report/release-json.js";
 import {
   readReleaseSeal,
+  SEAL_ALGORITHM,
   unsealedRelease,
   verifySeal,
   withSeal,
 } from "./seal.js";
-import { readSealedRun, SealReportError } from "./seal-report.js";
+import {
+  printable,
+  readSealedRun,
+  SealReportError,
+  UnsealedReportError,
+} from "./seal-report.js";
 import { formatOrderPlan, readCommitPlan } from "./order.js";
+import { parseDurationMs } from "./duration.js";
 import { readControlMapping, type ControlMapping } from "./controls.js";
 import { CWE_NAMES } from "./cwe.js";
 import { formatPlan, formatPlanJson, planRun, type RunPlan } from "./plan.js";
@@ -242,7 +250,8 @@ type OutputFormat =
   | "azure"
   | "gitlab"
   | "sonar"
-  | "release";
+  | "release"
+  | "release-json";
 
 const FORMATS: readonly OutputFormat[] = [
   "pretty",
@@ -256,6 +265,7 @@ const FORMATS: readonly OutputFormat[] = [
   "gitlab",
   "sonar",
   "release",
+  "release-json",
 ];
 
 /**
@@ -491,15 +501,6 @@ function parseFormat(value: string | undefined): OutputFormat {
   );
 }
 
-const DURATION_UNIT_MS: Record<string, number> = {
-  ms: 1,
-  s: 1000,
-  m: 60_000,
-  h: 3_600_000,
-  d: 86_400_000,
-  w: 604_800_000,
-};
-
 /**
  * DX-10: the one command that creates the registry, for every "no registry"
  * error (`run <env>`, `doctor <env>`, `sync`, `drift`).
@@ -519,11 +520,8 @@ function parseDuration(
   flag = "--max-age",
   examples = "7d, 24h",
 ): number {
-  const match = /^(\d+(?:\.\d+)?)(ms|s|m|h|d|w)$/.exec(value.trim());
-  const amount = match?.[1];
-  const unit = match?.[2];
-  const unitMs = unit ? DURATION_UNIT_MS[unit] : undefined;
-  if (amount === undefined || unitMs === undefined) {
+  const ms = parseDurationMs(value);
+  if (ms === undefined) {
     // DX-13: a bare number is the common slip; say which unit is missing
     // rather than guess one.
     const bare = /^\d+(?:\.\d+)?$/.test(value.trim())
@@ -533,7 +531,7 @@ function parseDuration(
       `Invalid ${flag} "${value}". Use <number><unit> with unit ms, s, m, h, d or w (e.g. ${examples}).${bare}`,
     );
   }
-  return Number.parseFloat(amount) * unitMs;
+  return ms;
 }
 
 /**
@@ -1249,8 +1247,12 @@ async function doctorRun(
     version: readVersion(),
     ...(instanceSource ? { instanceSource } : {}),
     ...(loaded.configPath ? { configPath: loaded.configPath } : {}),
+    configBases: loaded.configFiles.slice(0, -1).map((file) => file.path),
     ...(target.name ? { instance: target.name } : {}),
     ...(target.envPrefix ? { envPrefix: target.envPrefix } : {}),
+    ...(loaded.credentialCommands
+      ? { credentialCommands: loaded.credentialCommands }
+      : {}),
     ...(loaded.config.proxy ? { proxy: loaded.config.proxy } : {}),
     ...(loaded.config.noProxy ? { noProxy: loaded.config.noProxy } : {}),
     env: loaded.env,
@@ -1377,6 +1379,19 @@ function render(
         unread: "this command reads no release",
         ...(failOn !== undefined ? { failOn } : {}),
       });
+    case "release-json":
+      // As for `release`: only `run` renders it, with the content it read.
+      return renderReleaseJson(
+        [
+          {
+            report,
+            ...(instance !== undefined ? { name: instance } : {}),
+            unread: "this command reads no release",
+            ...(failOn !== undefined ? { failOn } : {}),
+          },
+        ],
+        undefined,
+      );
     case "json":
       return renderJson([
         {
@@ -1918,6 +1933,9 @@ function withReplayNote(
     case "markdown":
     case "release":
       return `> ${note}\n\n${out}`;
+    case "release-json":
+      // The document carries a `replay` object on each run itself.
+      return out;
     default:
       return `${note}\n\n${out}`;
   }
@@ -2089,8 +2107,19 @@ function warnConfigOnce(line: string): void {
  * In 1.x they never fail the run: checks keep their own warn rows for bad
  * values. `config validate` reports the same problems as an error.
  */
-function warnConfigIssues(config: unknown): void {
-  for (const issue of validateConfig(config, [...defaultChecks, testDrift])) {
+function warnConfigIssues(loaded: LoadedConfig): void {
+  const known = [...defaultChecks, testDrift];
+  const bases = loaded.configFiles.slice(0, -1);
+  // `extends`: each base's problems are named with its path; the config
+  // file's own (or, with no base, the resolved config's) stay as they were.
+  for (const base of bases) {
+    for (const issue of validateConfig(base.config, known)) {
+      warnConfigOnce(`${base.path}: ${describeIssue(issue)}`);
+    }
+  }
+  const own =
+    bases.length > 0 ? loaded.configFiles.at(-1)?.config : loaded.config;
+  for (const issue of validateConfig(own, known)) {
     warnConfigOnce(describeIssue(issue));
   }
 }
@@ -2240,7 +2269,7 @@ async function resolveRun(
     onWarning: warnConfigOnce,
     ...configCodeOpt(args),
     ...(replay ? { credentials: false } : {}),
-    // N-30: a plan makes no request, so it needs no password.
+    // N-30: a plan makes no request, so it runs no credential command.
     ...(args.plan ? { runPasswordCommand: false } : {}),
   });
 
@@ -2281,7 +2310,7 @@ async function resolveRun(
       );
     }
   }
-  warnConfigIssues(loaded.config);
+  warnConfigIssues(loaded);
   const offByPolicy = policySkips(policy);
   const baseSkip = args.skip ?? loaded.config.select?.skip;
   // N-31: --rerun-failed selects as --only would, from the earlier report.
@@ -2831,6 +2860,7 @@ async function commandPlan(
             : {}),
         },
         select,
+        configFiles: loaded.configFiles.map((file) => file.path),
         offByPolicy: resolved.offByPolicy,
         source: {
           only: args.rerun
@@ -2896,7 +2926,8 @@ function writeTimings(
 
 /**
  * N-22: the coverage line on stderr for formats whose document has no place
- * for it (pretty, markdown, html, json and release carry it themselves), so stdout
+ * for it (pretty, markdown, html, json, release and release-json carry it
+ * themselves), so stdout
  * stays parseable.
  */
 function writeCoverage(
@@ -2908,7 +2939,8 @@ function writeCoverage(
     format === "markdown" ||
     format === "html" ||
     format === "json" ||
-    format === "release"
+    format === "release" ||
+    format === "release-json"
   ) {
     return;
   }
@@ -2937,26 +2969,28 @@ async function runTargets(
     const ran = ranChecks(defaultChecks, [report]);
     runs = [{ report, ...(timings ? { timings } : {}) }];
     renderAs = (format) =>
-      format === "release"
-        ? withReplayNote(formatRelease(releaseRun(run)), format, replay)
-        : withFailOn(
-            withReplayNote(
-              render(
-                report,
+      format === "release-json"
+        ? renderReleaseJson([releaseRun(run)], replay)
+        : format === "release"
+          ? withReplayNote(formatRelease(releaseRun(run)), format, replay)
+          : withFailOn(
+              withReplayNote(
+                render(
+                  report,
+                  format,
+                  undefined,
+                  ran,
+                  url,
+                  timings,
+                  failOn,
+                  controls,
+                ),
                 format,
-                undefined,
-                ran,
-                url,
-                timings,
-                failOn,
-                controls,
+                replay,
               ),
               format,
-              replay,
-            ),
-            format,
-            failOn,
-          );
+              failOn,
+            );
   } else {
     const reports: NamedReport[] = [];
     // N-24: release content is kept apart from the reports other formats get.
@@ -2984,34 +3018,36 @@ async function runTargets(
     const [firstReport] = reports;
     runs = reports;
     renderAs = (format) =>
-      format === "release"
-        ? withReplayNote(
-            releases.length === 1 && releases[0]
-              ? formatRelease(releases[0])
-              : formatReleaseAll(releases),
-            format,
-            replay,
-          )
-        : withFailOn(
-            reports.length === 1 && firstReport
-              ? withReplayNote(
-                  render(
-                    firstReport.report,
+      format === "release-json"
+        ? renderReleaseJson(releases, replay)
+        : format === "release"
+          ? withReplayNote(
+              releases.length === 1 && releases[0]
+                ? formatRelease(releases[0])
+                : formatReleaseAll(releases),
+              format,
+              replay,
+            )
+          : withFailOn(
+              reports.length === 1 && firstReport
+                ? withReplayNote(
+                    render(
+                      firstReport.report,
+                      format,
+                      firstReport.name,
+                      ran,
+                      firstReport.url,
+                      firstReport.timings,
+                      firstReport.failOn,
+                      controls,
+                    ),
                     format,
-                    firstReport.name,
-                    ran,
-                    firstReport.url,
-                    firstReport.timings,
-                    firstReport.failOn,
-                    controls,
-                  ),
-                  format,
-                  replay,
-                )
-              : renderAll(reports, format, ran, controls),
-            format,
-            failOn,
-          );
+                    replay,
+                  )
+                : renderAll(reports, format, ran, controls),
+              format,
+              failOn,
+            );
   }
 
   const reports = runs.map((r) => r.report);
@@ -3046,11 +3082,29 @@ function releaseRun(run: InstanceRun): ReleaseRun {
   };
 }
 
-/** Whether this command renders the release format (N-24). */
+/** The release formats (N-24): the Markdown summary and its JSON variant. */
+function isReleaseFormat(format: OutputFormat): boolean {
+  return format === "release" || format === "release-json";
+}
+
+/** Whether this command renders a release format (N-24). */
 function wantsRelease(args: ParsedArgs): boolean {
   return (
-    args.format === "release" ||
-    args.outputs.some((o) => o.format === "release")
+    isReleaseFormat(args.format) ||
+    args.outputs.some((o) => isReleaseFormat(o.format))
+  );
+}
+
+/** The `release-json` document of `runs` (the release content as data). */
+function renderReleaseJson(
+  runs: readonly ReleaseRun[],
+  replay: ReplayInfo | undefined,
+): string {
+  return formatReleaseJson(
+    releaseDocument(runs, {
+      version: readVersion(),
+      ...(replay !== undefined ? { replay } : {}),
+    }),
   );
 }
 
@@ -3505,12 +3559,64 @@ function assertVerifyArgs(args: ParsedArgs): void {
       "verify checks one instance; drop --all and name the instance: holdshort verify <env> --report <file>, once per instance.",
     );
   }
-  if (args.format !== "pretty") {
-    throw new UsageError(
-      "verify prints one line and takes no --format: its exit code is the verdict.",
-    );
-  }
   refuseRunOptions(args, "it reads the sealed release again and compares");
+}
+
+/** One side of a `verify --json` document: a seal's digest and counts. */
+interface VerifySealJson {
+  algorithm: string;
+  /** `null` when this side has no digest (an incomplete seal or read). */
+  digest: string | null;
+  records: number;
+  /** Update set mode: the set and the sets batched under it. */
+  sets?: number;
+}
+
+/**
+ * The `verify --format json` document (schemaVersion 1). `outcome` decides
+ * the exit code: match 0, mismatch 1, unsealed 2, unreadable 3. A side that
+ * was not read, or that the report does not carry, is `null`, never empty.
+ */
+interface VerifyDocument {
+  schemaVersion: 1;
+  tool: { name: "holdshort"; version: string };
+  outcome: "match" | "mismatch" | "unsealed" | "unreadable";
+  /** The instance the report's run recorded: its origin and registry name. */
+  instance: { url: string | null; name: string | null };
+  /** The sealed release, or `null` when the report's seal names none. */
+  release: { source: ReleaseSeal["source"]; target: string } | null;
+  sealed: VerifySealJson | null;
+  current: VerifySealJson | null;
+  /** Why the outcome is not `match`; `null` for a match. */
+  reason: string | null;
+}
+
+function sealJson(seal: {
+  digest?: string;
+  records: number;
+  sets?: number;
+}): VerifySealJson {
+  return {
+    algorithm: SEAL_ALGORITHM,
+    digest: seal.digest ?? null,
+    records: seal.records,
+    ...(seal.sets !== undefined ? { sets: seal.sets } : {}),
+  };
+}
+
+/** Print a `verify --json` document and set its outcome's exit code. */
+function writeVerifyDocument(
+  doc: Omit<VerifyDocument, "schemaVersion" | "tool">,
+): void {
+  const full: VerifyDocument = {
+    schemaVersion: 1,
+    tool: { name: "holdshort", version: readVersion() },
+    ...doc,
+  };
+  process.exitCode = { match: 0, mismatch: 1, unsealed: 2, unreadable: 3 }[
+    doc.outcome
+  ];
+  process.stdout.write(`${JSON.stringify(full, null, 2)}\n`);
 }
 
 /** "12 records in 2 update sets" for a seal's counts. */
@@ -3600,6 +3706,7 @@ async function oneInstanceContext(
  */
 async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
   assertVerifyArgs(args);
+  const json = catalogueFormat(args) === "json";
   const name = singleInstanceName(
     "verify",
     args,
@@ -3609,6 +3716,21 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
   try {
     sealed = readSealedRun(resolve(cwd, args.reportPath ?? ""), name);
   } catch (err) {
+    // --json: a holdshort report with no usable seal is the `unsealed`
+    // outcome, a document on stdout. The exit code is 2 either way.
+    if (json && err instanceof UnsealedReportError) {
+      writeVerifyDocument({
+        outcome: "unsealed",
+        instance: { url: err.url ?? null, name: err.instance ?? null },
+        release: err.detail
+          ? { source: err.detail.source, target: err.detail.target }
+          : null,
+        sealed: err.detail ? sealJson(err.detail) : null,
+        current: null,
+        reason: err.message,
+      });
+      return;
+    }
     if (err instanceof SealReportError) throw new UsageError(err.message);
     throw err;
   }
@@ -3631,6 +3753,26 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
   );
   const verdict = await verifySeal(ctx, sealed.seal);
   const what = `${sealed.seal.source} ${sealed.seal.target}`;
+  if (json) {
+    const reasons = {
+      match: null,
+      mismatch: `${what} changed after the gate: run the gate again before deploying it`,
+      unsealed: `the report's seal of ${what} has no digest`,
+      unreadable:
+        verdict.status === "unreadable"
+          ? (verdict.current.note ?? "the release could not be read in full")
+          : null,
+    };
+    writeVerifyDocument({
+      outcome: verdict.status,
+      instance: { url: sealed.url, name: printable(sealed.instance) ?? null },
+      release: { source: sealed.seal.source, target: sealed.seal.target },
+      sealed: sealJson(verdict.sealed),
+      current: verdict.status === "unsealed" ? null : sealJson(verdict.current),
+      reason: reasons[verdict.status],
+    });
+    return;
+  }
   switch (verdict.status) {
     case "match":
       process.exitCode = 0;
@@ -3969,8 +4111,12 @@ async function main(): Promise<void> {
   // N-24: the release format describes the release a run gates; no other
   // command reads one.
   if (args.command !== "run" && wantsRelease(args)) {
+    const format =
+      [args.format, ...args.outputs.map((o) => o.format)].find(
+        isReleaseFormat,
+      ) ?? "release";
     throw new UsageError(
-      `--format release applies to run only, not ${args.command}: it describes the release (update set or scope) a run gates.`,
+      `--format ${format} applies to run only, not ${args.command}: it describes the release (update set or scope) a run gates.`,
     );
   }
   if (args.command !== "verify" && args.reportPath !== undefined) {

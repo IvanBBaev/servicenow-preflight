@@ -24,8 +24,16 @@ for (const name of [
   // RR-4: under CI a run with no credentials is exit 2; tests that need CI
   // set it explicitly.
   "CI",
-  // N-30: a developer's credential helper must never run inside the suite.
+  // N-30: a developer's credential helpers must never run inside the suite.
   "SNPF_PASSWORD_CMD",
+  "SNPF_TOKEN_CMD",
+  "SNPF_API_KEY_CMD",
+  "SNPF_OAUTH_CLIENT_SECRET_CMD",
+  "SNPF_OAUTH_REFRESH_TOKEN_CMD",
+  "SNPF_OAUTH_JWT_KEY_CMD",
+  "SNPF_OAUTH_JWT_ASSERTION_CMD",
+  "SNPF_MTLS_PASSPHRASE_CMD",
+  "SNPF_MFA_TOTP_SECRET_CMD",
 ]) {
   delete process.env[name];
 }

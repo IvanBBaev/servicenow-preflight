@@ -140,6 +140,8 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
   `cicd.runTestSuite` and `request` all accept `{ signal }` (`SnCallOptions`);
   an abort rejects with `SnNetworkError` ("… was aborted", `cause` set to the
   abort reason), including during a `Retry-After` wait or a CI/CD poll.
+  `cicd.runTestSuite(id, { waitMs })` waits that long for this call only
+  (`ceil(waitMs / cicdPollIntervalMs)` polls) in place of `cicdMaxPolls`.
 - **`selectChecks`**, **`defaultChecks`**, and each individual check
   (`instanceUrlConfigured`, `connectivityAuth`, …) are exported to compose your
   own list.
@@ -177,7 +179,13 @@ maxInFlight?, rps?, cache? }`),
   `dotenv: false`. `precedence: "env" | "file"` overrides `SNPF_PRECEDENCE`,
   `onWarning(message)` receives the file-vs-env warnings (silent by default),
   and the returned `sources` names where each of those four fields came from
-  (`"file"` or `"env"`).
+  (`"file"` or `"env"`). A config file's
+  [`extends`](configuration.md#sharing-a-config-extends) is resolved exactly
+  as the CLI resolves it, with no option to turn it off: `config` is the
+  merged result (without the `extends` key), `configPath` stays the file that
+  was discovered, and `configFiles` lists every file that was read, bases
+  first, each as `{ path, config }` with its own content before merging
+  (`[]` with no config file). A refused `extends` throws `UsageError`.
 - **`describeChecks(checks, defaults?)`** → `CheckDescriptor[]` (`name`,
   `description`, `meta`, `inDefaultSuite`), in the order given, and
   **`findCheck(name)`** (searches the default suite plus `test-drift`). Every

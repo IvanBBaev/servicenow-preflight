@@ -2,7 +2,10 @@
 // Markdown reporter (snapshot on a fake set), incomplete reads, scope mode,
 // and the reporter's escaping of instance text.
 //
-// Update the snapshot on purpose with:
+// The same content as a JSON document (`release-json`): the fail-closed
+// statuses, hostile strings and a snapshot of one document.
+//
+// Update the snapshots on purpose with:
 //   npm run build && UPDATE_RELEASE_SNAPSHOT=1 node --test --import ./test/setup/hermetic-env.js test/report/release.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +17,11 @@ import {
   unreadRelease,
 } from "../../build/release-content.js";
 import { formatRelease, formatReleaseAll } from "../../build/report/release.js";
+import {
+  formatReleaseJson,
+  releaseDocument,
+} from "../../build/report/release-json.js";
+import { withPartial } from "../../build/report/partial.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
 import { summarizeResults } from "../../build/summary.js";
 import { evaluate } from "../../build/index.js";
@@ -364,4 +372,297 @@ test("--all: a roll-up of verdicts, then one block per instance", async () => {
     /### holdshort release content — prod\\\[x\\\]\n\n\*\*Gate verdict: ❌ failed\*\*/,
   );
   assert.match(out, /_No release to describe/);
+});
+
+// --- release-json: the same facts as a document ------------------------------------
+
+const JSON_SNAPSHOT = fileURLToPath(
+  new URL("../fixtures/release-summary.json.snap", import.meta.url),
+);
+const DOC_OPTS = { version: "9.9.9", now: new Date("2026-12-01T10:00:00Z") };
+const one = (run, opts = DOC_OPTS) => {
+  const text = formatReleaseJson(releaseDocument([run], opts));
+  return { text, doc: JSON.parse(text), run: JSON.parse(text).runs[0] };
+};
+
+test("release-json snapshot: a fake update set, every section", async () => {
+  const release = await readReleaseContent(setCtx().ctx);
+  const { text, doc, run } = one({ report: passing(), release });
+  if (process.env.UPDATE_RELEASE_SNAPSHOT === "1") {
+    writeFileSync(JSON_SNAPSHOT, text);
+  }
+  assert.equal(text, readFileSync(JSON_SNAPSHOT, "utf8"));
+  assert.deepEqual(Object.keys(doc), [
+    "schemaVersion",
+    "tool",
+    "generatedAt",
+    "runs",
+  ]);
+  assert.equal(doc.schemaVersion, 1);
+  assert.deepEqual(doc.tool, { name: "holdshort", version: "9.9.9" });
+  assert.equal(run.instance, null);
+  assert.deepEqual(run.verdict, {
+    gate: "passed",
+    ok: true,
+    failOn: "fail",
+    summary: { pass: 1, warn: 1, fail: 0, error: 0 },
+    partial: false,
+    partialReasons: [],
+    partialNote: null,
+  });
+  // No coverage summary on the report is null, never "all examined".
+  assert.equal(run.coverage, null);
+  assert.equal(run.release.status, "complete");
+  assert.equal(run.release.reason, null);
+  assert.equal(run.release.source, "update set");
+  assert.equal(run.release.target, SET);
+  assert.equal(run.release.sets, 2);
+  const c = run.release.content;
+  assert.equal(c.records, 10);
+  assert.equal(c.artifacts.records.length, 10);
+  assert.deepEqual(
+    c.deletes.records.map((r) => [r.name, r.action, r.deletedBy]),
+    [["Old rule", "DELETE", "carol"]],
+  );
+  assert.equal(c.deletes.status, "complete");
+  assert.deepEqual(
+    c.schemaChanges.records.map((r) => r.class),
+    ["sys_db_object", "sys_db_object", "sys_db_object", "sys_dictionary"],
+  );
+  // Data records: untraced and unclassified records make the list incomplete.
+  assert.equal(c.dataRecords.status, "incomplete");
+  assert.match(c.dataRecords.reason, /could not be traced to sys_metadata/);
+  assert.match(c.dataRecords.reason, /could not be classified/);
+  assert.deepEqual(
+    c.dataRecords.records.map((r) => [r.class, r.access]),
+    [
+      ["sys_user", null],
+      ["sys_user_has_role", "grants"],
+    ],
+  );
+  assert.deepEqual(c.dataRecords.untraced, {
+    records: 1,
+    classes: ["sys_hub_flow"],
+  });
+  assert.deepEqual(c.dataRecords.unclassified, { records: 1 });
+  // Custom tables: the unresolved definition may be a custom table.
+  assert.equal(c.customTables.status, "incomplete");
+  assert.equal(c.customTables.definitions, 3);
+  assert.deepEqual(c.customTables.custom, [
+    {
+      table: "u_custom_table",
+      name: "Custom table",
+      action: "INSERT_OR_UPDATE",
+    },
+  ]);
+  assert.deepEqual(c.customTables.other, ["incident"]);
+  assert.deepEqual(c.customTables.unresolved, [`sys_db_object_${id("c")}`]);
+  assert.equal(c.customTables.newOnTarget, "unknown");
+  // Authors: an empty name is null, never "".
+  assert.deepEqual(c.authors.authors.at(-1), {
+    author: null,
+    created: 1,
+    lastUpdated: 1,
+  });
+  const weird = c.artifacts.records.find((r) => r.record === "weird name");
+  assert.deepEqual(weird, {
+    class: null,
+    record: "weird name",
+    name: "",
+    action: "INSERT_OR_UPDATE",
+    createdBy: null,
+    updatedBy: null,
+  });
+  assert.deepEqual(c.byClass.classes[0], {
+    class: "sys_db_object",
+    records: 3,
+    actions: [{ action: "INSERT_OR_UPDATE", records: 3 }],
+  });
+  // The same facts as the Markdown, no more: no payload, no URL of ours.
+  assert.doesNotMatch(text, /secret payload text|outsider|x\.service-now/);
+});
+
+test("release-json: instance text passes through as JSON strings, control characters escaped", async () => {
+  const hostile = '\u001b[31mred\u0007\r\n::error::x </script> \u2028 "q"';
+  const { ctx } = setCtx({
+    tables: {
+      sys_update_xml: [
+        xml(SET, `sys_script_${id("a")}`, {
+          target_name: hostile,
+          sys_created_by: hostile,
+          sys_updated_by: "[click](https://evil.example)",
+        }),
+      ],
+    },
+  });
+  const release = await readReleaseContent(ctx);
+  const { text, run } = one({ report: passing(), name: hostile, release });
+  // No raw control character reaches the output: JSON escapes them all.
+  // eslint-disable-next-line no-control-regex
+  assert.doesNotMatch(text.replace(/\n/g, ""), /[\u0000-\u001f]/);
+  assert.match(text, /\\u001b\[31mred\\u0007\\r\\n::error::x/);
+  // The values round-trip unchanged: nothing is Markdown-escaped.
+  const [rec] = run.release.content.artifacts.records;
+  assert.equal(rec.name, hostile);
+  assert.equal(rec.createdBy, hostile);
+  assert.equal(rec.updatedBy, "[click](https://evil.example)");
+  assert.equal(run.instance, hostile);
+});
+
+test("release-json: scope mode cannot see deletes or data records", async () => {
+  const release = await readReleaseContent(scopeCtx());
+  const { run } = one({ report: passing(), name: "dev", release });
+  assert.equal(run.instance, "dev");
+  assert.equal(run.release.status, "complete");
+  assert.equal(run.release.source, "scope");
+  assert.equal(run.release.target, "x_app");
+  assert.equal(run.release.sets, null);
+  const c = run.release.content;
+  assert.equal(c.records, 2);
+  assert.equal(c.deletes.status, "unknown");
+  assert.equal(c.deletes.records, null);
+  assert.match(c.deletes.reason, /not visible in scope mode/);
+  assert.equal(c.dataRecords.status, "unknown");
+  assert.equal(c.dataRecords.records, null);
+  assert.equal(c.dataRecords.untraced, null);
+  assert.equal(c.dataRecords.unclassified, null);
+  assert.match(c.dataRecords.reason, /not visible in scope mode/);
+  // No action in scope mode: null, on records and per class.
+  for (const r of c.artifacts.records) assert.equal(r.action, null);
+  for (const k of c.byClass.classes) assert.equal(k.actions, null);
+  assert.deepEqual(c.customTables.custom, [
+    { table: "x_app_table", name: "x_app_table", action: null },
+  ]);
+  assert.equal(c.customTables.status, "complete");
+  assert.deepEqual(c.authors.authors[0], {
+    author: "dana",
+    created: 2,
+    lastUpdated: 1,
+  });
+});
+
+test("release-json: an incomplete read is never an empty list that reads as none", async () => {
+  // Some rows were read: every list is marked incomplete.
+  const trimmed = await readReleaseContent(
+    setCtx({ totalCounts: { sys_update_xml: 50 } }).ctx,
+  );
+  const part = one({ report: passing(), release: trimmed }).run.release;
+  assert.equal(part.status, "incomplete");
+  assert.match(part.reason, /ACL-trimmed on sys_update_xml/);
+  assert.match(part.reason, /not the whole release/);
+  for (const key of [
+    "byClass",
+    "deletes",
+    "schemaChanges",
+    "dataRecords",
+    "customTables",
+    "authors",
+    "artifacts",
+  ]) {
+    assert.equal(part.content[key].status, "incomplete", key);
+    assert.match(part.content[key].reason, /ACL-trimmed/, key);
+  }
+  // Nothing was read: no content at all, with the reason.
+  for (const [fixtures, note] of [
+    [{ maxRows: 3 }, /release read hit the 3-row cap/],
+    [
+      { fail: { table: { sys_update_xml: { forbidden: true } } } },
+      /release read was refused \(HTTP 403\)/,
+    ],
+    [{ tables: { sys_update_set: [] } }, /the update set was not found/],
+  ]) {
+    const release = await readReleaseContent(setCtx(fixtures).ctx);
+    const out = one({ report: passing(), release }).run.release;
+    assert.equal(out.status, "unavailable", String(note));
+    assert.equal(out.content, null);
+    assert.match(out.reason, note);
+    assert.match(out.reason, /does not mean the release is empty/);
+    assert.equal(out.source, "update set");
+    assert.equal(out.target, SET);
+  }
+  // The run stopped before the read, or named no release.
+  const stopped = one({ report: passing(), unread: "it stopped" }).run.release;
+  assert.deepEqual(stopped, {
+    status: "unavailable",
+    reason: "it stopped",
+    source: null,
+    target: null,
+    sets: null,
+    content: null,
+  });
+  const none = one({ report: passing() }).run.release;
+  assert.equal(none.status, "none");
+  assert.equal(none.content, null);
+  assert.match(none.reason, /named no update set/);
+  // A complete, empty set is the one case where empty lists mean none.
+  const empty = await readReleaseContent(
+    setCtx({ tables: { sys_update_xml: [] } }).ctx,
+  );
+  const zero = one({ report: passing(), release: empty }).run.release;
+  assert.equal(zero.status, "complete");
+  assert.equal(zero.content.records, 0);
+  assert.deepEqual(zero.content.deletes, {
+    status: "complete",
+    reason: null,
+    records: [],
+  });
+});
+
+test("release-json: a partial run has no gate verdict; --fail-on, coverage and replay are carried", async () => {
+  const release = await readReleaseContent(setCtx().ctx);
+  const partial = one({
+    report: withPartial(passing(), ["max-requests"]),
+    release,
+  }).run.verdict;
+  assert.equal(partial.gate, "unknown");
+  assert.equal(partial.ok, true);
+  assert.equal(partial.partial, true);
+  assert.deepEqual(partial.partialReasons, ["max-requests"]);
+  assert.match(partial.partialNote, /not the gate's verdict/);
+
+  const raw = summarizeResults([{ name: "a", status: "warn", message: "w" }]);
+  const { report } = evaluate(raw, { failOn: "warn" });
+  const coverage = {
+    source: "update set",
+    complete: false,
+    records: 4,
+    examinedRecords: 1,
+    notExaminedRecords: 2,
+    notExaminedTypes: 1,
+    unclassified: 1,
+    types: [{ table: "sys_script", records: 2, examined: false }],
+    note: "the record read was refused (HTTP 403)",
+  };
+  const replay = { dir: "rec", recordedAt: "2026-12-01T09:00:00.000Z" };
+  const text = formatReleaseJson(
+    releaseDocument(
+      [
+        {
+          name: "dev",
+          report: { ...report, coverage },
+          release,
+          failOn: "warn",
+        },
+        { name: "prod", report: passing() },
+      ],
+      { ...DOC_OPTS, replay },
+    ),
+  );
+  const [dev, prod] = JSON.parse(text).runs;
+  assert.equal(dev.verdict.gate, "failed");
+  assert.equal(dev.verdict.failOn, "warn");
+  assert.deepEqual(dev.coverage, {
+    source: "update set",
+    complete: false,
+    note: "the record read was refused (HTTP 403)",
+    records: 4,
+    examinedRecords: 1,
+    notExaminedRecords: 2,
+    notExaminedTypes: 1,
+    unclassified: 1,
+  });
+  assert.deepEqual(dev.replay, replay);
+  assert.equal(prod.instance, "prod");
+  assert.equal(prod.verdict.gate, "passed");
+  assert.equal(prod.release.status, "none");
 });

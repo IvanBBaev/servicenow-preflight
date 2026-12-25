@@ -5,6 +5,7 @@ import {
   type CicdPollBudget,
 } from "../http/client.js";
 import { eq } from "../http/query.js";
+import { DURATION_PATTERN, parseDurationMs } from "../duration.js";
 import { unexamined } from "./needs-input.js";
 import type { CheckResult, Finding, PreflightContext } from "../types.js";
 import type { Check } from "../types.js";
@@ -141,13 +142,49 @@ export const ATF_SUITE_OPTIONS: Shape = {
 /** How a suite still pending after the CI/CD poll budget is reported (RR-6). */
 const ATF_PENDING_MODES = ["fail", "warn"] as const;
 
-/** Options read by `atf-run` only: the shared suite keys plus `atfPending`. */
+/**
+ * The bounds of `options.atfWait`, in milliseconds: the default (the
+ * client's 450 polls × 2 s), the shortest wait (one poll interval) and the
+ * longest.
+ */
+export const ATF_WAIT = {
+  defaultMs: 900_000,
+  minMs: 2_000,
+  maxMs: 21_600_000,
+} as const;
+
+const ATF_WAIT_EXPECTED = 'a duration from 2s to 6h (e.g. "45m")';
+
+/** `value` as a wait in milliseconds, or `undefined` when it is not one in bounds. */
+function atfWaitMs(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const ms = parseDurationMs(value);
+  return ms !== undefined && ms >= ATF_WAIT.minMs && ms <= ATF_WAIT.maxMs
+    ? ms
+    : undefined;
+}
+
+/**
+ * Options read by `atf-run` only: the shared suite keys plus `atfPending`
+ * and `atfWait`.
+ */
 const ATF_RUN_OPTIONS: Shape = {
   ...ATF_SUITE_OPTIONS,
   atfPending: o.optional(
     o.enumOf(ATF_PENDING_MODES, {
       description:
-        'How a suite still pending after the CI/CD poll budget is reported: "fail" (default) or "warn" for teams that accept async suites.',
+        'How a suite still pending after the wait (atfWait) is reported: "fail" (default) or "warn" for teams that accept async suites.',
+    }),
+  ),
+  atfWait: o.optional(
+    o.string({
+      description:
+        'How long to wait for each suite to settle, per suite (suites run one after another): a duration such as "45m". Default 15m; from 2s (one progress poll) to 6h. --timeout and --run-timeout still cut the check short, and every poll counts against --max-requests.',
+      format: {
+        expected: ATF_WAIT_EXPECTED,
+        test: (value) => atfWaitMs(value) !== undefined,
+        pattern: DURATION_PATTERN,
+      },
     }),
   ),
 };
@@ -162,11 +199,15 @@ function formatSpan(ms: number): string {
 }
 
 /**
- * The CI/CD poll budget, quoted in the pending message: the client's real
+ * The wait, quoted in the pending message: `options.atfWait` when set, else
+ * the CI/CD poll budget — the client's real
  * `cicdMaxPolls × cicdPollIntervalMs` when it reports one, the defaults
  * otherwise (a fake or a custom client).
  */
-function pollBudgetNote(budget?: CicdPollBudget): string {
+function pollBudgetNote(budget?: CicdPollBudget, waitMs?: number): string {
+  if (waitMs !== undefined) {
+    return `waiting ${formatSpan(waitMs)} for each (options.atfWait)`;
+  }
   const { maxPolls, intervalMs } = budget ?? {
     maxPolls: 450,
     intervalMs: 2_000,
@@ -502,8 +543,11 @@ function unverifiedSuiteFinding(s: UnverifiedSuite): Finding {
  *   (RR-66): no result id, no test row at all, a security-trimmed suite or
  *   test result read, or a test whose status is not on the green, red or
  *   skipped list (`cancelled`, `running`, blank, …).
- * - `fail`  — also when a configured suite is still pending after the CI/CD
- *   poll budget (RR-6): nothing was verified, so the gate must not pass.
+ * - `fail`  — also when a configured suite is still pending after the wait
+ *   (RR-6; `options.atfWait` per suite, else the client's CI/CD poll
+ *   budget): nothing was verified, so the gate must not pass. An
+ *   `options.atfWait` that is not a duration in bounds fails before any
+ *   suite is started.
  * - `warn`  — no suite is configured, a run is still pending and
  *   `options.atfPending` is `"warn"`, or the run(s) settled with no red tests
  *   but some tests were skipped.
@@ -525,11 +569,11 @@ export const atfRun: Check = {
     severity: "blocker",
     tables: ["sys_atf_test_suite_result", "sys_atf_test_result"],
     remediation:
-      "Open the failing test results on the instance, fix the application or the test until every configured suite runs green, then re-run. Configure the suites with atfSuites or a synced state manifest.",
+      'Open the failing test results on the instance, fix the application or the test until every configured suite runs green, then re-run. Configure the suites with atfSuites or a synced state manifest. For a suite that takes longer than 15 minutes, set options.atfWait (e.g. "45m").',
     verdicts: {
       pass: "Every configured suite settled green.",
       warn: 'No suite configured, some tests skipped, or a run still pending with atfPending: "warn".',
-      fail: "Any test is red (the message carries the failing assertion text), a suite is still pending after the poll budget, or a suite reported success without readable proof (no result id, no test rows, trimmed rows, or a test that did not settle).",
+      fail: "Any test is red (the message carries the failing assertion text), a suite is still pending after the wait (options.atfWait per suite, 15m by default), or a suite reported success without readable proof (no result id, no test rows, trimmed rows, or a test that did not settle).",
     },
   },
   async run(ctx): Promise<CheckResult> {
@@ -544,6 +588,17 @@ export const atfRun: Check = {
       );
     }
 
+    // A wait that is set but unusable is refused here too: `run` only warns
+    // about a config problem, and a guessed wait would start real suites.
+    const configuredWait = ctx.options?.atfWait;
+    const waitMs = atfWaitMs(configuredWait);
+    if (configuredWait !== undefined && waitMs === undefined) {
+      return makeResult(
+        "fail",
+        `options.atfWait must be ${ATF_WAIT_EXPECTED}; no ATF suite was run.`,
+      );
+    }
+
     const pending: string[] = [];
     const red: RedTest[] = [];
     const unrecognised: string[] = [];
@@ -555,7 +610,12 @@ export const atfRun: Check = {
 
     try {
       for (const suiteId of suiteIds) {
-        const run = await ctx.http.cicd.runTestSuite(suiteId);
+        // The wait travels with each call (suites run one after another, so
+        // it is per suite); without one the client's own poll budget applies.
+        const run = await ctx.http.cicd.runTestSuite(
+          suiteId,
+          waitMs !== undefined ? { waitMs } : undefined,
+        );
         const status = asStatus(run.status);
 
         if (PENDING_STATUSES.has(status)) {
@@ -685,7 +745,7 @@ export const atfRun: Check = {
       const status = ctx.options?.atfPending === "warn" ? "warn" : "fail";
       return makeResult(
         status,
-        `ATF run still pending for ${pending.length} of ${suiteIds.length} suite(s) after ${pollBudgetNote(ctx.http.cicd.pollBudget)}; nothing was verified — raise cicdMaxPolls or re-run once it settles.${skipNote}`,
+        `ATF run still pending for ${pending.length} of ${suiteIds.length} suite(s) after ${pollBudgetNote(ctx.http.cicd.pollBudget, waitMs)}; nothing was verified — raise options.atfWait or re-run once it settles.${skipNote}`,
       );
     }
 

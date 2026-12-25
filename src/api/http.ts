@@ -15,6 +15,7 @@ export type {
   SnRawResponse,
   SnRequestOptions,
   SnCallOptions,
+  SnCicdRunOptions,
   SnClientConfig,
   CicdPollBudget,
   CicdTestSuiteResult,

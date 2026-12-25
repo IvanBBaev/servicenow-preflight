@@ -399,3 +399,204 @@ test("CLI: no update set or scope, --output release=<file>, and commands that re
     await instance.stop();
   }
 });
+
+// --- release-json ------------------------------------------------------------------
+
+test("CLI: --format release-json is the release as a document; verdict and exit code are unchanged", async () => {
+  const instance = await startInstance(releaseRows());
+  const dir = mkdtempSync(join(tmpdir(), "snpf-release-json-"));
+  try {
+    const plain = await runCli(["run", "-i", instance.url, ...GATE]);
+    assert.equal(instance.authorReads().length, 0);
+    const res = await runCli(
+      [
+        "run",
+        "-i",
+        instance.url,
+        ...GATE,
+        "--format",
+        "release-json",
+        "--output",
+        "release-json=out/release.json",
+        "--output",
+        "json=gate.json",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(res.status, plain.status, res.stderr);
+    assert.equal(res.status, 0, res.stderr);
+    assert.ok(instance.authorReads().length > 0);
+    for (const { fields } of instance.state.fields) {
+      assert.doesNotMatch(fields, /(^|,)payload(,|$)/);
+    }
+    const doc = JSON.parse(res.stdout);
+    assert.equal(doc.schemaVersion, 1);
+    assert.equal(doc.tool.name, "holdshort");
+    assert.match(doc.tool.version, /^\d+\.\d+\.\d+/);
+    assert.equal(doc.runs.length, 1);
+    const [run] = doc.runs;
+    assert.equal(run.instance, null);
+    assert.equal(run.verdict.gate, "passed");
+    assert.deepEqual(run.verdict.summary, {
+      pass: 1,
+      warn: 0,
+      fail: 0,
+      error: 0,
+    });
+    assert.equal(run.coverage.source, "update set");
+    assert.equal(run.release.status, "complete");
+    assert.equal(run.release.target, SET);
+    assert.equal(run.release.content.records, 2);
+    assert.deepEqual(run.release.content.deletes.records, [
+      {
+        class: "sys_script",
+        record: `sys_script_${"2".repeat(32)}`,
+        name: "Rule two",
+        action: "DELETE",
+        deletedBy: "alice.author",
+      },
+    ]);
+    assert.doesNotMatch(res.stdout, /secret payload text|127\.0\.0\.1/);
+    // The coverage is in the document, not repeated on stderr.
+    assert.doesNotMatch(res.stderr, /Coverage/);
+    // The file holds the same document (but for its timestamp).
+    const file = JSON.parse(
+      readFileSync(join(dir, "out", "release.json"), "utf8"),
+    );
+    assert.deepEqual(file.runs, doc.runs);
+    // Author names stay out of the JSON report written beside it.
+    assert.doesNotMatch(readFileSync(join(dir, "gate.json"), "utf8"), AUTHORS);
+
+    // A failing gate with --fail-on warn: same exit code, said in the verdict.
+    instance.state.tables = releaseRows("in progress");
+    const failed = await runCli([
+      "run",
+      "-i",
+      instance.url,
+      ...GATE,
+      "--format",
+      "release-json",
+      "--fail-on",
+      "warn",
+    ]);
+    assert.equal(failed.status, 1);
+    const verdict = JSON.parse(failed.stdout).runs[0].verdict;
+    assert.equal(verdict.gate, "failed");
+    assert.equal(verdict.failOn, "warn");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await instance.stop();
+  }
+});
+
+test("CLI: release-json under a spent budget, --replay, --all and no release", async () => {
+  const instance = await startInstance(releaseRows());
+  const prod = await startInstance(releaseRows("in progress"));
+  const dir = mkdtempSync(join(tmpdir(), "snpf-release-json-"));
+  try {
+    // A spent request budget: exit 3, no gate verdict, the release not read.
+    const spent = await runCli(
+      [
+        "run",
+        "-i",
+        instance.url,
+        ...GATE,
+        "--format",
+        "release-json",
+        "--max-requests",
+        "1",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(spent.status, 3, spent.stderr);
+    const [cut] = JSON.parse(spent.stdout).runs;
+    assert.equal(cut.verdict.gate, "unknown");
+    assert.equal(cut.verdict.partial, true);
+    assert.deepEqual(cut.verdict.partialReasons, ["max-requests"]);
+    assert.equal(cut.release.status, "unavailable");
+    assert.equal(cut.release.content, null);
+    assert.match(cut.release.reason, /request budget \(--max-requests\)/);
+
+    // --replay: a replay object on the run, the document still valid JSON.
+    const live = await runCli(
+      [
+        "run",
+        "-i",
+        instance.url,
+        ...GATE,
+        "--format",
+        "release-json",
+        "--record",
+        "with",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(live.status, 0, live.stderr);
+    const replay = await runCli(
+      ["run", "--replay", "with", ...GATE, "--format", "release-json"],
+      { cwd: dir },
+    );
+    assert.equal(replay.status, 0, replay.stderr);
+    const [replayed] = JSON.parse(replay.stdout).runs;
+    assert.equal(replayed.replay.dir, "with");
+    assert.equal(replayed.release.content.records, 2);
+
+    // No update set or scope: status none, no author read.
+    const before = instance.authorReads().length;
+    const none = await runCli(
+      [
+        "run",
+        "-i",
+        instance.url,
+        "--only",
+        "instance-url-configured",
+        "--json",
+        "--output",
+        "release-json=release.json",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(none.status, 0, none.stderr);
+    const bare = JSON.parse(readFileSync(join(dir, "release.json"), "utf8"));
+    assert.equal(bare.runs[0].release.status, "none");
+    assert.equal(instance.authorReads().length, before);
+
+    // --all: one run per instance, named.
+    mkdirSync(join(dir, ".preflight"));
+    writeFileSync(
+      join(dir, ".preflight", "instances.json"),
+      JSON.stringify({
+        version: 1,
+        instances: {
+          dev: { url: instance.url, stage: "dev", promotesTo: "prod" },
+          prod: { url: prod.url, stage: "prod", promotesTo: null },
+        },
+      }),
+    );
+    const all = await runCli(
+      ["run", "--all", ...GATE, "--format", "release-json"],
+      { cwd: dir },
+    );
+    assert.equal(all.status, 1, all.stderr);
+    assert.deepEqual(
+      JSON.parse(all.stdout).runs.map((r) => [r.instance, r.verdict.gate]),
+      [
+        ["dev", "passed"],
+        ["prod", "failed"],
+      ],
+    );
+
+    for (const args of [
+      ["doctor", "-i", instance.url, "--format", "release-json"],
+      ["drift", "dev", "prod", "--output", "release-json=x.json"],
+    ]) {
+      const res = await runCli(args, { cwd: dir });
+      assert.equal(res.status, 2, args.join(" "));
+      assert.match(res.stderr, /--format release-json applies to run only/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await instance.stop();
+    await prod.stop();
+  }
+});

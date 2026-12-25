@@ -5,6 +5,22 @@
   "description": "holdshort config file.",
   "type": "object",
   "properties": {
+    "extends": {
+      "description": "Base config files to build on: a path or a list of paths to local JSON files, relative to this file. Applied in order, then this file on top. No URL, package name, ~, environment variable or glob.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      ]
+    },
     "instanceUrl": {
       "description": "Base URL of the target instance (https://<instance>.service-now.com). A bare host gets https:// prepended. A cleartext http:// URL is refused while credentials are set, unless --allow-insecure-http or SNPF_ALLOW_INSECURE_HTTP=1 is given (loopback hosts are exempt); the opt-in is not a config key.",
       "type": "string"
@@ -126,12 +142,17 @@
               }
             },
             "atfPending": {
-              "description": "How a suite still pending after the CI/CD poll budget is reported: \"fail\" (default) or \"warn\" for teams that accept async suites.",
+              "description": "How a suite still pending after the wait (atfWait) is reported: \"fail\" (default) or \"warn\" for teams that accept async suites.",
               "type": "string",
               "enum": [
                 "fail",
                 "warn"
               ]
+            },
+            "atfWait": {
+              "description": "How long to wait for each suite to settle, per suite (suites run one after another): a duration such as \"45m\". Default 15m; from 2s (one progress poll) to 6h. --timeout and --run-timeout still cut the check short, and every poll counts against --max-requests.",
+              "type": "string",
+              "pattern": "^\\s*\\d+(?:\\.\\d+)?(?:ms|s|m|h|d|w)\\s*$"
             }
           },
           "additionalProperties": false
@@ -591,12 +612,17 @@
           }
         },
         "atfPending": {
-          "description": "How a suite still pending after the CI/CD poll budget is reported: \"fail\" (default) or \"warn\" for teams that accept async suites.",
+          "description": "How a suite still pending after the wait (atfWait) is reported: \"fail\" (default) or \"warn\" for teams that accept async suites.",
           "type": "string",
           "enum": [
             "fail",
             "warn"
           ]
+        },
+        "atfWait": {
+          "description": "How long to wait for each suite to settle, per suite (suites run one after another): a duration such as \"45m\". Default 15m; from 2s (one progress poll) to 6h. --timeout and --run-timeout still cut the check short, and every poll counts against --max-requests.",
+          "type": "string",
+          "pattern": "^\\s*\\d+(?:\\.\\d+)?(?:ms|s|m|h|d|w)\\s*$"
         },
         "requiredApps": {
           "description": "Apps and plugins that must be installed and active.",

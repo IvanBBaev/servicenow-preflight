@@ -60,7 +60,7 @@ window.PREFLIGHT_CHECKS = [
     "name": "atf-run",
     "tag": "atfSuites",
     "desc": "The configured ATF test suites run green — no failing or errored tests.",
-    "fail": "Any test is red (the message carries the failing assertion text), a suite is still pending after the poll budget, or a suite reported success without readable proof (no result id, no test rows, trimmed rows, or a test that did not settle).",
+    "fail": "Any test is red (the message carries the failing assertion text), a suite is still pending after the wait (options.atfWait per suite, 15m by default), or a suite reported success without readable proof (no result id, no test rows, trimmed rows, or a test that did not settle).",
     "warn": "No suite configured, some tests skipped, or a run still pending with atfPending: \"warn\".",
     "pass": "Every configured suite settled green."
   },

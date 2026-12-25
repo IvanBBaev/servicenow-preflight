@@ -57,6 +57,12 @@ export interface RunPlan {
   credentials: boolean;
   scope?: string;
   updateSet?: string;
+  /**
+   * The config files the run reads, in the order they apply: the bases named
+   * by `extends` first, the config file itself last. Empty with no config
+   * file; absent when the caller did not say.
+   */
+  configFiles?: string[];
   /** The `--max-requests` budget, when given. */
   maxRequests?: number;
   checks: PlannedCheck[];
@@ -90,6 +96,8 @@ export interface PlanInput {
     | "options"
     | "checkOptions"
   >;
+  /** The config files the run reads, bases first (see {@link RunPlan}). */
+  configFiles?: readonly string[];
   /** The run's selection (`only` / `skip`, the policy's `off` checks included). */
   select: { only?: readonly string[]; skip?: readonly string[] };
   /** The checks a severity policy of `off` deselects. */
@@ -324,6 +332,9 @@ export function planRun(input: PlanInput): RunPlan {
     ...(nonEmpty(input.ctx.updateSetId)
       ? { updateSet: input.ctx.updateSetId?.trim() }
       : {}),
+    ...(input.configFiles !== undefined
+      ? { configFiles: [...input.configFiles] }
+      : {}),
     ...(input.maxRequests !== undefined
       ? { maxRequests: input.maxRequests }
       : {}),
@@ -347,6 +358,15 @@ function roleList(roles: readonly string[]): string {
   return roles.map((r) => (r.startsWith("(") ? r.slice(1, -1) : r)).join(", ");
 }
 
+/** The config file and the bases it extends, as one plan line. */
+function configLine(files: readonly string[]): string {
+  const main = files.at(-1);
+  if (main === undefined) return "Config: no config file (defaults apply).";
+  const bases = files.slice(0, -1);
+  if (bases.length === 0) return `Config: ${main}.`;
+  return `Config: ${main}, extending ${bases.join(", ")} (applied first${bases.length > 1 ? ", in that order" : ""}).`;
+}
+
 /** One plan as text. */
 function planBlock(plan: RunPlan): string[] {
   const lines: string[] = [];
@@ -363,6 +383,7 @@ function planBlock(plan: RunPlan): string[] {
   lines.push(
     `Scope: ${plan.scope ?? "not set"}. Update set: ${plan.updateSet ?? "not set"}. Request budget: ${plan.maxRequests !== undefined ? `${String(plan.maxRequests)} (--max-requests)` : "none"}.`,
   );
+  if (plan.configFiles !== undefined) lines.push(configLine(plan.configFiles));
   lines.push("");
   lines.push(
     `Checks: ${String(count(plan, "runs"))} run, ${String(count(plan, "skips"))} skip, ${String(count(plan, "not selected"))} not selected.`,

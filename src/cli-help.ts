@@ -156,7 +156,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // Output.
   {
     flags: "--format <fmt>, --json",
-    desc: "pretty (default), json, junit, sarif, markdown, html, github, azure, gitlab, sonar, release (--json: json)",
+    desc: "pretty, json (--json), junit, sarif, markdown, html, github, azure, gitlab, sonar, release, release-json",
     commands: ["run"],
   },
   {
@@ -167,7 +167,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--format <fmt>",
     desc: "pretty (default) or json",
-    commands: ["demo", "list", "explain", "order"],
+    commands: ["demo", "list", "explain", "order", "verify"],
   },
   {
     flags: "--format <fmt>",
@@ -177,7 +177,16 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   {
     flags: "--json",
     desc: "Shorthand for --format json",
-    commands: ["demo", "drift", "doctor", "list", "explain", "order", "diff"],
+    commands: [
+      "demo",
+      "drift",
+      "doctor",
+      "list",
+      "explain",
+      "order",
+      "verify",
+      "diff",
+    ],
   },
   {
     flags: "--output <fmt>=<path>",
@@ -444,6 +453,7 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
     examples: [
       "holdshort run prod --update-set <sys_id> --output json=gate.json",
       "holdshort verify prod --report gate.json",
+      "holdshort verify prod --report gate.json --json",
     ],
     exit: "0 the release matches its seal, 1 it changed, 2 no complete seal, an unusable report, another instance or usage error, 3 the release could not be read in full",
     seeAlso: "run, help auth",
@@ -555,8 +565,6 @@ instance, token URL, proxy, CA or precedence.
                                (bearer and oauth are aliases of token;
                                any other value is a config error, exit 2)
   Basic:        SNPF_USER, SNPF_PASS
-                (or SNPF_PASSWORD_CMD: a command that prints the password,
-                run without a shell; real environment only, never .env)
                 + SNPF_MFA_TOTP_SECRET (or SNPF_MFA_CODE) → MFA code
                   (SNPF_MFA_TOTP_DIGITS, _PERIOD; experimental)
   Static token: SNPF_TOKEN
@@ -571,6 +579,14 @@ instance, token URL, proxy, CA or precedence.
   Mutual TLS:   SNPF_MTLS_CERT, SNPF_MTLS_KEY, SNPF_MTLS_CA,
                 SNPF_MTLS_PASSPHRASE
 A value beginning with '@' (PEM / key / assertion vars) is read from that file.
+
+A secret may come from a command that prints it, run without a shell and read
+from the real environment only (never .env); with the plain variable set as
+well the run is refused:
+  SNPF_PASSWORD_CMD (for SNPF_PASS), SNPF_TOKEN_CMD, SNPF_API_KEY_CMD,
+  SNPF_OAUTH_CLIENT_SECRET_CMD, SNPF_OAUTH_REFRESH_TOKEN_CMD,
+  SNPF_OAUTH_JWT_KEY_CMD, SNPF_OAUTH_JWT_ASSERTION_CMD,
+  SNPF_MTLS_PASSPHRASE_CMD, SNPF_MFA_TOTP_SECRET_CMD
 
 See also: doctor --help (tries the credentials against an instance).
 `;

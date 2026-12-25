@@ -36,6 +36,7 @@ test("every check that reads ctx.options declares an options schema", () => {
     "atfSuiteNames",
     "atfSuites",
     "atfTestQuality",
+    "atfWait",
     "baseLanguage",
     "certificateExpiry",
     "languages",

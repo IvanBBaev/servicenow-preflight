@@ -35,49 +35,79 @@ format, so treat this as unverified until it passes on your instance. Like every
 credential, the seed is read from the environment only; an MFA key in the
 config file is refused.
 
-**Credential helper: `SNPF_PASSWORD_CMD`.** Instead of putting `SNPF_PASS` in
-a file, name a command that prints the password — the macOS Keychain, the
-1Password CLI, `pass`, a vault CLI:
+**Credential helpers: the `SNPF_*_CMD` variables.** Instead of putting a secret
+in a variable or a file, name a command that prints it — the macOS Keychain,
+the 1Password CLI, `pass`, a vault CLI. Every secret has one:
+
+| Secret                     | Plain variable             | Command variable               | Used by                                            |
+| -------------------------- | -------------------------- | ------------------------------ | -------------------------------------------------- |
+| Password                   | `SNPF_PASS`                | `SNPF_PASSWORD_CMD`            | `basic`, `oauth-password`                          |
+| Static bearer token        | `SNPF_TOKEN`               | `SNPF_TOKEN_CMD`               | `oauth` (`SNPF_AUTH=token`)                        |
+| API key                    | `SNPF_API_KEY`             | `SNPF_API_KEY_CMD`             | `apikey`                                           |
+| OAuth client secret        | `SNPF_OAUTH_CLIENT_SECRET` | `SNPF_OAUTH_CLIENT_SECRET_CMD` | every OAuth grant (optional for `oauth-jwt`)       |
+| OAuth refresh token        | `SNPF_OAUTH_REFRESH_TOKEN` | `SNPF_OAUTH_REFRESH_TOKEN_CMD` | `oauth-refresh`                                    |
+| JWT signing key (PEM)      | `SNPF_OAUTH_JWT_KEY`       | `SNPF_OAUTH_JWT_KEY_CMD`       | `oauth-jwt`                                        |
+| Pre-signed JWT assertion   | `SNPF_OAUTH_JWT_ASSERTION` | `SNPF_OAUTH_JWT_ASSERTION_CMD` | `oauth-jwt`                                        |
+| mTLS key passphrase        | `SNPF_MTLS_PASSPHRASE`     | `SNPF_MTLS_PASSPHRASE_CMD`     | the client certificate (`SNPF_MTLS_CERT` + `_KEY`) |
+| TOTP seed (basic-auth MFA) | `SNPF_MFA_TOTP_SECRET`     | `SNPF_MFA_TOTP_SECRET_CMD`     | `basic`                                            |
 
 ```bash
 export SNPF_PASSWORD_CMD="security find-generic-password -s <item> -w"
-export SNPF_PASSWORD_CMD="op read op://<vault>/<item>/password"
+export SNPF_OAUTH_CLIENT_SECRET_CMD="op read op://<vault>/<item>/credential"
 ```
+
+A user name, a client id, a key id, a certificate and a URL are not secrets and
+have no command form. The rules below are the same for every row; they are
+spelled with the password's names.
 
 - **Where it may be set.** The real environment only (your shell profile, the
   CI secret store); `SNPF_<ENV>_PASSWORD_CMD` works per instance like every
   `SNPF_*` key. Holdshort has no user-level config file, so there is no other
   place. A `SNPF_PASSWORD_CMD` (or `SNPF_<ENV>_PASSWORD_CMD`) in `.env`, or a
-  config-file key that looks like one (`passwordCmd`, `password_command`, …),
+  config-file key that looks like one (`passwordCmd`, `token_command`, …),
   is refused with exit `2` and nothing is run: both files live in the
   repository, and a cloned repository must not choose a program to run.
-- **Precedence against `SNPF_PASS`.** For one instance, the
+- **Precedence against the plain variable.** For one instance, the
   instance-specific variable wins: `SNPF_<ENV>_PASSWORD_CMD` is used over a
   shared `SNPF_PASS`, and `SNPF_<ENV>_PASS` over a shared `SNPF_PASSWORD_CMD`
   (which is then not run; a warning says so). Both at the same level —
   `SNPF_PASS` (from the environment or `.env`) with `SNPF_PASSWORD_CMD`, or
   `SNPF_<ENV>_PASS` with `SNPF_<ENV>_PASSWORD_CMD` — is exit `2`: holdshort
   does not guess which password you meant.
-- **When it runs.** Only when the auth method in use takes a password
-  (`basic`, `oauth-password`), once per instance, before the first request.
-  It is not run for a token, an API key or another grant (a warning says
-  so), nor by commands that need no credentials: `list`, `explain`, `demo`,
+- **When it runs.** Only when the auth method in use takes that secret (the
+  "Used by" column; the passphrase only with a client certificate), once per
+  instance, before the first request. The secret is then kept in memory for
+  the run: a token that is acquired again (an expiry, a `401`) does not start
+  the command again. Several commands run one after another. A command whose
+  secret is not in use is not run (a warning says so), and none is run by
+  commands that need no credentials: `list`, `explain`, `demo`, `init`,
   `help` / `--help`, `config validate`, `run --replay`. `run --plan` checks
-  the command line but does not run it.
+  the command lines but does not run them. For auto-detection a command
+  variable counts as its plain variable being set, and a credential-gap
+  message that names the plain variable says which command stands in for it.
+  `doctor` names the command variables in use (`SNPF_PASSWORD_CMD read from a
+command`), never a command line or a value.
 - **How it runs.** Through `execFile`, without a shell, with stdin closed,
   the real environment (never `.env` values) and your home directory as the
   working directory. The program must be an absolute path or a bare name
   looked up on `PATH`; a relative path such as `./get-pass` or `bin/get-pass`
   is refused, since it would resolve inside the repository. It is stopped
-  after 60 s. Its stdout, minus trailing line breaks, is the password; leading
-  and inner spaces are kept.
+  after 60 s. Its stdout, minus trailing line breaks, is the secret, read as
+  the plain variable is: a password and a passphrase keep leading, inner and
+  trailing spaces, every other secret is trimmed. The value is used as
+  printed, so an `@path` is not followed: print the key itself.
 - **Failures are exit `2`.** A program that is not found or cannot start, a
   non-zero exit, a signal, the timeout, output over 64 KiB, empty output and
   output of more than one line (`pass show` prints the whole entry: wrap it
-  so only the password is printed) all stop the run. The message names the
+  so only the secret is printed; only the PEM key of `SNPF_OAUTH_JWT_KEY_CMD`
+  may span lines) all stop the run, and so does a `SNPF_MFA_TOTP_SECRET_CMD`
+  value that is not base32. The message names the
   variable and the exit status or error code — never the command line, which
   may hold a secret, and never what the program printed. Its stdout and
-  stderr are not logged, traced or shown anywhere.
+  stderr are not logged, traced, recorded or shown anywhere.
+- **Azure Pipelines.** An undefined pipeline variable arrives as the literal
+  `$(name)`; under `TF_BUILD` a command variable holding one counts as unset,
+  like every credential variable, and is never started as a program.
 - **Argument splitting.** Whitespace separates arguments; `'…'` is literal;
   `"…"` is literal except that `\"` is a quote; a backslash anywhere else is
   an ordinary character, so Windows paths need no doubling; quoted and
@@ -207,16 +237,16 @@ run. It only reads (Table API `GET`s — the access probe asks for one row and
 reads `X-Total-Count` — and one `GET` on the CI/CD API) and prints one row per
 question:
 
-| Row                   | What it checks                                                                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doctor-config`       | where the instance URL (flag, registry, config file or `SNPF_INSTANCE`), the config file and the credentials come from — fails with no URL                      |
-| `doctor-reachability` | the host (or the proxy host) resolves; proxy settings parse; warns on plain `http://`                                                                           |
-| `connectivity-auth`   | the credentials authenticate (the same row `run` has)                                                                                                           |
-| `doctor-basic-auth`   | the instance's basic-auth API restriction (`glide.authenticate.basic_auth.restriction.*`) and whether this account stays allowed under it                       |
-| `doctor-account`      | the account has `snc_basic_auth_api_access` or is Web Service Access Only                                                                                       |
-| `doctor-table-access` | the account reads every table the selected checks query (`--only` / `--skip` / config `select`); a `403` or trimmed table fails and names the checks it affects |
-| `doctor-cicd`         | the CI/CD API answers with a ServiceNow JSON body (HTTP 200, 400 or 404), only when `atf-run` is selected                                                       |
-| `doctor-runtime`      | Node.js and holdshort versions                                                                                                                                  |
+| Row                   | What it checks                                                                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doctor-config`       | where the instance URL (flag, registry, config file or `SNPF_INSTANCE`), the config file and the credentials come from, and which `SNPF_*_CMD` variables supplied a secret — fails with no URL |
+| `doctor-reachability` | the host (or the proxy host) resolves; proxy settings parse; warns on plain `http://`                                                                                                          |
+| `connectivity-auth`   | the credentials authenticate (the same row `run` has)                                                                                                                                          |
+| `doctor-basic-auth`   | the instance's basic-auth API restriction (`glide.authenticate.basic_auth.restriction.*`) and whether this account stays allowed under it                                                      |
+| `doctor-account`      | the account has `snc_basic_auth_api_access` or is Web Service Access Only                                                                                                                      |
+| `doctor-table-access` | the account reads every table the selected checks query (`--only` / `--skip` / config `select`); a `403` or trimmed table fails and names the checks it affects                                |
+| `doctor-cicd`         | the CI/CD API answers with a ServiceNow JSON body (HTTP 200, 400 or 404), only when `atf-run` is selected                                                                                      |
+| `doctor-runtime`      | Node.js and holdshort versions                                                                                                                                                                 |
 
 Every warning carries the fix. The rows fail closed: a table a selected
 check requires that answers `403`, or that read ACLs trim (no row returned

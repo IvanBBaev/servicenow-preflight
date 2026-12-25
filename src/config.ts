@@ -11,11 +11,16 @@ import type { SnMfa } from "./http/client.js";
 import { concurrencyProblem } from "./runner/pool.js";
 import type { SeverityPolicy } from "./policy.js";
 import {
-  PASSWORD_COMMAND_TIMEOUT_MS,
-  PasswordCommandError,
-  parsePasswordCommand,
-  runPasswordCommand,
-} from "./password-command.js";
+  SecretCommandError,
+  parseSecretCommand,
+  runSecretCommand,
+} from "./secret-command.js";
+import {
+  describeChain,
+  ExtendsError,
+  mergeConfigFiles,
+  readConfigChain,
+} from "./options/extends.js";
 
 /**
  * Configuration loading for the preflight run.
@@ -42,6 +47,13 @@ export class UsageError extends Error {
 
 /** The parsed, file-based portion of the configuration. */
 export interface PreflightConfig {
+  /**
+   * Base config files this one extends: local JSON files, relative to this
+   * file, applied in order with this file on top (see `src/options/extends.ts`
+   * for the merge rule of each key). {@link loadConfig} resolves it, so the
+   * `config` it returns no longer carries the key.
+   */
+  extends?: string | string[];
   /**
    * Base URL of the target instance. A bare host gets `https://` prepended
    * (DX-4); a cleartext `http:` URL with credentials needs
@@ -112,6 +124,19 @@ export interface LoadedConfig {
   tls?: SnTls;
   /** Absolute path of the config file that was loaded, if any. */
   configPath?: string;
+  /**
+   * The `SNPF_*_CMD` variables whose command supplied a secret in `auth` or
+   * `tls` (N-30), by name; absent when none did. Names only, never a command
+   * line or a value.
+   */
+  credentialCommands?: readonly string[];
+  /**
+   * Every config file that was read, in the order applied: the bases named by
+   * `extends` first, the file at {@link configPath} last; empty when there is
+   * no config file. Each entry holds the file's own content before merging
+   * (for a file that extends nothing, the same object as {@link config}).
+   */
+  configFiles: ReadonlyArray<{ path: string; config: PreflightConfig }>;
   /**
    * The environment the config was resolved from: the `env` option (or
    * `process.env`) with `.env` values filled in. Pass it to
@@ -399,11 +424,6 @@ const ENV = {
   auth: "SNPF_AUTH",
   user: "SNPF_USER",
   pass: "SNPF_PASS",
-  /**
-   * A command that prints the password, in place of `SNPF_PASS` (N-30). Read
-   * from the real environment only; `.env` and the config file are refused.
-   */
-  passwordCmd: "SNPF_PASSWORD_CMD",
   token: "SNPF_TOKEN",
   apiKey: "SNPF_API_KEY",
   oauthClientId: "SNPF_OAUTH_CLIENT_ID",
@@ -477,9 +497,124 @@ export function ciVariable(env: NodeJS.ProcessEnv): string | undefined {
   });
 }
 
-/** The credential variables, in any instance namespace. */
+/**
+ * A secret a command may print in place of its plain variable (N-30): the
+ * `command` variable is read from the real environment only; `.env` and the
+ * config file are refused. One table drives every rule, so the secrets cannot
+ * drift apart.
+ */
+interface CommandSecret {
+  /** The variable that holds the secret itself (`SNPF_PASS`). */
+  plain: string;
+  /** The variable that names the command (`SNPF_PASSWORD_CMD`). */
+  command: string;
+  /** What the command prints, for messages. */
+  noun: string;
+  /**
+   * How a config-file key that names such a command ends, before its `cmd` /
+   * `command` suffix: lower case, letters and digits only.
+   */
+  stems: readonly string[];
+  /** The output may span lines (a PEM key). */
+  multiline?: boolean;
+  /**
+   * Keep leading and trailing spaces, as {@link envSecret} does for the plain
+   * variable (they can be part of a password). Otherwise the value is trimmed,
+   * as the plain variable is.
+   */
+  keepSpaces?: boolean;
+  /** Belongs to the client certificate, not to an auth method. */
+  tls?: boolean;
+  /**
+   * Stands in for the value while the method is resolved. The default is not
+   * a value any variable can hold; a TOTP seed must still parse as base32.
+   */
+  placeholder?: string;
+  /** Why the printed value is unusable, or `undefined`; never echoes it. */
+  problem?: (value: string) => string | undefined;
+}
+
+const COMMAND_SECRETS: readonly CommandSecret[] = [
+  {
+    plain: ENV.pass,
+    command: "SNPF_PASSWORD_CMD",
+    noun: "password",
+    stems: ["pass", "password"],
+    keepSpaces: true,
+  },
+  {
+    plain: ENV.token,
+    command: "SNPF_TOKEN_CMD",
+    noun: "token",
+    stems: ["token"],
+  },
+  {
+    plain: ENV.apiKey,
+    command: "SNPF_API_KEY_CMD",
+    noun: "API key",
+    stems: ["apikey"],
+  },
+  {
+    plain: ENV.oauthClientSecret,
+    command: "SNPF_OAUTH_CLIENT_SECRET_CMD",
+    noun: "client secret",
+    stems: ["secret"],
+  },
+  {
+    plain: ENV.oauthRefreshToken,
+    command: "SNPF_OAUTH_REFRESH_TOKEN_CMD",
+    noun: "refresh token",
+    stems: ["refreshtoken"],
+  },
+  {
+    plain: ENV.jwtKey,
+    command: "SNPF_OAUTH_JWT_KEY_CMD",
+    noun: "private key",
+    stems: ["jwtkey", "privatekey"],
+    multiline: true,
+  },
+  {
+    plain: ENV.jwtAssertion,
+    command: "SNPF_OAUTH_JWT_ASSERTION_CMD",
+    noun: "assertion",
+    stems: ["assertion"],
+  },
+  {
+    plain: ENV.mtlsPassphrase,
+    command: "SNPF_MTLS_PASSPHRASE_CMD",
+    noun: "passphrase",
+    stems: ["passphrase"],
+    keepSpaces: true,
+    tls: true,
+  },
+  {
+    plain: ENV.mfaTotpSecret,
+    command: "SNPF_MFA_TOTP_SECRET_CMD",
+    noun: "TOTP secret",
+    stems: ["totpsecret", "totp", "otp", "mfasecret"],
+    placeholder: "HOLDSHORTCOMMANDPLACEHOLDER",
+    problem(value) {
+      try {
+        decodeBase32(value);
+        return undefined;
+      } catch {
+        return "is not a valid base32 TOTP seed (A-Z, 2-7)";
+      }
+    },
+  },
+];
+
+/** What stands in for `secret` while the auth method is resolved. */
+function placeholderOf(secret: CommandSecret): string {
+  return secret.placeholder ?? `\u0000holdshort:command:${secret.plain}\u0000`;
+}
+
+/**
+ * The credential variables, in any instance namespace. Every secret in
+ * {@link COMMAND_SECRETS} is here with its `_CMD` form.
+ */
 const CREDENTIAL_KEY =
-  /^SNPF_(?:[A-Z0-9_]+_)?(?:USER|PASS|PASSWORD_CMD|TOKEN|API_KEY|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET|OAUTH_REFRESH_TOKEN|OAUTH_JWT_(?:KEY|KID|SUB|AUD|ISS|ASSERTION)|MTLS_(?:CERT|KEY|PASSPHRASE)|MFA_(?:TOTP_SECRET|CODE))$/;
+  /^SNPF_(?:[A-Z0-9_]+_)?(?:USER|PASS|PASSWORD_CMD|OAUTH_CLIENT_ID|OAUTH_JWT_(?:KID|SUB|AUD|ISS)|MTLS_(?:CERT|KEY)|MFA_CODE|(?:TOKEN|API_KEY|OAUTH_CLIENT_SECRET|OAUTH_REFRESH_TOKEN|OAUTH_JWT_(?:KEY|ASSERTION)|MTLS_PASSPHRASE|MFA_TOTP_SECRET)(?:_CMD)?)$/;
 
 /** An Azure Pipelines macro that was not expanded: `$(name)`. */
 const AZURE_MACRO = /^\$\([A-Za-z_][\w.-]*\)$/;
@@ -529,6 +664,7 @@ const DOTENV_TRUST_KEY =
  */
 export const SNPF_VARIABLE_NAMES: readonly string[] = [
   ...Object.values(ENV),
+  ...COMMAND_SECRETS.map((secret) => secret.command),
   "SNPF_CHECK_TIMEOUT",
   "SNPF_SUMMARY",
   "SNPF_TRACE",
@@ -1509,35 +1645,62 @@ function assertNoMfaInConfig(config: PreflightConfig): void {
   }
 }
 
-/** A key that names a password command (`passwordCmd`, `SNPF_PASSWORD_CMD`). */
-const PASSWORD_COMMAND_KEY = /pass(?:word)?[_-]?(?:cmd|command)$/i;
+/**
+ * The secret whose command the config-file key `key` appears to name
+ * (`passwordCmd`, `SNPF_TOKEN_CMD`, `api_key_command`, …), or `undefined`.
+ * The most specific match wins: `refreshTokenCmd` is the refresh token, not
+ * the token.
+ */
+function commandSecretOfKey(key: string): CommandSecret | undefined {
+  const name = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const subject = /^(.+?)(?:cmd|command)$/.exec(name)?.[1];
+  if (subject === undefined) return undefined;
+  let best: { secret: CommandSecret; length: number } | undefined;
+  for (const secret of COMMAND_SECRETS) {
+    for (const stem of secret.stems) {
+      if (subject.endsWith(stem) && stem.length > (best?.length ?? 0)) {
+        best = { secret, length: stem.length };
+      }
+    }
+  }
+  return best?.secret;
+}
 
 /**
- * N-30: a password command is a program to run, so a repository file may not
- * name one. A config-file key that looks like one is refused (exit 2) before
- * any credential is resolved; nothing is run.
+ * N-30: a credential command is a program to run, so a repository file may
+ * not name one. A config-file key that looks like one is refused (exit 2)
+ * before any credential is resolved; nothing is run.
  */
-function assertNoPasswordCommandInConfig(config: PreflightConfig): void {
-  const at = findConfigKey(config, (key) => PASSWORD_COMMAND_KEY.test(key));
-  if (at !== undefined) {
+function assertNoCommandInConfig(config: PreflightConfig): void {
+  let secret: CommandSecret | undefined;
+  const at = findConfigKey(config, (key) => {
+    secret = commandSecretOfKey(key);
+    return secret !== undefined;
+  });
+  if (at !== undefined && secret !== undefined) {
     throw new UsageError(
-      `Config key "${at}" looks like a password command. ${ENV.passwordCmd} is read only from the real environment: a repository file cannot choose a program for holdshort to run.`,
+      `Config key "${at}" looks like a ${secret.noun} command. ${secret.command} is read only from the real environment: a repository file cannot choose a program for holdshort to run.`,
     );
   }
 }
 
-/** A `.env` key that names a password command, in any instance namespace. */
-const DOTENV_PASSWORD_COMMAND = /^SNPF_(?:[A-Z0-9_]+_)?PASSWORD_CMD$/i;
+/** A `.env` key that names a credential command, in any instance namespace. */
+const DOTENV_COMMAND = new RegExp(
+  `^SNPF_(?:[A-Z0-9_]+_)?(?:${COMMAND_SECRETS.map((secret) =>
+    secret.command.slice("SNPF_".length),
+  ).join("|")})$`,
+  "i",
+);
 
 /**
- * N-30: refuse a password command in `.env` (exit 2), whether or not the real
- * environment sets one too. `.env` sits in the project directory, so a cloned
- * repository could otherwise make the tool run a program of its choosing.
- * Names the key, never the value.
+ * N-30: refuse a credential command in `.env` (exit 2), whether or not the
+ * real environment sets one too. `.env` sits in the project directory, so a
+ * cloned repository could otherwise make the tool run a program of its
+ * choosing. Names the key, never the value.
  */
-function assertNoPasswordCommandInDotEnv(dotenv: Record<string, string>): void {
+function assertNoCommandInDotEnv(dotenv: Record<string, string>): void {
   const keys = Object.keys(dotenv).filter(
-    (key) => DOTENV_PASSWORD_COMMAND.test(key) && dotenv[key]?.trim() !== "",
+    (key) => DOTENV_COMMAND.test(key) && dotenv[key]?.trim() !== "",
   );
   if (keys.length === 0) return;
   throw new UsageError(
@@ -1545,19 +1708,21 @@ function assertNoPasswordCommandInDotEnv(dotenv: Record<string, string>): void {
   );
 }
 
-/** The password command that applies to one instance (N-30). */
-interface PasswordCommandChoice {
-  /** The variable that named it (`SNPF_PASSWORD_CMD` or `SNPF_<P>_PASSWORD_CMD`). */
+/** The credential command that applies to one instance (N-30). */
+interface CommandChoice {
+  secret: CommandSecret;
+  /** The variable that named it (`SNPF_TOKEN_CMD` or `SNPF_<P>_TOKEN_CMD`). */
   name: string;
   value: string;
-  /** The password variable it stands in for, at the same level. */
-  passKey: string;
+  /** The plain variable it stands in for, at the same level. */
+  plainKey: string;
 }
 
 /**
- * Which password command applies, if any (N-30). The command comes from the
- * real environment `real` only; the password may come from `merged` (the
- * environment plus `.env`). The precedence, per instance namespace `P`:
+ * Which command applies for `secret`, if any (N-30). The command comes from
+ * the real environment `real` only; the plain value may come from `merged`
+ * (the environment plus `.env`). The precedence, per instance namespace `P`
+ * (spelled here for the password; every secret follows it):
  *
  * 1. `SNPF_<P>_PASSWORD_CMD` set: it applies, over a shared `SNPF_PASS`; with
  *    `SNPF_<P>_PASS` set as well it is a usage error.
@@ -1568,59 +1733,97 @@ interface PasswordCommandChoice {
  *
  * Two values at the same level are refused rather than guessed between.
  */
-function passwordCommandFor(
+function commandFor(
+  secret: CommandSecret,
   real: NodeJS.ProcessEnv,
   merged: NodeJS.ProcessEnv,
   prefix: string | undefined,
   warn: (message: string) => void,
-): PasswordCommandChoice | undefined {
+): CommandChoice | undefined {
   const p = prefix?.trim().toUpperCase();
-  const specific = p ? `SNPF_${p}_PASSWORD_CMD` : undefined;
-  const specificPass = p ? `SNPF_${p}_PASS` : undefined;
+  const namespaced = (name: string): string | undefined =>
+    p ? `SNPF_${p}_${name.slice("SNPF_".length)}` : undefined;
+  const specific = namespaced(secret.command);
+  const specificPlain = namespaced(secret.plain);
   const command = (name: string | undefined): string | undefined => {
     if (name === undefined) return undefined;
     const value = real[name];
     return typeof value === "string" && value.trim() !== "" ? value : undefined;
   };
-  const hasPass = (name: string | undefined): boolean =>
+  const hasPlain = (name: string | undefined): boolean =>
     name !== undefined && envSecret(merged, name) !== undefined;
-  const both = (cmd: string, pass: string): UsageError =>
+  const both = (cmd: string, plain: string): UsageError =>
     new UsageError(
-      `Both ${pass} and ${cmd} are set: set only one of them, holdshort does not guess which password to use.`,
+      `Both ${plain} and ${cmd} are set: set only one of them, holdshort does not guess which ${secret.noun} to use.`,
     );
 
   const own = command(specific);
-  if (specific !== undefined && specificPass !== undefined && own) {
-    if (hasPass(specificPass)) throw both(specific, specificPass);
-    return { name: specific, value: own, passKey: specificPass };
+  if (specific !== undefined && specificPlain !== undefined && own) {
+    if (hasPlain(specificPlain)) throw both(specific, specificPlain);
+    return { secret, name: specific, value: own, plainKey: specificPlain };
   }
-  const shared = command(ENV.passwordCmd);
+  const shared = command(secret.command);
   if (!shared) return undefined;
-  if (specificPass !== undefined && hasPass(specificPass)) {
+  if (specificPlain !== undefined && hasPlain(specificPlain)) {
     warn(
-      `${ENV.passwordCmd} was not run: ${specificPass} is set, and the instance-specific variable wins.`,
+      `${secret.command} was not run: ${specificPlain} is set, and the instance-specific variable wins.`,
     );
     return undefined;
   }
-  if (hasPass(ENV.pass)) throw both(ENV.passwordCmd, ENV.pass);
-  return { name: ENV.passwordCmd, value: shared, passKey: ENV.pass };
+  if (hasPlain(secret.plain)) throw both(secret.command, secret.plain);
+  return {
+    secret,
+    name: secret.command,
+    value: shared,
+    plainKey: secret.plain,
+  };
 }
 
-/** Stands in for the password while the auth method is resolved (N-30). */
-const PASSWORD_PLACEHOLDER = "\u0000holdshort:password-command\u0000";
+/** Every string in `value` (an auth or TLS object), nested ones included. */
+function stringsIn(value: unknown, into: Set<string> = new Set()): Set<string> {
+  if (typeof value === "string") into.add(value);
+  else if (isPlainObject(value)) {
+    for (const entry of Object.values(value)) stringsIn(entry, into);
+  }
+  return into;
+}
+
+/** A copy of `value` with each string that is a key of `values` replaced. */
+function withSecrets<T>(value: T, values: ReadonlyMap<string, string>): T {
+  if (typeof value === "string") return (values.get(value) ?? value) as T;
+  if (!isPlainObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      withSecrets(entry, values),
+    ]),
+  ) as T;
+}
+
+/** What {@link resolveCredentials} resolves. */
+interface ResolvedCredentials {
+  auth?: PreflightAuth;
+  tls?: SnTls;
+  /** The command variables that supplied (or, unrun, would supply) a secret. */
+  commands: string[];
+}
 
 /**
- * {@link resolveAuthFromEnv}, with the password taken from the password
- * command when one applies (N-30). The auth method is resolved first with a
- * placeholder password, so the command runs only when that method uses
- * `SNPF_PASS` (basic, oauth-password) — never for a token, an API key or
- * another grant (a warning says it was not run). The password goes into the
- * returned auth only, not into the returned environment. A command failure
- * is a {@link UsageError} (exit 2) naming the variable and the exit status.
- * With `run` false the command line is checked but nothing starts, and the
- * returned auth keeps the placeholder.
+ * {@link resolveAuthFromEnv} and {@link resolveTlsFromEnv}, with each secret
+ * taken from its credential command when one applies (N-30). The auth method
+ * and the client certificate are resolved first with a placeholder per
+ * command, so a command runs only when its secret is in use — the password
+ * for basic and oauth-password, never for a token or another grant; the key
+ * passphrase only with a client certificate (a warning names each command
+ * that was not run). The commands run one after another, each once: the
+ * secret then lives in the returned auth for the whole run, so a token that
+ * is acquired again does not start the command again. It goes into the
+ * returned auth or TLS settings only, not into the returned environment. A
+ * command failure is a {@link UsageError} (exit 2) naming the variable and
+ * the exit status. With `run` false each command line is checked but nothing
+ * starts, and the result keeps the placeholders.
  */
-async function resolveAuthWithCommand(
+async function resolveCredentials(
   real: NodeJS.ProcessEnv,
   merged: NodeJS.ProcessEnv,
   prefix: string | undefined,
@@ -1628,48 +1831,81 @@ async function resolveAuthWithCommand(
   timeoutMs: number | undefined,
   run: boolean,
   warn: (message: string) => void,
-): Promise<PreflightAuth | undefined> {
-  const choice = passwordCommandFor(real, merged, prefix, warn);
-  if (!choice) return resolveAuthFromEnv(merged, prefix, cwd);
-  let probe: PreflightAuth | undefined;
+): Promise<ResolvedCredentials> {
+  const choices = COMMAND_SECRETS.map((secret) =>
+    commandFor(secret, real, merged, prefix, warn),
+  ).filter((choice): choice is CommandChoice => choice !== undefined);
+  if (choices.length === 0) {
+    return {
+      auth: resolveAuthFromEnv(merged, prefix, cwd),
+      tls: resolveTlsFromEnv(merged, prefix, cwd),
+      commands: [],
+    };
+  }
+  const probeEnv: NodeJS.ProcessEnv = { ...merged };
+  for (const choice of choices) {
+    probeEnv[choice.plainKey] = placeholderOf(choice.secret);
+  }
+  let auth: PreflightAuth | undefined;
+  let tls: SnTls | undefined;
   try {
-    probe = resolveAuthFromEnv(
-      { ...merged, [choice.passKey]: PASSWORD_PLACEHOLDER },
-      prefix,
-      cwd,
-    );
+    auth = resolveAuthFromEnv(probeEnv, prefix, cwd);
+    tls = resolveTlsFromEnv(probeEnv, prefix, cwd);
   } catch (err) {
     if (!(err instanceof UsageError)) throw err;
-    throw new UsageError(
-      `${err.message} (${choice.name} stands in for ${choice.passKey}.)`,
-    );
+    // The message names the plain variable; say which command set it.
+    const notes = choices
+      .filter((choice) =>
+        new RegExp(`\\b${choice.plainKey}(?![A-Z0-9_])`).test(err.message),
+      )
+      .map((choice) => ` (${choice.name} stands in for ${choice.plainKey}.)`);
+    throw new UsageError(err.message + notes.join(""));
   }
-  if (
-    probe === undefined ||
-    !("pass" in probe) ||
-    probe.pass !== PASSWORD_PLACEHOLDER
-  ) {
-    warn(
-      `${choice.name} was not run: the auth method in use (${probe?.kind ?? "none"}) needs no password.`,
-    );
-    return probe;
-  }
-  let pass: string;
-  try {
-    if (!run) {
-      parsePasswordCommand(choice.value, choice.name);
-      return probe;
+
+  const inUse = stringsIn({ auth, tls });
+  const values = new Map<string, string>();
+  const commands: string[] = [];
+  for (const choice of choices) {
+    const { secret, name } = choice;
+    if (!inUse.has(placeholderOf(secret))) {
+      warn(
+        secret.tls
+          ? `${name} was not run: no client certificate is set (${ENV.mtlsCert} and ${ENV.mtlsKey}).`
+          : `${name} was not run: the auth method in use (${auth?.kind ?? "none"}) needs no ${secret.noun}.`,
+      );
+      continue;
     }
-    pass = await runPasswordCommand(choice.value, {
-      label: choice.name,
-      env: real,
-      timeoutMs: timeoutMs ?? PASSWORD_COMMAND_TIMEOUT_MS,
-    });
-  } catch (err) {
-    if (err instanceof PasswordCommandError) throw new UsageError(err.message);
-    throw err;
+    commands.push(name);
+    try {
+      if (!run) {
+        parseSecretCommand(choice.value, name);
+        continue;
+      }
+      const printed = await runSecretCommand(choice.value, {
+        label: name,
+        noun: secret.noun,
+        env: real,
+        ...(secret.multiline ? { multiline: true } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      });
+      const value = secret.keepSpaces ? printed : printed.trim();
+      const problem = secret.problem?.(value);
+      if (problem) {
+        throw new SecretCommandError(
+          `${name} printed a value that ${problem}.`,
+        );
+      }
+      values.set(placeholderOf(secret), value);
+    } catch (err) {
+      if (err instanceof SecretCommandError) throw new UsageError(err.message);
+      throw err;
+    }
   }
-  return { ...probe, pass };
+  return {
+    auth: withSecrets(auth, values),
+    tls: withSecrets(tls, values),
+    commands,
+  };
 }
 
 /**
@@ -1741,6 +1977,61 @@ function assertFailOnConfigType(config: PreflightConfig): void {
   );
 }
 
+/**
+ * The load-time guards that need nothing but the file's own values. Run on
+ * every base an `extends` names, so a base's problem is reported with its
+ * path; the merged config then goes through the loader's usual guards.
+ */
+function assertConfigFileValues(config: PreflightConfig, name: string): void {
+  assertCoreConfigTypes(config);
+  assertProxyConfigTypes(config);
+  assertNoCommandInConfig(config);
+  if (typeof config.instanceUrl === "string" && config.instanceUrl.trim()) {
+    normaliseInstanceUrl(config.instanceUrl, `instanceUrl in ${name}`);
+  }
+  assertProxyUrl(config, `proxy in ${name}`);
+  assertBaselineConfigType(config);
+  assertSeverityConfigType(config);
+  assertFailOnConfigType(config);
+  assertCheckOptionsConfigType(config);
+  assertNoMfaInConfig(config);
+  assertSafeQueryInputs(config);
+}
+
+/**
+ * The files a config loads through `extends`, bases first and the file at
+ * `path` last (see `src/options/extends.ts`). A refused `extends` (a URL, a
+ * module name, code, a missing or unreadable file, invalid JSON, a cycle, a
+ * chain too deep or too long) is a {@link UsageError} naming the chain.
+ */
+export async function readConfigFiles(
+  path: string,
+  config: PreflightConfig,
+): Promise<Array<{ path: string; config: PreflightConfig }>> {
+  return toConfigFiles(await readChain(path, config));
+}
+
+function toConfigFiles(
+  chain: Awaited<ReturnType<typeof readConfigChain>>,
+): Array<{ path: string; config: PreflightConfig }> {
+  return chain.map((file) => ({
+    path: file.path,
+    config: file.config,
+  }));
+}
+
+async function readChain(
+  path: string,
+  config: PreflightConfig,
+): ReturnType<typeof readConfigChain> {
+  try {
+    return await readConfigChain(path, config as Record<string, unknown>);
+  } catch (err) {
+    if (err instanceof ExtendsError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
 /** Options for {@link loadConfig}. */
 export interface LoadConfigOptions {
   /** Explicit config file path (overrides auto-discovery). */
@@ -1761,15 +2052,18 @@ export interface LoadConfigOptions {
    */
   allowConfigCode?: boolean;
   /**
-   * How long `SNPF_PASSWORD_CMD` may run before it is stopped and the load
-   * fails (N-30). Default 60 000 ms.
+   * How long a credential command (`SNPF_PASSWORD_CMD` and every other
+   * `SNPF_*_CMD`) may run before it is stopped and the load fails (N-30).
+   * Default 60 000 ms, for each command.
    */
   passwordCommandTimeoutMs?: number;
   /**
-   * Run `SNPF_PASSWORD_CMD` when the auth method takes a password (default
-   * `true`). `false` checks the command line but starts nothing: `auth` then
-   * says which method applies and holds a placeholder, not a password, so do
-   * not build a client from it. `run --plan` uses it (N-30).
+   * Run the credential commands (`SNPF_PASSWORD_CMD` and every other
+   * `SNPF_*_CMD`) whose secret the auth method or the client certificate
+   * takes (default `true`). `false` checks the command lines but starts
+   * nothing: `auth` and `tls` then say what applies and hold placeholders,
+   * not secrets, so do not build a client from them. `run --plan` uses it
+   * (N-30).
    */
   runPasswordCommand?: boolean;
   /** @deprecated Use `dotenv: false`. Skip reading a `.env` file. */
@@ -1819,8 +2113,8 @@ export async function loadConfig(
   // RR-27: CI is read from the real environment only — a `.env` cannot
   // switch the CI rules off (or on).
   const dotenv = useDotEnv ? await readDotEnv(cwd) : undefined;
-  // N-30: a repository `.env` cannot name a password command.
-  if (dotenv) assertNoPasswordCommandInDotEnv(dotenv);
+  // N-30: a repository `.env` cannot name a credential command.
+  if (dotenv) assertNoCommandInDotEnv(dotenv);
   const fullEnv = dotenv
     ? mergeDotEnv(baseEnv, dotenv, opts.envPrefix, ciVariable(baseEnv), warn)
     : { ...baseEnv };
@@ -1832,15 +2126,41 @@ export async function loadConfig(
     opts.allowConfigCode ??
     parseSwitch(baseEnv[ENV.allowConfigCode], ENV.allowConfigCode) ??
     false;
-  const config = configPath
+  const ownConfig: PreflightConfig = configPath
     ? await readConfigFile(configPath, { allowCode })
     : {};
+  // `extends`: local JSON bases, applied in order under the file itself. A
+  // base's own problem is a usage error naming it; a file that extends
+  // nothing is used as it is.
+  const chain = configPath ? await readChain(configPath, ownConfig) : [];
+  let config = ownConfig;
+  let origins: Readonly<Record<string, string>> = {};
+  if (Object.hasOwn(ownConfig, "extends")) {
+    for (const base of chain.slice(0, -1)) {
+      try {
+        assertConfigFileValues(base.config, basename(base.path));
+      } catch (err) {
+        if (!(err instanceof UsageError)) throw err;
+        throw new UsageError(
+          `Extended config file ${base.path}: ${err.message} ${describeChain(base.chain)}`,
+        );
+      }
+    }
+    const merged = mergeConfigFiles(chain);
+    config = merged.config;
+    origins = merged.origins;
+  }
+  /** The file a config key came from, for messages. */
+  const fileOf = (key: string): string => {
+    const from = origins[key] ?? configPath;
+    return from ? basename(from) : "the config file";
+  };
   // RR-62: the file's own field types are checked before the environment
   // fills any gap, so a mistyped value is a usage error, not a fallback.
   assertCoreConfigTypes(config);
   assertProxyConfigTypes(config);
   // N-30: refused before any credential (or command) is resolved.
-  assertNoPasswordCommandInConfig(config);
+  assertNoCommandInConfig(config);
 
   const env = namespacedEnv(fullEnv, opts.envPrefix);
 
@@ -1853,9 +2173,9 @@ export async function loadConfig(
   // instance disagreement can be refused while they are set (RR-27). They
   // read the environment only, never the config file.
   const withCredentials = opts.credentials ?? true;
-  // N-30: SNPF_PASSWORD_CMD (real environment only) may supply the password.
-  const auth = withCredentials
-    ? await resolveAuthWithCommand(
+  // N-30: a SNPF_*_CMD variable (real environment only) may supply a secret.
+  const { auth, tls, commands } = withCredentials
+    ? await resolveCredentials(
         baseEnv,
         fullEnv,
         opts.envPrefix,
@@ -1864,10 +2184,7 @@ export async function loadConfig(
         opts.runPasswordCommand ?? true,
         warn,
       )
-    : undefined;
-  const tls = withCredentials
-    ? resolveTlsFromEnv(fullEnv, opts.envPrefix, cwd)
-    : undefined;
+    : { commands: [] };
 
   const precedence =
     opts.precedence ?? parsePrecedence(env[ENV.precedence], ENV.precedence);
@@ -1888,7 +2205,7 @@ export async function loadConfig(
     const source =
       sources.instanceUrl === "env"
         ? suppliedEnvName(fullEnv, ENV.instance, opts.envPrefix)
-        : `instanceUrl in ${configPath ? basename(configPath) : "the config file"}`;
+        : `instanceUrl in ${fileOf("instanceUrl")}`;
     const { url, note } = normaliseInstanceUrl(config.instanceUrl, source);
     config.instanceUrl = url;
     if (note) warn(note);
@@ -1900,7 +2217,7 @@ export async function loadConfig(
     config,
     sources.proxy === "env"
       ? suppliedEnvName(fullEnv, ENV.proxy, opts.envPrefix)
-      : `proxy in ${configPath ? basename(configPath) : "the config file"}`,
+      : `proxy in ${fileOf("proxy")}`,
   );
   assertBaselineConfigType(config);
   assertSeverityConfigType(config);
@@ -1949,9 +2266,11 @@ export async function loadConfig(
     auth,
     tls,
     configPath,
+    configFiles: toConfigFiles(chain),
     env: fullEnv,
     limits,
     sources,
+    ...(commands.length > 0 ? { credentialCommands: commands } : {}),
     ...(cache !== undefined ? { cache } : {}),
     ...(concurrency !== undefined ? { concurrency } : {}),
     ...(failOn !== undefined ? { failOn } : {}),

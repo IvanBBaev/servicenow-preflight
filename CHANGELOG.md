@@ -9,6 +9,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Credential commands for every secret** — `SNPF_PASSWORD_CMD` gets
+  siblings: `SNPF_TOKEN_CMD`, `SNPF_API_KEY_CMD`,
+  `SNPF_OAUTH_CLIENT_SECRET_CMD`, `SNPF_OAUTH_REFRESH_TOKEN_CMD`,
+  `SNPF_OAUTH_JWT_KEY_CMD`, `SNPF_OAUTH_JWT_ASSERTION_CMD`,
+  `SNPF_MTLS_PASSPHRASE_CMD` and `SNPF_MFA_TOTP_SECRET_CMD` each name a
+  command that prints the secret its plain variable would hold, so a bearer
+  token, an API key, an OAuth client secret or refresh token, a JWT key or
+  assertion, an mTLS key passphrase and a TOTP seed no longer have to sit in
+  the environment or a file. One table in `src/config.ts` drives all of them,
+  with the rules the password command has: read from the real environment
+  only (in `.env`, or as a config-file key, exit `2` and nothing runs),
+  `SNPF_<ENV>_…_CMD` per instance, `execFile` without a shell, stopped after
+  60 s, exit `2` naming the variable and the status on a failure, and exit
+  `2` when the plain variable is set at the same level. A command runs only
+  when the auth method in use (or, for the passphrase, a client certificate)
+  takes its secret, once per instance: the value stays in memory, so a token
+  acquired again does not start it again. `run --plan` checks the command
+  lines and starts nothing; `list`, `explain`, `demo`, `init`, help,
+  `config validate` and `run --replay` never run one. The printed value is
+  read as the plain variable is (a password and a passphrase keep their
+  spaces, the rest is trimmed); only the PEM key may span lines, and a TOTP
+  seed must be base32. An unexpanded Azure `$(name)` in a command variable
+  counts as unset. A credential-gap message that names a plain variable says
+  which command stands in for it, and `doctor-config` names the command
+  variables in use (`LoadedConfig.credentialCommands` in the library), never
+  a command line or a value. See `docs/auth.md`.
+- **`extends` in the config file: one shared policy for many apps** — a
+  config may name base files, `"extends": "<path>"` or a list of paths. Each
+  is a local JSON file, relative to the file that names it (absolute paths
+  are accepted), and a base may extend further bases. Bases apply in the
+  order listed, then the file itself, and the later file wins: scalars
+  (`instanceUrl`, `scope`, `updateSetId`, `failOn`, `proxy`, `noProxy`,
+  `baseline`) are replaced; `select` is replaced whole, never concatenated,
+  so a repository can narrow a preset; `severity` merges per check name;
+  `options` merges per option key and `checks` per check name and option key,
+  an option's value always being replaced rather than deep-merged. Local
+  files only, on purpose: a URL, a package or module name, `~`, an
+  environment variable or a glob is a usage error (exit `2`) and nothing is
+  fetched or expanded; share a preset as a git submodule, a vendored file or
+  an installed package named by its path under `node_modules/`. A base is
+  never code: a `.js`/`.mjs` base is refused, with `--allow-config-code` too
+  (an opted-in code config may itself extend JSON bases). A missing or
+  unreadable base, invalid JSON, a cycle, a chain deeper than 5 levels or
+  more than 20 files in total are usage errors that name the chain of files.
+  A base is validated like the config file and its problems carry its path:
+  a load-time error stays an error (`Extended config file <path>: …`), and
+  what only warns during `run` in 1.x only warns for a base. A relative
+  `baseline` path in a base resolves from the base's directory; the config
+  file's own keeps resolving from the working directory. `config validate`
+  checks every file of the chain and lists each file's problems under its
+  path, `config migrate` rewrites only the file it is given and keeps its
+  `extends`, the config schema gains the `extends` property, and `doctor`
+  (the `doctor-config` row) and `run --plan` (a new `Config:` line, and
+  `configFiles` in the JSON plan) list every file of the chain in order. The
+  library's `loadConfig` resolves `extends` the same way and returns the
+  files it read as `configFiles`. See
+  [Sharing a config](docs/configuration.md#sharing-a-config-extends).
+
+- **`verify --json`** — `holdshort verify [env] --report <file>` takes
+  `--format pretty|json` and `--json`, like `order`. The JSON document
+  (`schemaVersion: 1`, documented in `docs/cli.md`) carries the tool name and
+  version, the `outcome` (`match`, `mismatch`, `unsealed` or `unreadable`),
+  the instance the report's run recorded, the sealed release (update set or
+  scope), the sealed and the current digest and record counts, and the
+  `reason` when the outcome is not a match. Exit codes are unchanged: `0`
+  match, `1` mismatch, `2` unsealed, `3` unreadable. A value that is not
+  known is `null` (`current` for `unsealed`, `current.digest` for
+  `unreadable`). A report that is not a holdshort report, a malformed seal,
+  another instance and a usage error still exit `2` with the message on
+  stderr and no document. Any other `--format`, and `--output`, are refused.
+- **`run --format release-json`** — the release content summary
+  (`--format release`) as a JSON document for a change-management
+  integration, also through `--output release-json=<path>`:
+  `schemaVersion: 1`, the tool, and per run the verdict line (`gate`, `ok`,
+  counts, `failOn`, the partial-run marker), the coverage counts and the
+  release (records by class and action, deletes, schema changes, data
+  records, custom tables, authors, every record with its authors). It holds
+  the facts the Markdown shows and no others: no payload, no field value, no
+  URL. What the Markdown says it cannot tell is explicit in the data: every
+  section has a `status` (`complete`, `incomplete` or `unknown`) and a
+  `reason`, a list that cannot be known is `null` (deletes and data records
+  in scope mode), a release that could not be read has
+  `status: "unavailable"` and `content: null`, and a partial run has
+  `gate: "unknown"`. An empty list means "none" only next to
+  `"status": "complete"`. Instance text is plain JSON strings, not
+  Markdown-escaped. The format changes neither `ok` nor the exit code, and
+  the `json` report still carries no author name. `holdshort/report`
+  exports `releaseDocument` and `formatReleaseJson` with the document's
+  types.
+- **`options.atfWait`** — how long `atf-run` waits for each ATF suite to
+  settle: a duration such as `"45m"` (the units of `--timeout`), from `2s`
+  to `6h`, per suite. The default is unchanged (15 minutes), so a suite that
+  takes longer can now pass the gate. `--timeout` and `--run-timeout` still
+  cut the check short, and every progress poll counts against
+  `--max-requests`. The option is in the config schema, `config validate`
+  and `explain atf-run`; a value that is not a duration in bounds is a
+  config problem, and a run with one fails `atf-run` before any suite is
+  started. The pending message now names the wait and the option. For
+  library callers, `cicd.runTestSuite(id, { waitMs })` (`SnCicdRunOptions`
+  on `holdshort/http`) sets the wait for one call; the client's
+  `cicdMaxPolls` is unchanged and nothing on the client is reconfigured.
 - **Bitbucket Pipelines and Jenkins templates, and `init --ci bitbucket|jenkins`**
   — `ci/bitbucket/bitbucket-pipelines.yml` runs the pinned CLI in a `node:22`
   step on pushes to `main` and by hand, reads `SNPF_INSTANCE`, `SNPF_USER` and

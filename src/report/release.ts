@@ -56,7 +56,7 @@ export const SCHEMA_CLASSES: readonly string[] = [
 ];
 
 /** A custom table name: global (`u_`) or scoped (`x_<vendor>_<app>_`). */
-const CUSTOM_TABLE = /^(?:u|x)_/;
+export const CUSTOM_TABLE = /^(?:u|x)_/;
 
 const DEFAULT_TITLE = "holdshort";
 

@@ -3,9 +3,10 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute } from "node:path";
 
 /**
- * N-30: the credential helper. `SNPF_PASSWORD_CMD` names a command that
- * prints the basic-auth password (Keychain, 1Password, `pass`, a vault CLI)
- * instead of keeping it in `.env`.
+ * N-30: the credential helper. A `SNPF_*_CMD` variable (`SNPF_PASSWORD_CMD`,
+ * `SNPF_TOKEN_CMD`, …; the list is in `src/config.ts`) names a command that
+ * prints one secret (Keychain, 1Password, `pass`, a vault CLI) instead of
+ * keeping it in `.env` or a plain variable.
  *
  * The command is a repository-independent setting: it is read from the real
  * environment only, and `src/config.ts` refuses it in `.env` or the config
@@ -16,20 +17,17 @@ import { isAbsolute } from "node:path";
  * Errors name the variable and the exit status only.
  */
 
-/** The variable that names the password command. */
-export const PASSWORD_COMMAND = "SNPF_PASSWORD_CMD";
-
-/** How long the command may run before it is stopped (interactive unlocks included). */
-export const PASSWORD_COMMAND_TIMEOUT_MS = 60_000;
+/** How long a command may run before it is stopped (interactive unlocks included). */
+export const SECRET_COMMAND_TIMEOUT_MS = 60_000;
 
 /** The most output accepted from the command. */
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
-/** A failure of the password command; the message names the variable only. */
-export class PasswordCommandError extends Error {
+/** A failure of a credential command; the message names the variable only. */
+export class SecretCommandError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "PasswordCommandError";
+    this.name = "SecretCommandError";
   }
 }
 
@@ -59,7 +57,7 @@ export function splitCommandLine(value: string, label: string): string[] {
     if (ch === "'" || ch === '"') {
       const close = scanQuoted(value, i, ch);
       if (close === undefined) {
-        throw new PasswordCommandError(
+        throw new SecretCommandError(
           `${label} has an unterminated ${ch} quote.`,
         );
       }
@@ -72,7 +70,7 @@ export function splitCommandLine(value: string, label: string): string[] {
   }
   if (inArg) argv.push(current);
   if (argv.length === 0 || argv[0] === "") {
-    throw new PasswordCommandError(`${label} names no program.`);
+    throw new SecretCommandError(`${label} names no program.`);
   }
   return argv;
 }
@@ -122,73 +120,79 @@ export function programProblem(
   return undefined;
 }
 
-/** The program's output as the password: trailing line breaks removed. */
-function passwordOf(stdout: Buffer, label: string): string {
+/**
+ * The program's output as the secret: trailing line breaks removed. More than
+ * one line is refused unless the secret is `multiline` (a PEM key).
+ */
+function secretOf(stdout: Buffer, opts: SecretCommandOptions): string {
+  const { label, noun } = opts;
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(stdout);
   } catch {
-    throw new PasswordCommandError(
-      `${label} printed output that is not UTF-8.`,
-    );
+    throw new SecretCommandError(`${label} printed output that is not UTF-8.`);
   }
   const value = text.replace(/[\r\n]+$/, "");
   if (value.trim() === "") {
-    throw new PasswordCommandError(`${label} printed no password.`);
+    throw new SecretCommandError(`${label} printed no ${noun}.`);
   }
-  if (/[\r\n]/.test(value)) {
+  if (!opts.multiline && /[\r\n]/.test(value)) {
     // A whole entry (`pass show` prints the password, then metadata) is
     // refused rather than guessed at.
-    throw new PasswordCommandError(
-      `${label} printed more than one line; it must print the password only.`,
+    throw new SecretCommandError(
+      `${label} printed more than one line; it must print the ${noun} only.`,
     );
   }
   return value;
 }
 
 /**
- * The argv of the password command `value`, checked without starting it: a
- * {@link PasswordCommandError} when it does not parse or names a program that
+ * The argv of the credential command `value`, checked without starting it: a
+ * {@link SecretCommandError} when it does not parse or names a program that
  * may not be run (see {@link programProblem}).
  */
-export function parsePasswordCommand(
+export function parseSecretCommand(
   value: string,
   label: string,
 ): [string, ...string[]] {
   const argv = splitCommandLine(value, label) as [string, ...string[]];
   const problem = programProblem(argv[0]);
-  if (problem) throw new PasswordCommandError(`${label} ${problem}.`);
+  if (problem) throw new SecretCommandError(`${label} ${problem}.`);
   return argv;
 }
 
-/** Options for {@link runPasswordCommand}. */
-export interface PasswordCommandOptions {
+/** Options for {@link runSecretCommand}. */
+export interface SecretCommandOptions {
   /** The variable name, for messages (e.g. `SNPF_DEV_PASSWORD_CMD`). */
   label: string;
+  /** What the command prints, for messages (`password`, `token`, …). */
+  noun: string;
+  /** Accept output of several lines (a PEM key). Default `false`. */
+  multiline?: boolean;
   /** The environment the command runs with: the real one, never `.env`. */
   env: NodeJS.ProcessEnv;
-  /** Default {@link PASSWORD_COMMAND_TIMEOUT_MS}. */
+  /** Default {@link SECRET_COMMAND_TIMEOUT_MS}. */
   timeoutMs?: number;
 }
 
 /**
- * Run the password command `value` and resolve to the password it prints.
- * Rejects with a {@link PasswordCommandError} — naming `opts.label` and the
+ * Run the credential command `value` and resolve to the secret it prints.
+ * Rejects with a {@link SecretCommandError} — naming `opts.label` and the
  * exit status or error code, never the command, its arguments or its output
  * — when the program cannot start, exits non-zero or on a signal, runs past
  * the timeout (it is then killed), prints more than 64 KiB, prints nothing
- * but whitespace, or prints more than one line.
+ * but whitespace, or prints more than one line (unless `opts.multiline`).
  *
  * The working directory is the user's home directory, not the project: on
  * Windows a bare program name is looked up in the working directory first.
  */
-export async function runPasswordCommand(
+export async function runSecretCommand(
   value: string,
-  opts: PasswordCommandOptions,
+  opts: SecretCommandOptions,
 ): Promise<string> {
-  const { label } = opts;
-  const [program, ...args] = parsePasswordCommand(value, label);
-  const timeoutMs = opts.timeoutMs ?? PASSWORD_COMMAND_TIMEOUT_MS;
+  const { label, noun } = opts;
+  const [program, ...args] = parseSecretCommand(value, label);
+  const timeoutMs = opts.timeoutMs ?? SECRET_COMMAND_TIMEOUT_MS;
 
   return await new Promise<string>((resolve, reject) => {
     let settled = false;
@@ -214,16 +218,16 @@ export async function runPasswordCommand(
         (err, stdout) => {
           settle(() => {
             if (err) {
-              reject(failure(err, label));
+              reject(failure(err, label, noun));
               return;
             }
             try {
-              resolve(passwordOf(stdout, label));
+              resolve(secretOf(stdout, opts));
             } catch (e) {
               reject(
                 e instanceof Error
                   ? e
-                  : new PasswordCommandError(`${label} failed.`),
+                  : new SecretCommandError(`${label} failed.`),
               );
             }
           });
@@ -231,7 +235,7 @@ export async function runPasswordCommand(
       );
     } catch (err) {
       // A synchronous spawn failure (EINVAL for an argument Node refuses).
-      reject(failure(err as { code?: unknown }, label));
+      reject(failure(err as { code?: unknown }, label, noun));
       return;
     }
     // The command gets no input: a helper that reads stdin sees EOF rather
@@ -247,7 +251,7 @@ export async function runPasswordCommand(
         child.stdout?.destroy();
         child.stderr?.destroy();
         reject(
-          new PasswordCommandError(
+          new SecretCommandError(
             `${label} did not finish within ${Math.ceil(timeoutMs / 1000)} s and was stopped.`,
           ),
         );
@@ -263,34 +267,35 @@ export async function runPasswordCommand(
 function failure(
   err: { code?: unknown; signal?: NodeJS.Signals | null },
   label: string,
-): PasswordCommandError {
+  noun: string,
+): SecretCommandError {
   const code: unknown = err.code;
   if (typeof code === "number") {
-    return new PasswordCommandError(
+    return new SecretCommandError(
       `${label} exited with status ${code}; its output is not shown.`,
     );
   }
   if (err.signal) {
-    return new PasswordCommandError(
+    return new SecretCommandError(
       `${label} was stopped by ${err.signal}; its output is not shown.`,
     );
   }
   if (code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
-    return new PasswordCommandError(
-      `${label} printed more than ${MAX_OUTPUT_BYTES / 1024} KiB; it must print the password only.`,
+    return new SecretCommandError(
+      `${label} printed more than ${MAX_OUTPUT_BYTES / 1024} KiB; it must print the ${noun} only.`,
     );
   }
   if (code === "ENOENT") {
-    return new PasswordCommandError(
+    return new SecretCommandError(
       `${label} could not be started: the program was not found (ENOENT).`,
     );
   }
   if (code === "EACCES") {
-    return new PasswordCommandError(
+    return new SecretCommandError(
       `${label} could not be started: the program is not executable (EACCES).`,
     );
   }
-  return new PasswordCommandError(
+  return new SecretCommandError(
     `${label} could not be started (${typeof code === "string" ? code : "unknown error"}).`,
   );
 }

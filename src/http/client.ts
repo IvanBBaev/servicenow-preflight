@@ -215,14 +215,27 @@ export interface CicdPollBudget {
   intervalMs: number;
 }
 
+/** Per-call options of {@link SnCicd.runTestSuite}. */
+export interface SnCicdRunOptions extends SnCallOptions {
+  /**
+   * How long this call waits for the run to settle, in milliseconds, in
+   * place of the client's `cicdMaxPolls`: the run is polled
+   * `ceil(waitMs / cicdPollIntervalMs)` times (at least once). It applies to
+   * this call only; the client's own budget is unchanged. With a poll
+   * interval of 0 there is no time to divide, so `cicdMaxPolls` applies.
+   */
+  waitMs?: number;
+}
+
 export interface SnCicd {
   /** Run an ATF test suite by `sys_id` and resolve to its status/results. */
   runTestSuite(
     suiteSysId: string,
-    opts?: SnCallOptions,
+    opts?: SnCicdRunOptions,
   ): Promise<CicdTestSuiteResult>;
   /**
-   * The poll budget `runTestSuite` applies, so a pending verdict can quote it.
+   * The poll budget `runTestSuite` applies when the call names no `waitMs`,
+   * so a pending verdict can quote it.
    * Set by the real client; a fake may omit it.
    */
   readonly pollBudget?: CicdPollBudget;
@@ -2403,10 +2416,11 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
   async function pollCicdRun(
     payload: unknown,
     signal: AbortSignal | undefined,
+    polls: number,
   ): Promise<unknown> {
     let current = payload;
     let consecutiveErrors = 0;
-    for (let attempt = 0; attempt < maxPolls; attempt++) {
+    for (let attempt = 0; attempt < polls; attempt++) {
       if (CICD_TERMINAL.has(cicdStatus(current))) return current;
       const url = cicdProgressUrl(current);
       if (!url) return current;
@@ -2437,6 +2451,22 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
       current = unwrapResult(res.body) ?? current;
     }
     return current;
+  }
+
+  /**
+   * The polls one `runTestSuite` call makes: the client's `cicdMaxPolls`, or
+   * the call's own `waitMs` divided by the poll interval (rounded up, at
+   * least one). Computed per call, so one call's wait never reaches another.
+   */
+  function pollsFor(waitMs: number | undefined): number {
+    if (waitMs === undefined) return maxPolls;
+    if (typeof waitMs !== "number" || !Number.isFinite(waitMs) || waitMs <= 0) {
+      throw new SnError(
+        "cicd.runTestSuite: waitMs must be a positive number of milliseconds.",
+      );
+    }
+    if (pollIntervalMs <= 0) return maxPolls;
+    return Math.max(1, Math.ceil(waitMs / pollIntervalMs));
   }
 
   /** Distil a settled CI/CD payload into the {@link CicdTestSuiteResult}. */
@@ -2620,15 +2650,21 @@ export function createSnClient(cfg: SnClientConfig): SnClient {
     cicd: {
       async runTestSuite(
         suiteSysId: string,
-        opts?: SnCallOptions,
+        opts?: SnCicdRunOptions,
       ): Promise<CicdTestSuiteResult> {
+        // Checked before the kickoff, so an invalid wait starts no suite.
+        const polls = pollsFor(opts?.waitMs);
         // Kick off the (asynchronous) suite run, then poll its progress link
         // until the run reaches a terminal state before reading the result.
         const res = await requestOk("POST", `/api/sn_cicd/testsuite/run`, {
           query: { test_suite_sys_id: suiteSysId },
           signal: opts?.signal,
         });
-        const settled = await pollCicdRun(unwrapResult(res.body), opts?.signal);
+        const settled = await pollCicdRun(
+          unwrapResult(res.body),
+          opts?.signal,
+          polls,
+        );
         return normalizeCicdRun(settled);
       },
       pollBudget: { maxPolls, intervalMs: pollIntervalMs },

@@ -633,7 +633,7 @@
     },
     {
       flag: "--format <fmt>",
-      desc: "pretty (default), json, junit, sarif, markdown, html, github, azure, gitlab, sonar, release (run only).",
+      desc: "pretty (default), json, junit, sarif, markdown, html, github, azure, gitlab, sonar, release and release-json (run only).",
     },
     { flag: "--json / -h", desc: "Shorthand for --format json / show help." },
     {

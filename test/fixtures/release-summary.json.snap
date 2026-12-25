@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 1,
+  "tool": {
+    "name": "holdshort",
+    "version": "9.9.9"
+  },
+  "generatedAt": "2026-12-01T10:00:00.000Z",
+  "runs": [
+    {
+      "instance": null,
+      "verdict": {
+        "gate": "passed",
+        "ok": true,
+        "failOn": "fail",
+        "summary": {
+          "pass": 1,
+          "warn": 1,
+          "fail": 0,
+          "error": 0
+        },
+        "partial": false,
+        "partialReasons": [],
+        "partialNote": null
+      },
+      "coverage": null,
+      "release": {
+        "status": "complete",
+        "reason": null,
+        "source": "update set",
+        "target": "0123456789abcdef0123456789abcdef",
+        "sets": 2,
+        "content": {
+          "records": 10,
+          "byClass": {
+            "status": "complete",
+            "reason": null,
+            "classes": [
+              {
+                "class": "sys_db_object",
+                "records": 3,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 3
+                  }
+                ]
+              },
+              {
+                "class": "sys_script",
+                "records": 2,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  },
+                  {
+                    "action": "DELETE",
+                    "records": 1
+                  }
+                ]
+              },
+              {
+                "class": "sys_dictionary",
+                "records": 1,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  }
+                ]
+              },
+              {
+                "class": "sys_hub_flow",
+                "records": 1,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  }
+                ]
+              },
+              {
+                "class": "sys_user",
+                "records": 1,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  }
+                ]
+              },
+              {
+                "class": "sys_user_has_role",
+                "records": 1,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  }
+                ]
+              },
+              {
+                "class": null,
+                "records": 1,
+                "actions": [
+                  {
+                    "action": "INSERT_OR_UPDATE",
+                    "records": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "deletes": {
+            "status": "complete",
+            "reason": null,
+            "records": [
+              {
+                "class": "sys_script",
+                "record": "sys_script_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "name": "Old rule",
+                "action": "DELETE",
+                "deletedBy": "carol"
+              }
+            ]
+          },
+          "schemaChanges": {
+            "status": "complete",
+            "reason": null,
+            "records": [
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_77777777777777777777777777777777",
+                "name": "Custom table",
+                "action": "INSERT_OR_UPDATE"
+              },
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_88888888888888888888888888888888",
+                "name": "Incident",
+                "action": "INSERT_OR_UPDATE"
+              },
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_cccccccccccccccccccccccccccccccc",
+                "name": "Gone table",
+                "action": "INSERT_OR_UPDATE"
+              },
+              {
+                "class": "sys_dictionary",
+                "record": "sys_dictionary_u_custom_table_u_size",
+                "name": "u_custom_table.u_size",
+                "action": "INSERT_OR_UPDATE"
+              }
+            ]
+          },
+          "dataRecords": {
+            "status": "incomplete",
+            "reason": "1 record(s) of a class whose super_class chain could not be traced to sys_metadata may be data; 1 record(s) could not be classified (no sys_db_object table matches the name) and may be data",
+            "records": [
+              {
+                "class": "sys_user",
+                "record": "sys_user_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "name": "Jane | Doe",
+                "action": "INSERT_OR_UPDATE",
+                "access": null
+              },
+              {
+                "class": "sys_user_has_role",
+                "record": "sys_user_has_role_dddddddddddddddddddddddddddddddd",
+                "name": "admin",
+                "action": "INSERT_OR_UPDATE",
+                "access": "grants"
+              }
+            ],
+            "untraced": {
+              "records": 1,
+              "classes": [
+                "sys_hub_flow"
+              ]
+            },
+            "unclassified": {
+              "records": 1
+            }
+          },
+          "customTables": {
+            "status": "incomplete",
+            "reason": "1 table definition(s) could not be resolved to a table name (the sys_db_object row is gone or not readable) and may define a custom table",
+            "definitions": 3,
+            "custom": [
+              {
+                "table": "u_custom_table",
+                "name": "Custom table",
+                "action": "INSERT_OR_UPDATE"
+              }
+            ],
+            "other": [
+              "incident"
+            ],
+            "unresolved": [
+              "sys_db_object_cccccccccccccccccccccccccccccccc"
+            ],
+            "newOnTarget": "unknown",
+            "newOnTargetReason": "a table definition travels both when a table is created and when it is changed, so the release does not tell which tables are new on the target"
+          },
+          "authors": {
+            "status": "complete",
+            "reason": null,
+            "authors": [
+              {
+                "author": "alice",
+                "created": 8,
+                "lastUpdated": 6
+              },
+              {
+                "author": "@org/team",
+                "created": 1,
+                "lastUpdated": 0
+              },
+              {
+                "author": "bob",
+                "created": 0,
+                "lastUpdated": 1
+              },
+              {
+                "author": "carol",
+                "created": 0,
+                "lastUpdated": 1
+              },
+              {
+                "author": "mallory|x`y",
+                "created": 0,
+                "lastUpdated": 1
+              },
+              {
+                "author": null,
+                "created": 1,
+                "lastUpdated": 1
+              }
+            ]
+          },
+          "artifacts": {
+            "status": "complete",
+            "reason": null,
+            "records": [
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_77777777777777777777777777777777",
+                "name": "Custom table",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "alice"
+              },
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_88888888888888888888888888888888",
+                "name": "Incident",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "alice"
+              },
+              {
+                "class": "sys_db_object",
+                "record": "sys_db_object_cccccccccccccccccccccccccccccccc",
+                "name": "Gone table",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "alice"
+              },
+              {
+                "class": "sys_dictionary",
+                "record": "sys_dictionary_u_custom_table_u_size",
+                "name": "u_custom_table.u_size",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "alice"
+              },
+              {
+                "class": "sys_hub_flow",
+                "record": "sys_hub_flow_ffffffffffffffffffffffffffffffff",
+                "name": "A flow",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "alice"
+              },
+              {
+                "class": "sys_script",
+                "record": "sys_script_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "name": "Set priority [click](https://evil.example) *now*",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "bob"
+              },
+              {
+                "class": "sys_script",
+                "record": "sys_script_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "name": "Old rule",
+                "action": "DELETE",
+                "createdBy": "alice",
+                "updatedBy": "carol"
+              },
+              {
+                "class": "sys_user",
+                "record": "sys_user_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "name": "Jane | Doe",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "alice",
+                "updatedBy": "mallory|x`y"
+              },
+              {
+                "class": "sys_user_has_role",
+                "record": "sys_user_has_role_dddddddddddddddddddddddddddddddd",
+                "name": "admin",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": "@org/team",
+                "updatedBy": "alice"
+              },
+              {
+                "class": null,
+                "record": "weird name",
+                "name": "",
+                "action": "INSERT_OR_UPDATE",
+                "createdBy": null,
+                "updatedBy": null
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

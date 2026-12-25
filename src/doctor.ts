@@ -55,10 +55,14 @@ export interface DoctorOptions {
   instanceSource?: InstanceSource;
   /** The config file that was loaded, if any. */
   configPath?: string;
+  /** The files the config file extends, in the order they apply. */
+  configBases?: readonly string[];
   /** Registry instance name, when the target came from the registry. */
   instance?: string;
   /** Credential env namespace (`DEV` → `SNPF_DEV_*` before `SNPF_*`). */
   envPrefix?: string;
+  /** The `SNPF_*_CMD` variables whose command supplied a secret (names only). */
+  credentialCommands?: readonly string[];
   /** Explicit proxy settings (config file / `SNPF_PROXY`). */
   proxy?: string;
   noProxy?: string;
@@ -209,16 +213,20 @@ function configRow(opts: DoctorOptions): Check {
       const prefix = opts.envPrefix
         ? `SNPF_${opts.envPrefix}_* then SNPF_*`
         : "SNPF_*";
+      const commands = opts.credentialCommands ?? [];
       const credentials = ctx.auth
         ? `${ctx.auth.kind} credentials from the environment (${prefix})`
         : `no header credentials in the environment (${prefix})`;
       const parts = [
         opts.instance ? `registry instance "${opts.instance}"` : undefined,
         opts.configPath
-          ? `config file ${opts.configPath}`
+          ? `config file ${opts.configPath}${extending(opts.configBases)}`
           : "no config file (defaults apply)",
         credentials,
         ctx.tls ? "a client certificate (mTLS)" : undefined,
+        commands.length > 0
+          ? `${commands.join(", ")} read from ${commands.length === 1 ? "a command" : "commands"}`
+          : undefined,
       ].filter((p): p is string => p !== undefined);
       if (!ctx.instanceUrl) {
         return row(
@@ -237,6 +245,12 @@ function configRow(opts: DoctorOptions): Check {
       );
     },
   };
+}
+
+/** The bases a config file extends, as a clause after its path. */
+function extending(bases: readonly string[] | undefined): string {
+  if (!bases || bases.length === 0) return "";
+  return `, extending ${bases.join(", ")} (applied first${bases.length > 1 ? ", in that order" : ""})`;
 }
 
 function origin(url: string): string {

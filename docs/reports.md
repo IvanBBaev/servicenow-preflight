@@ -77,6 +77,9 @@ Selected with `--format` (or `--json`):
   verdict, then the records by class and action, the deletes, the schema
   changes, the data records, the custom table definitions and who authored
   each record. See [Release content summary](#release-content-summary).
+- **`release-json`** _(`run` only)_ — the same release content as a JSON
+  document for a change-management integration. See
+  [Release content as JSON](#release-content-as-json).
 
 `gitlab` and `sonar` list one issue per non-`pass` finding, like `sarif`,
 plus a row-level issue when no finding carries the row's verdict or the
@@ -329,7 +332,8 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
 A run with an update set or a scope also writes `report.seal` into the JSON
 report: a digest of the release as the gate saw it, for
 [`holdshort verify`](cli.md#verify-a-gated-release-verify) to compare against
-just before the commit.
+just before the commit (`verify --json` prints the outcome and both digests
+as a [document](cli.md#verify---json)).
 
 ```json
 "seal": {
@@ -417,10 +421,10 @@ npx holdshort run prod --update-set <sys_id> --output release=release.md
   instance and are escaped like the `markdown` cells (links, images,
   emphasis, `|`, HTML and `@` mentions are neutralised).
 - **Only when asked for:** the content is read after the checks only when
-  `release` is the `--format` or an `--output` format, so other runs make no
+  `release` or `release-json` is the `--format` or an `--output` format, so other runs make no
   extra request. It never adds a result row and never changes `ok` or the
   exit code. It is never attached to the report, so author names appear in
-  this format only, not in `json`, `sarif`, the other formats or the
+  these two formats only, not in `json`, `sarif`, the other formats or the
   `--trace` file. A `--record` recording stores the release read with
   `sys_created_by` / `sys_updated_by` pseudonymised (unless `--record-raw`).
 - **`--all`:** a roll-up of the verdicts (`**dev** ✅ · **prod** ❌`), then
@@ -433,10 +437,139 @@ npx holdshort run prod --update-set <sys_id> --output release=release.md
   when the scope has table definitions, `sys_db_object`. The payload is
   never requested. An author field hidden by a field ACL shows as
   _unknown_.
-- **Markdown only:** there is no JSON variant. The `json` format already
-  carries the verdict, the coverage summary and the seal, and keeping author
-  names out of it keeps them out of every machine-readable artifact; library
-  callers get the structured content from `readReleaseContent`.
+- **As data:** `--format release-json` is the same content as a JSON
+  document; see [Release content as JSON](#release-content-as-json). The
+  `json` report itself still carries no release content and no author name.
+
+### Release content as JSON
+
+`--format release-json` (or `--output release-json=<file>`) writes the
+release content summary as one JSON document, so a change-management
+integration can attach it to a Change Request or evaluate it. It holds the
+facts the Markdown shows and no others (no payload, no field value, no
+instance URL), is read under the same conditions, and like `release` it
+never changes `ok` or the exit code.
+
+```sh
+npx holdshort run prod --update-set <sys_id> --output release-json=release.json
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": { "name": "holdshort", "version": "1.0.0" },
+  "generatedAt": "2026-12-01T10:00:00.000Z",
+  "runs": [
+    {
+      "instance": "prod",
+      "verdict": {
+        "gate": "passed",
+        "ok": true,
+        "failOn": "fail",
+        "summary": { "pass": 41, "warn": 2, "fail": 0, "error": 0 },
+        "partial": false,
+        "partialReasons": [],
+        "partialNote": null
+      },
+      "coverage": {
+        "source": "update set",
+        "complete": true,
+        "note": null,
+        "records": 12,
+        "examinedRecords": 12,
+        "notExaminedRecords": 0,
+        "notExaminedTypes": 0,
+        "unclassified": 0
+      },
+      "release": {
+        "status": "complete",
+        "reason": null,
+        "source": "update set",
+        "target": "<sys_id>",
+        "sets": 2,
+        "content": {
+          "records": 12,
+          "byClass": { "status": "complete", "reason": null, "classes": [] },
+          "deletes": { "status": "complete", "reason": null, "records": [] },
+          "schemaChanges": {
+            "status": "complete",
+            "reason": null,
+            "records": []
+          },
+          "dataRecords": {
+            "status": "complete",
+            "reason": null,
+            "records": [],
+            "untraced": { "records": 0, "classes": [] },
+            "unclassified": { "records": 0 }
+          },
+          "customTables": {
+            "status": "complete",
+            "reason": null,
+            "definitions": 0,
+            "custom": [],
+            "other": [],
+            "unresolved": [],
+            "newOnTarget": "unknown",
+            "newOnTargetReason": "a table definition travels both when a table is created and when it is changed, so the release does not tell which tables are new on the target"
+          },
+          "authors": { "status": "complete", "reason": null, "authors": [] },
+          "artifacts": { "status": "complete", "reason": null, "records": [] }
+        }
+      }
+    }
+  ]
+}
+```
+
+- **`runs`** has one entry per instance, also for a single run; `instance`
+  is the registry name, or `null` for an `--instance` run. Under `--replay`
+  each run carries a `replay` object (`dir`, `recordedAt`), as in the `json`
+  report.
+- **`verdict`** is the Markdown's verdict line: `ok` is the report's own
+  `ok`, `summary` its counts and `failOn` the threshold. `gate` is
+  `"passed"` or `"failed"`, and `"unknown"` for a
+  [partial run](#partial-runs), whose `ok` says only how the checks that ran
+  ended; `partialReasons` and `partialNote` say why.
+- **`coverage`** holds the counts of the [coverage summary](#coverage-summary).
+  It is `null` when the run recorded none, which does not mean every record
+  was examined; `complete: false` comes with a `note`.
+- **`release.status`** says how much was read: `complete`; `incomplete`
+  (`content` holds only the records that could be read); `unavailable`
+  (nothing could be read, the run stopped, the budget was spent or no
+  instance URL resolved: `content` is `null`, which does not mean the
+  release is empty); `none` (the run named no update set and no scope).
+  `reason` is `null` only for `complete`. `sets` is the update set plus the
+  sets batched under it, `null` in scope mode.
+- **Every section** of `content` has its own `status` and `reason`:
+  `complete` (the list is the whole truth), `incomplete` (more may exist)
+  or `unknown` (it cannot be told; the list is `null`). An empty list means
+  "none" only next to `"status": "complete"`. After an incomplete read every
+  section is `incomplete`. In addition:
+  - `deletes` and `dataRecords` are `unknown` with `records: null` in scope
+    mode: a scope lists the application files that exist.
+  - `dataRecords` is `incomplete` when a record's class could not be traced
+    to `sys_metadata` (`untraced`) or matched to a table (`unclassified`):
+    those records may be data.
+  - `customTables` is `incomplete` when a table definition resolves to no
+    table name (`unresolved`): it may define a custom table. `newOnTarget`
+    is always `"unknown"`.
+- **Records** carry `class` (`null` when unclassified), `record` (the
+  record key), `name` (the display name, `""` when the instance has none)
+  and `action` (`sys_update_xml.action`; `""` when empty, `null` in scope
+  mode). `deletes` adds `deletedBy`, `dataRecords` adds `access` (`"grants"`
+  or `"revokes"` for a role or group grant, else `null`), `artifacts` adds
+  `createdBy` and `updatedBy`. `byClass.classes` counts `records` per class
+  and per `action` (`actions` is `null` in scope mode). An author name that
+  is empty or hidden by a field ACL is `null`.
+- **Instance text is not escaped for Markdown here:** display names, author
+  names and record keys are JSON strings with their original characters
+  (control characters as `\uXXXX` escapes, as in the `json` report). Escape
+  them for wherever you render them.
+- **Author names** are in this document as they are in the Markdown one;
+  keep the file where the change record's readers may see them.
+- **Library:** `releaseDocument(runs, { version })` and `formatReleaseJson`
+  on `holdshort/report` build the same document from `readReleaseContent`.
 
 ## Partial runs
 

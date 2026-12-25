@@ -90,6 +90,21 @@ export {
   type ReleaseRun,
 } from "../report/release.js";
 export {
+  formatReleaseJson,
+  RELEASE_SCHEMA_VERSION,
+  releaseDocument,
+  type ReleaseContentJson,
+  type ReleaseCoverageJson,
+  type ReleaseDocument,
+  type ReleaseDocumentOptions,
+  type ReleaseDocumentRun,
+  type ReleaseJson,
+  type ReleaseListStatus,
+  type ReleaseRecordJson,
+  type ReleaseSectionJson,
+  type ReleaseVerdictJson,
+} from "../report/release-json.js";
+export {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
 } from "../report/github.js";

@@ -741,7 +741,14 @@ test("CLI: verify usage errors, a report without a seal and a scope run", async 
     const file = join(dir, "gate.json");
     for (const [args, message] of [
       [["verify", "-i", instance.url], /verify needs the gate's JSON report/],
-      [["verify", "--report", file, "--json"], /takes no --format/],
+      [
+        ["verify", "--report", file, "--format", "sarif"],
+        /verify supports --format pretty or json, not sarif/,
+      ],
+      [
+        ["verify", "--report", file, "--json", "--output", "json=v.json"],
+        /--fail-on \/ --output apply to run and drift only, not verify/,
+      ],
       [
         ["verify", "--report", file, "--update-set", SET],
         /--update-set applies to run only/,
@@ -876,5 +883,168 @@ test("CLI: an --all report is verified one named instance at a time", async () =
     rmSync(dir, { recursive: true, force: true });
     await dev.stop();
     await prod.stop();
+  }
+});
+
+// --- verify --json ------------------------------------------------------------
+
+test("CLI: verify --json prints each outcome as a document, exit codes unchanged", async () => {
+  const instance = await startInstance(releaseRows());
+  const dir = mkdtempSync(join(tmpdir(), "snpf-seal-json-"));
+  const verify = (file, extra = ["--json"]) =>
+    runCli(["verify", "-i", instance.url, "--report", file, ...extra], {
+      cwd: dir,
+    });
+  try {
+    const res = await gate(instance, dir);
+    const sealedDigest = JSON.parse(res.stdout).runs[0].report.seal.digest;
+    const file = join(dir, "gate.json");
+    writeFileSync(file, res.stdout);
+
+    // match: exit 0.
+    const ok = await verify(file);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(ok.stderr, "");
+    const match = JSON.parse(ok.stdout);
+    assert.deepEqual(Object.keys(match), [
+      "schemaVersion",
+      "tool",
+      "outcome",
+      "instance",
+      "release",
+      "sealed",
+      "current",
+      "reason",
+    ]);
+    assert.equal(match.schemaVersion, 1);
+    assert.equal(match.tool.name, "holdshort");
+    assert.match(match.tool.version, /^\d+\.\d+\.\d+/);
+    assert.equal(match.outcome, "match");
+    assert.deepEqual(match.instance, { url: instance.url, name: null });
+    assert.deepEqual(match.release, { source: "update set", target: SET });
+    assert.deepEqual(match.sealed, {
+      algorithm: SEAL_ALGORITHM,
+      digest: sealedDigest,
+      records: 2,
+      sets: 1,
+    });
+    assert.deepEqual(match.current, match.sealed);
+    assert.equal(match.reason, null);
+    // --format json is the same document.
+    assert.equal((await verify(file, ["--format", "json"])).stdout, ok.stdout);
+
+    // mismatch: exit 1, both digests.
+    const before = instance.state.tables.sys_update_xml;
+    instance.state.tables.sys_update_xml = before.slice(1);
+    const changed = await verify(file);
+    assert.equal(changed.status, 1, changed.stderr);
+    assert.equal(changed.stderr, "");
+    const mismatch = JSON.parse(changed.stdout);
+    assert.equal(mismatch.outcome, "mismatch");
+    assert.equal(mismatch.sealed.digest, sealedDigest);
+    assert.match(mismatch.current.digest, DIGEST);
+    assert.notEqual(mismatch.current.digest, sealedDigest);
+    assert.equal(mismatch.sealed.records, 2);
+    assert.equal(mismatch.current.records, 1);
+    assert.match(mismatch.reason, /changed after the gate/);
+    instance.state.tables.sys_update_xml = before;
+
+    // unreadable: exit 3, no current digest, the read's note as the reason.
+    instance.state.total.sys_update_xml = 5;
+    const trimmed = await verify(file);
+    assert.equal(trimmed.status, 3, trimmed.stderr);
+    assert.equal(trimmed.stderr, "");
+    const unreadable = JSON.parse(trimmed.stdout);
+    assert.equal(unreadable.outcome, "unreadable");
+    assert.equal(unreadable.sealed.digest, sealedDigest);
+    assert.equal(unreadable.current.digest, null);
+    assert.equal(unreadable.current.records, 2);
+    assert.match(unreadable.reason, /ACL-trimmed on sys_update_xml/);
+
+    // unsealed: the run could not seal the release; exit 2, no request made.
+    const partial = await gate(instance, dir);
+    writeFileSync(file, partial.stdout);
+    delete instance.state.total.sys_update_xml;
+    const requests = instance.state.requests;
+    const incomplete = await verify(file);
+    assert.equal(incomplete.status, 2, incomplete.stderr);
+    assert.equal(instance.state.requests, requests);
+    const unsealed = JSON.parse(incomplete.stdout);
+    assert.equal(unsealed.outcome, "unsealed");
+    assert.deepEqual(unsealed.instance, { url: instance.url, name: null });
+    assert.deepEqual(unsealed.release, { source: "update set", target: SET });
+    assert.equal(unsealed.sealed.digest, null);
+    assert.equal(unsealed.current, null);
+    assert.match(unsealed.reason, /seal of update set \w+ is incomplete/);
+    // Pretty mode is as before: one line on stderr, nothing on stdout.
+    const pretty = await verify(file, []);
+    assert.equal(pretty.status, 2);
+    assert.equal(pretty.stdout, "");
+    assert.match(pretty.stderr, /seal of update set \w+ is incomplete/);
+
+    // unsealed: a report with no seal at all names no release.
+    const bare = await runCli(
+      [
+        "run",
+        "-i",
+        instance.url,
+        "--only",
+        "instance-url-configured",
+        "--json",
+      ],
+      { cwd: dir },
+    );
+    writeFileSync(file, bare.stdout);
+    const none = await verify(file);
+    assert.equal(none.status, 2, none.stderr);
+    const noSeal = JSON.parse(none.stdout);
+    assert.equal(noSeal.outcome, "unsealed");
+    assert.equal(noSeal.release, null);
+    assert.equal(noSeal.sealed, null);
+    assert.equal(noSeal.current, null);
+    assert.match(noSeal.reason, /The report has no seal/);
+
+    // A report that is no holdshort report stays a usage error: no document.
+    writeFileSync(file, "{}");
+    const junk = await verify(file);
+    assert.equal(junk.status, 2);
+    assert.equal(junk.stdout, "");
+    assert.match(junk.stderr, /not a holdshort JSON report/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await instance.stop();
+  }
+});
+
+test("CLI: verify --json carries the report's instance name and escapes hostile text", async () => {
+  const instance = await startInstance(releaseRows());
+  const dir = mkdtempSync(join(tmpdir(), "snpf-seal-json-"));
+  try {
+    const res = await gate(instance, dir);
+    const env = JSON.parse(res.stdout);
+    const file = join(dir, "gate.json");
+    env.runs[0].instance = "prod";
+    writeFileSync(file, JSON.stringify(env));
+    const named = await runCli(
+      ["verify", "-i", instance.url, "--report", file, "--json"],
+      { cwd: dir },
+    );
+    assert.equal(named.status, 0, named.stderr);
+    assert.equal(JSON.parse(named.stdout).instance.name, "prod");
+
+    // A name that is not a plain word is never echoed, in either mode.
+    env.runs[0].instance = "\u001b[31mprod\n::error::x";
+    writeFileSync(file, JSON.stringify(env));
+    const hostile = await runCli(
+      ["verify", "-i", instance.url, "--report", file, "--json"],
+      { cwd: dir },
+    );
+    assert.equal(hostile.status, 0, hostile.stderr);
+    assert.equal(JSON.parse(hostile.stdout).instance.name, null);
+    assert.equal(hostile.stdout.includes("\u001b"), false);
+    assert.equal(hostile.stdout.includes("::error::"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await instance.stop();
   }
 });

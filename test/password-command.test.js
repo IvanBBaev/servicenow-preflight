@@ -1,109 +1,34 @@
-// N-30: SNPF_PASSWORD_CMD, the credential helper. The helpers are small node
-// scripts run as `"<node>" "<script>" <mode>`, so the suite runs the same on
-// Windows: no shell, no .cmd shims, no POSIX tools.
+// N-30: SNPF_PASSWORD_CMD, the credential helper for the password. The other
+// secrets, and every rule they share, are in credential-commands.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadConfig, UsageError } from "../build/config.js";
-import { programProblem, splitCommandLine } from "../build/password-command.js";
+import { programProblem, splitCommandLine } from "../build/secret-command.js";
+import {
+  BIN,
+  HELPER,
+  HELPERS,
+  cleanEnv,
+  cli,
+  cmd,
+  load,
+  marker,
+  project,
+  refusal,
+  removeHelpers,
+} from "./helpers/secret-command.js";
 
-const BIN = fileURLToPath(
-  new URL("../bin/servicenow-preflight.cjs", import.meta.url),
-);
 const REPLAY = fileURLToPath(
   new URL("./fixtures/replay-sample", import.meta.url),
 );
 
-const HELPERS = mkdtempSync(join(tmpdir(), "snpf-n30-helpers-"));
-const HELPER = join(HELPERS, "helper.mjs");
-writeFileSync(
-  HELPER,
-  `import { writeFileSync } from "node:fs";
-const [mode, arg] = process.argv.slice(2);
-switch (mode) {
-  case "ok":
-    process.stdout.write(" fake pass value\\r\\n");
-    break;
-  case "fail":
-    process.stdout.write("LEAKED-STDOUT");
-    process.stderr.write("LEAKED-STDERR");
-    process.exit(3);
-    break;
-  case "sleep":
-    setTimeout(() => {}, 120000);
-    break;
-  case "empty":
-    process.stdout.write("\\n");
-    break;
-  case "lines":
-    process.stdout.write("fake-pass\\nlogin: someone\\n");
-    break;
-  case "marker":
-    writeFileSync(arg, "ran");
-    process.stdout.write("marker-pass\\n");
-    break;
-}
-`,
-);
-test.after(() => rmSync(HELPERS, { recursive: true, force: true }));
-
-/** The command line that runs the helper in `mode`. */
-function cmd(mode, arg) {
-  const parts = [process.execPath, HELPER, mode, ...(arg ? [arg] : [])];
-  return parts.map((p) => `"${p}"`).join(" ");
-}
-
-/** A fresh project directory; `files` maps names to contents. */
-function project(files = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "snpf-n30-"));
-  for (const [name, text] of Object.entries(files)) {
-    writeFileSync(join(dir, name), text);
-  }
-  return dir;
-}
-
-async function load(env, { files, ...opts } = {}) {
-  const dir = project(files);
-  const warnings = [];
-  try {
-    const loaded = await loadConfig(dir, {
-      env,
-      onWarning: (m) => warnings.push(m),
-      ...opts,
-    });
-    return { loaded, warnings };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-async function refusal(env, opts) {
-  try {
-    await load(env, opts);
-  } catch (err) {
-    assert.ok(err instanceof UsageError, String(err));
-    return err.message;
-  }
-  assert.fail("expected a UsageError");
-}
-
-/** A marker path the helper writes when it runs, and a check it did not. */
-function marker() {
-  const path = join(HELPERS, `marker-${Math.random().toString(36).slice(2)}`);
-  return {
-    path,
-    assertNotRun(label) {
-      assert.ok(!existsSync(path), `${label}: the password command ran`);
-    },
-  };
-}
+test.after(removeHelpers);
 
 // --- argv splitting and the program rule --------------------------------------
 
@@ -365,19 +290,6 @@ test("the command is not run when the auth method needs no password", async () =
 
 // --- the CLI ----------------------------------------------------------------
 
-function cli(args, env, cwd) {
-  const clean = { ...process.env };
-  for (const key of Object.keys(clean)) {
-    if (key.startsWith("SNPF_")) delete clean[key];
-  }
-  return spawnSync(process.execPath, [BIN, ...args], {
-    cwd,
-    env: { ...clean, ...env },
-    encoding: "utf8",
-    timeout: 120_000,
-  });
-}
-
 test("CLI: a failing command is exit 2 and its output and command line never show", () => {
   const dir = project();
   try {
@@ -465,10 +377,7 @@ test("CLI: the command's password is what the instance receives", async () => {
   await once(server, "listening");
   const dir = project();
   try {
-    const clean = { ...process.env };
-    for (const key of Object.keys(clean)) {
-      if (key.startsWith("SNPF_")) delete clean[key];
-    }
+    const clean = cleanEnv();
     const child = spawn(
       process.execPath,
       [

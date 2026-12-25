@@ -14,6 +14,7 @@ import {
   loadConfig,
   parseSwitch,
   readConfigFile,
+  readConfigFiles,
   UsageError,
 } from "./config.js";
 import {
@@ -102,13 +103,30 @@ async function validate(
   allowCode: boolean,
 ): Promise<void> {
   const raw = await readConfigFile(path, { allowCode });
-  const issues = validateConfig(raw, checks);
-  if (issues.length > 0) {
+  // `extends`: every file of the chain is validated, bases first, and each
+  // file's problems are listed under its own path.
+  const files = await readConfigFiles(path, raw);
+  const bases = files
+    .slice(0, -1)
+    .map((file) => relative(cwd, file.path) || file.path);
+  let problems = 0;
+  let filesWithProblems = 0;
+  for (const [index, file] of files.entries()) {
+    const issues = validateConfig(file.config, checks);
+    const name = bases[index] ?? shown;
     for (const issue of issues) {
-      process.stderr.write(`${shown}: ${describeIssue(issue)}\n`);
+      process.stderr.write(`${name}: ${describeIssue(issue)}\n`);
     }
+    problems += issues.length;
+    if (issues.length > 0) filesWithProblems += 1;
+  }
+  if (problems > 0) {
     throw new UsageError(
-      `${shown}: ${issues.length} problem${issues.length === 1 ? "" : "s"} found.`,
+      `${shown}: ${problems} problem${problems === 1 ? "" : "s"} found${
+        bases.length > 0
+          ? ` in ${filesWithProblems} file${filesWithProblems === 1 ? "" : "s"}`
+          : ""
+      }.`,
     );
   }
   // The load-time guards the schema cannot express (query-injection-safe
@@ -120,7 +138,9 @@ async function validate(
     credentials: false,
     allowConfigCode: allowCode,
   });
-  process.stdout.write(`${shown}: valid.\n`);
+  process.stdout.write(
+    `${shown}: valid${bases.length > 0 ? ` (with ${bases.join(", ")})` : ""}.\n`,
+  );
 }
 
 async function migrate(

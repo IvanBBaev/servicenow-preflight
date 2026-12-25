@@ -33,6 +33,35 @@ export class SealReportError extends Error {
   }
 }
 
+/** What a report without a usable seal still says about its release. */
+export interface UnsealedDetail {
+  source: ReleaseSeal["source"];
+  target: string;
+  records: number;
+  sets?: number;
+}
+
+/**
+ * A holdshort report whose run carries no seal `verify` can compare: no seal
+ * at all, an incomplete one, one without a valid digest or of an unknown
+ * algorithm, or a partial run. `verify --json` reports it as the `unsealed`
+ * outcome. `detail`, `url` and `instance` are set only from fields that
+ * passed the same checks a sealed run's fields pass.
+ */
+export class UnsealedReportError extends SealReportError {
+  /** The release the seal names, when the seal got that far. */
+  detail?: UnsealedDetail;
+  /** The run's instance origin, when it records a valid one. */
+  url?: string;
+  /** The run's registry instance name, when it is a printable one. */
+  instance?: string;
+  constructor(message: string, detail?: UnsealedDetail) {
+    super(message);
+    this.name = "UnsealedReportError";
+    if (detail !== undefined) this.detail = detail;
+  }
+}
+
 /** What `verify` takes from a report: one run's origin, name and seal. */
 export interface SealedRun {
   /** The run's instance origin (`https://host`). */
@@ -65,14 +94,14 @@ export function printable(name: unknown): string | undefined {
  */
 function checkSeal(raw: unknown): ReleaseSeal {
   if (raw === undefined) {
-    throw new SealReportError(
+    throw new UnsealedReportError(
       "The report has no seal: its run had no update set or scope, or it was written by a holdshort release without seals. Run the gate again with --update-set or --scope and --format json.",
     );
   }
   if (!isRecord(raw))
     throw new SealReportError("The report's seal is not an object.");
   if (raw.algorithm !== SEAL_ALGORITHM) {
-    throw new SealReportError(
+    throw new UnsealedReportError(
       `The report's seal uses an unknown algorithm; this holdshort verifies ${SEAL_ALGORITHM} seals.`,
     );
   }
@@ -96,14 +125,22 @@ function checkSeal(raw: unknown): ReleaseSeal {
   if (!isCount(raw.records) || (raw.sets !== undefined && !isCount(raw.sets))) {
     throw new SealReportError("The report's seal has invalid record counts.");
   }
+  const detail: UnsealedDetail = {
+    source,
+    target,
+    records: raw.records,
+    ...(raw.sets !== undefined ? { sets: raw.sets } : {}),
+  };
   if (raw.complete !== true) {
-    throw new SealReportError(
+    throw new UnsealedReportError(
       `The report's seal of ${source} ${target} is incomplete: the run could not read the release in full, so there is nothing to compare (seal.note in the report says why).`,
+      detail,
     );
   }
   if (typeof raw.digest !== "string" || !DIGEST.test(raw.digest)) {
-    throw new SealReportError(
+    throw new UnsealedReportError(
       "The report's seal has no valid digest (64 lower-case hex digits).",
+      detail,
     );
   }
   return {
@@ -291,13 +328,23 @@ export function parseSealedRun(
   }
   // N-31 / N-29: a partial run did not gate the release in full. Its seal is
   // incomplete already; the marker is refused too, so neither alone decides.
-  if (run.report.partial !== undefined) {
-    throw new SealReportError(
-      "The report is of a partial run (--rerun-failed or a spent --max-requests budget): it did not gate the release in full, so there is nothing to verify. Verify the report of a full run.",
-    );
-  }
-  const seal = checkSeal(run.report.seal);
   const url = runOrigin(run);
+  let seal: ReleaseSeal;
+  try {
+    if (run.report.partial !== undefined) {
+      throw new UnsealedReportError(
+        "The report is of a partial run (--rerun-failed or a spent --max-requests budget): it did not gate the release in full, so there is nothing to verify. Verify the report of a full run.",
+      );
+    }
+    seal = checkSeal(run.report.seal);
+  } catch (err) {
+    if (err instanceof UnsealedReportError) {
+      const shown = printable(run.instance);
+      if (url !== undefined) err.url = url;
+      if (shown !== undefined) err.instance = shown;
+    }
+    throw err;
+  }
   if (url === undefined) {
     throw new SealReportError(
       "The report's run names no instance URL, so it cannot be matched to the instance to verify.",

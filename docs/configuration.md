@@ -39,6 +39,7 @@ especially in CI on pull requests from forks.
 
 | Field         | Type                                     | Used by                                                                                                                                                                                                                                                                     |
 | ------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extends`     | `string \| string[]`                     | Base config files this one builds on: local JSON files, relative to this file (see [Sharing a config](#sharing-a-config-extends)).                                                                                                                                          |
 | `instanceUrl` | `string`                                 | Target instance (CLI `--instance` overrides).                                                                                                                                                                                                                               |
 | `scope`       | `string`                                 | Every check whose **Needs** column in [the checks table](checks.md) names `scope`, and `update-set-collisions` when no update set is given.                                                                                                                                 |
 | `updateSetId` | `string` (sys_id)                        | `update-set-state`, `update-set-data-records`; also focuses `remote-set-preview` on that set's retrieved copy.                                                                                                                                                              |
@@ -105,6 +106,33 @@ days warns; `{}` takes the default of 30, and `{ "days": 0 }` warns only on
 certificates that have already expired. A value that is not an object, or a
 `days` that is not a whole number of at least 0, warns and verifies nothing.
 
+### ATF wait
+
+`atf-run` starts each configured suite and waits for it to settle. The wait
+is `options.atfWait` (or only for that check, `checks["atf-run"].atfWait`):
+a duration with a unit, such as `"45m"`, `"90s"` or `"1.5h"`. The default
+is `15m`; the shortest wait is `2s` (one progress poll, made every 2
+seconds) and the longest `6h`.
+
+```json
+{
+  "checks": { "atf-run": { "atfSuites": ["<suite_sys_id>"], "atfWait": "45m" } }
+}
+```
+
+- **Per suite.** Suites run one after another and each gets the whole wait,
+  so three suites with `"45m"` may take up to 2 h 15 min.
+- **Still pending after the wait** fails the check (nothing was verified),
+  or warns with `options.atfPending: "warn"`.
+- **`--timeout` and `--run-timeout` still win.** A wait longer than either
+  is cut by it, with the usual timed-out row: raise them along with the
+  wait. No `--timeout` is set by default.
+- **`--max-requests` still counts every poll:** a 45-minute wait is up to
+  1350 requests per suite.
+- **An invalid value** (not a duration, or outside 2s–6h) is a
+  `config validate` problem; a run with it fails `atf-run` before any suite
+  is started, rather than guess a wait.
+
 ### ATF validation steps
 
 `atf-test-quality` judges the suites `atf-run` runs; with none configured it
@@ -143,7 +171,8 @@ accepts only the options that check declares; checks that take no options
 accept any keys.
 
 - `holdshort config schema` prints the schema (`--out <file>` writes it instead).
-- `holdshort config validate` checks the discovered (or `--config`) file and lists
+- `holdshort config validate` checks the discovered (or `--config`) file, and
+  every file it [extends](#sharing-a-config-extends), and lists
   every problem with its path and a did-you-mean hint, for example
   `options.langauges: unknown key (did you mean languages?)`. Exit `0` when
   valid, `2` otherwise. It also applies the load-time guards (such as safe
@@ -157,6 +186,149 @@ accept any keys.
 
 A normal `run` does not fail on these problems in 1.x: it prints each one to
 stderr once as `holdshort: config warning: …` and carries on.
+
+## Sharing a config: `extends`
+
+An organisation usually wants one policy (severity overrides, per-check
+options, the checks to skip, `failOn`) for many app repositories. A config
+file can build on one or more base files:
+
+```json
+{
+  "extends": "./policy/holdshort-base.json",
+  "scope": "x_acme_app"
+}
+```
+
+`extends` is a path, or a list of paths, to **local JSON files**. A relative
+path is taken from the directory of the file that names it (not from the
+working directory); an absolute path is used as it is. A base may itself carry
+`extends`. The files are applied in order: a file's bases first, in the order
+listed, then the file itself, and **the later file wins**.
+
+Local files only, on purpose, so that what a run loads is exactly what a
+reviewer can read in the repository:
+
+- No URL (`https://…`, `file://…`), no package or module name (`acme-preset`,
+  `@acme/preset`), no `~`, no environment variable (`$VAR`, `${VAR}`,
+  `%VAR%`) and no glob (`*`, `?`). Each is a usage error (exit `2`) saying
+  that only local JSON files are supported; nothing is fetched, resolved or
+  expanded. Every entry must end in `.json`.
+- To share a preset across repositories, put the file into each of them: a
+  **git submodule**, a **vendored copy**, or an **installed package named by
+  its file path**, for example
+  `"extends": "./node_modules/@acme/holdshort-policy/preflight.json"`.
+- A base is **never code**. A `.js`/`.mjs`/`.cjs` (or `.ts`) base is refused,
+  with `--allow-config-code` too: a base that runs code would run code that is
+  not in the config file under review. The config file itself may still be an
+  opted-in `.js`/`.mjs`; the object it exports may carry `extends`, with the
+  same rules (JSON bases only, relative to that file).
+
+### What a later file does to an earlier one
+
+| Key                                                                             | Rule                                                                                                                      |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `instanceUrl`, `scope`, `updateSetId`, `failOn`, `proxy`, `noProxy`, `baseline` | Replaced by the later file.                                                                                               |
+| `select`                                                                        | Replaced **whole**: the `only` and `skip` lists are never concatenated or merged, so a repository can narrow a preset.    |
+| `severity`                                                                      | Merged per check name; the later file wins for a check both name.                                                         |
+| `options`                                                                       | Merged per option key. The option's value is replaced, not deep-merged (the rule `checks.<name>` over `options` has too). |
+| `checks`                                                                        | Merged per check name and, within a check, per option key (the value is again replaced, not deep-merged).                 |
+| `extends`, `$schema`                                                            | Not inherited: `extends` is resolved away, and a base's `$schema` is dropped.                                             |
+| any other key                                                                   | Replaced by the later file (and reported as an unknown key, as it is in a single file).                                   |
+
+A worked example, with a base shared by every app:
+
+```json
+{
+  "failOn": "warn",
+  "select": { "skip": ["atf-run", "mobile-menu-hygiene"] },
+  "severity": { "table-namespace": "fail", "cors-rules": "warn" },
+  "options": {
+    "languages": ["de", "fr"],
+    "publicPages": { "allow": ["status.do"] }
+  },
+  "checks": {
+    "certificate-expiry": { "certificateExpiry": { "days": 30 } }
+  }
+}
+```
+
+and an app's `preflight.config.json` on top of it:
+
+```json
+{
+  "extends": "./policy/holdshort-base.json",
+  "scope": "x_acme_app",
+  "select": { "skip": ["atf-run"] },
+  "severity": { "cors-rules": "off" },
+  "options": { "publicPages": { "allow": ["x_acme_app_status.do"] } },
+  "checks": {
+    "certificate-expiry": { "certificateExpiry": { "days": 14 } },
+    "i18n-completeness": { "languages": ["de"] }
+  }
+}
+```
+
+The run uses:
+
+```json
+{
+  "failOn": "warn",
+  "scope": "x_acme_app",
+  "select": { "skip": ["atf-run"] },
+  "severity": { "table-namespace": "fail", "cors-rules": "off" },
+  "options": {
+    "languages": ["de", "fr"],
+    "publicPages": { "allow": ["x_acme_app_status.do"] }
+  },
+  "checks": {
+    "certificate-expiry": { "certificateExpiry": { "days": 14 } },
+    "i18n-completeness": { "languages": ["de"] }
+  }
+}
+```
+
+`mobile-menu-hygiene` runs again (the app's `select` replaced the base's), and
+`status.do` is no longer allowed (the app's `publicPages` replaced the base's
+value). Command-line flags and the environment sit above the merged result
+exactly as they sit above a single file; credentials, `.env` and their
+precedence are not touched by `extends`.
+
+### What a base may set
+
+A base is a local, reviewed file, so it may set every key, including the ones
+that decide where credentials go and what is accepted: `instanceUrl`, `proxy`,
+`noProxy` and `baseline`. A relative `baseline` path **in a base** is resolved
+from the base file's directory, so a shared file never points into whatever
+directory the run starts in. The config file's own `baseline` path keeps the
+rule it always had: relative to the working directory.
+
+### Limits and errors
+
+Each of these is a usage error (exit `2`) that names the chain of files
+(`Extends chain: <config file> -> <base> -> …`), raised before any credential
+is resolved or any request is made:
+
+- a base that does not exist, cannot be read, is not valid JSON or is not a
+  JSON object;
+- an `extends` value that is not a non-empty path string or a list of them;
+- a cycle (a file that extends itself, or `A -> B -> A`);
+- a chain deeper than 5 levels below the config file, or more than 20 files
+  in total (a base reached by two routes is read and applied once per route).
+
+A base is held to the same rules as the config file, no stricter and no
+looser. What is a usage error in the config file (a mistyped value such as a
+numeric `scope`, a `scope` with query operators, a key that looks like a
+credential) is one in a base, reported as `Extended config file <path>: …`.
+What only warns during a `run` in 1.x (an unknown key, a wrong option type)
+only warns for a base, as `holdshort: config warning: <path>: …`.
+
+`config validate` validates every file of the chain and lists each file's
+problems under its own path. `config migrate` rewrites only the file it is
+given: it keeps that file's `extends` and neither reads nor inlines the bases
+(run it on a base to migrate the base). `doctor` (the `doctor-config` row) and
+`run --plan` (the `Config:` line, `configFiles` in the JSON plan) list every
+file of the chain.
 
 ## Severity policy
 

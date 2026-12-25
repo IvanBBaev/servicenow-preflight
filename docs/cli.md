@@ -60,7 +60,7 @@ Both `--flag value` and `--flag=value` forms are accepted.
 | `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                                   |
 | `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                                      |
 | `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                                      |
-| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `html`, `github`, `azure`, `gitlab`, `sonar`, `release` (`run`); `list`/`explain`/`order`: `pretty`/`json` ([see](reports.md))         |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `html`, `github`, `azure`, `gitlab`, `sonar`, `release`, `release-json` (`run`); `list`/`explain`/`order`/`verify`: `pretty`/`json`    |
 | `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                                       |
 | `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                                    |
 | `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                                      |
@@ -174,8 +174,67 @@ holdshort verify prod --report gate.json && commit-the-update-set
   `ok`) separately. The payload itself is never read; a change is seen
   through `sys_updated_on`, `sys_mod_count` and, when the instance fills
   it, `payload_hash`.
-- `verify` prints one line and takes no `--format`; it refuses the
-  run-only options (`--only`, `--replay`, `--update-set`, …).
+- `verify` prints one line; `--format json` (or `--json`) prints a document
+  instead, described below. It refuses the run-only options (`--only`,
+  `--replay`, `--update-set`, …) and `--output`.
+
+### `verify --json`
+
+```bash
+holdshort verify prod --report gate.json --json
+```
+
+The exit code is the same as without `--json`; the document on stdout says
+why. `outcome` is one of four values, each with one exit code:
+
+| `outcome`    | Exit | Meaning                                                                                                    |
+| ------------ | ---- | ---------------------------------------------------------------------------------------------------------- |
+| `match`      | `0`  | The release reads exactly as it did when it was sealed.                                                    |
+| `mismatch`   | `1`  | It changed after the gate.                                                                                 |
+| `unsealed`   | `2`  | The report is a holdshort report, but its run has no seal to compare (see below). No request was made.     |
+| `unreadable` | `3`  | The release cannot be read in full now; `current.digest` is `null` and `reason` says what the read lacked. |
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": { "name": "holdshort", "version": "1.0.0" },
+  "outcome": "mismatch",
+  "instance": { "url": "https://prod.service-now.com", "name": "prod" },
+  "release": { "source": "update set", "target": "<sys_id>" },
+  "sealed": {
+    "algorithm": "holdshort-seal-v1",
+    "digest": "<64 hex>",
+    "records": 12,
+    "sets": 2
+  },
+  "current": {
+    "algorithm": "holdshort-seal-v1",
+    "digest": "<64 hex>",
+    "records": 13,
+    "sets": 2
+  },
+  "reason": "update set <sys_id> changed after the gate: run the gate again before deploying it"
+}
+```
+
+- `instance` is what the report's run recorded: its origin and, for a
+  registry run, its name (`null` otherwise, and for a name that is not a
+  plain word). It never chooses where `verify` connects.
+- `release` is the sealed update set or scope (`source` is `"update set"` or
+  `"scope"`). `sealed` is the report's seal and `current` the release as read
+  now: the digest, the record count and, for an update set, `sets` (the set
+  plus the sets batched under it).
+- `reason` is `null` for a `match` and a sentence otherwise.
+- A value that is not known is `null`, never a guess: `current` is `null`
+  for `unsealed` (nothing was read), `current.digest` is `null` for
+  `unreadable`, `sealed.digest` is `null` for an incomplete seal, and
+  `release` and `sealed` are `null` when the report carries no seal at all.
+- `unsealed` covers a run without an update set or scope, a seal the run
+  could not complete (`seal.complete: false`), a seal without a valid digest
+  or of an unknown algorithm, and a [partial run](reports.md#partial-runs).
+- Every other exit `2` (a file that is not a holdshort report, a malformed
+  seal, a report for another instance, a usage error) prints no document:
+  stdout is empty and the message is on stderr, as without `--json`.
 
 ## Plan the commit order: `order`
 
@@ -429,7 +488,9 @@ report folds three or more such skips into one line naming the fix.
 `run --plan` prints what the run would do and stops: no client is built and
 no request is sent. It resolves the configuration, the registry entry, the
 selection and the severity policy as the run would (a config error is still
-exit `2`), then lists every check as **runs**, **skips** (a run input it needs,
+exit `2`), names the config file and every file it
+[extends](configuration.md#sharing-a-config-extends) (`Config: …`;
+`configFiles` in the JSON plan, bases first), then lists every check as **runs**, **skips** (a run input it needs,
 such as a scope, an update set or `options.requiredApps`, is not set, so it
 reads nothing and returns its skip row instead of a verdict) or **not selected** (`--only`,
 `--skip`, the config's `select`, or a severity of `off`), with the reason. For

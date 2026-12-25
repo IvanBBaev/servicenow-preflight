@@ -138,19 +138,20 @@ docs site.
 | `3`   | The tool could not run (network, unreadable file, crash), or `--max-requests` ran out.      |
 | `130` | Interrupted with Ctrl-C; the report of what ran is still printed.                           |
 
-| `--format` | Output                                                             |
-| ---------- | ------------------------------------------------------------------ |
-| `pretty`   | Human-readable lines and a summary (default).                      |
-| `json`     | A versioned envelope, the same shape for one instance and `--all`. |
-| `junit`    | JUnit XML, one test case per check.                                |
-| `sarif`    | SARIF 2.1.0 for code scanning, one result per finding.             |
-| `markdown` | A table for a pull-request comment.                                |
-| `html`     | One self-contained file for a browser or a change request.         |
-| `github`   | GitHub Actions annotations.                                        |
-| `azure`    | Azure Pipelines `##vso[task.logissue]` lines.                      |
-| `gitlab`   | GitLab Code Quality JSON for the merge-request Reports tab.        |
-| `sonar`    | SonarQube generic issue import (`rules` + `issues`, 10.3+).        |
-| `release`  | What the release contains, for a change advisory board (`run`).    |
+| `--format`     | Output                                                             |
+| -------------- | ------------------------------------------------------------------ |
+| `pretty`       | Human-readable lines and a summary (default).                      |
+| `json`         | A versioned envelope, the same shape for one instance and `--all`. |
+| `junit`        | JUnit XML, one test case per check.                                |
+| `sarif`        | SARIF 2.1.0 for code scanning, one result per finding.             |
+| `markdown`     | A table for a pull-request comment.                                |
+| `html`         | One self-contained file for a browser or a change request.         |
+| `github`       | GitHub Actions annotations.                                        |
+| `azure`        | Azure Pipelines `##vso[task.logissue]` lines.                      |
+| `gitlab`       | GitLab Code Quality JSON for the merge-request Reports tab.        |
+| `sonar`        | SonarQube generic issue import (`rules` + `issues`, 10.3+).        |
+| `release`      | What the release contains, for a change advisory board (`run`).    |
+| `release-json` | The same release content as a JSON document (`run`).               |
 
 `--output <format>=<path>` (repeatable) writes more formats in the same run. Details:
 [exit codes](docs/checks.md), [report formats](docs/reports.md).
@@ -233,7 +234,7 @@ Custom checks, subpath exports, cancellation and the gate verdict are in
 | [Checks](docs/checks.md)                   | Every check, its inputs and verdicts; statuses and exit codes.       |
 | [CLI](docs/cli.md)                         | Subcommands, flags, `init`, performance, diagnostics, record/replay. |
 | [Credentials & auth](docs/auth.md)         | The auth methods, 401/403 troubleshooting, `doctor`, proxies.        |
-| [Configuration](docs/configuration.md)     | The config file, validation, severity policy, `--fail-on`, baseline. |
+| [Configuration](docs/configuration.md)     | Config file, `extends`, validation, severity, `--fail-on`, baseline. |
 | [Multi-instance](docs/multi-instance.md)   | The instance registry, `sync`, `drift` and the promote gate.         |
 | [Report formats](docs/reports.md)          | Every `--format`, the JSON envelope.                                 |
 | [CI integration](docs/ci.md)               | GitHub Action, GitLab, Azure, Bitbucket, Jenkins, plain `npx`.       |

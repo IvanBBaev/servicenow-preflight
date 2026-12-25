@@ -82,8 +82,15 @@ export function buildConfigSchema(checks: readonly Check[]): ObjectSchema {
     severity[check.name] = o.optional(o.enumOf(["fail", "warn", "off"]));
   }
   const nameList = o.array(o.string());
+  const basePath = o.string({ nonEmpty: true });
   return o.object(
     {
+      extends: o.optional(
+        o.union([basePath, o.array(basePath)], {
+          description:
+            "Base config files to build on: a path or a list of paths to local JSON files, relative to this file. Applied in order, then this file on top. No URL, package name, ~, environment variable or glob.",
+        }),
+      ),
       instanceUrl: o.optional(
         o.string({
           format: FORMATS.instanceUrl,
