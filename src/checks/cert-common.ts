@@ -20,6 +20,7 @@ import {
   SnHttpError,
   SnNetworkError,
   SnReplayMissError,
+  SnTruncationError,
   type SnClient,
   type TableQueryResult,
 } from "../http/client.js";
@@ -199,6 +200,7 @@ export function missingTableResult(
  * `error`: the check verified nothing, so the run fails, the row is counted in
  * its own bucket and no baseline or severity policy can demote it (OD-12). A
  * missing table is the exception — see {@link missingTableResult}.
+ * A read cut at the row cap is an `error` too.
  * Anything else — including an {@link EncodedQueryError} from the
  * injection-safe query builders — fails closed as `fail`. `subject` names
  * what was being inspected so the message stays actionable per check.
@@ -227,6 +229,13 @@ export function errorResult(
     return result(
       "error",
       `Could not read the tables behind ${subject} (HTTP ${err.status}): ${err.message}`,
+    );
+  }
+  // A read that hit the row cap verified nothing, like a failed read.
+  if (err instanceof SnTruncationError) {
+    return result(
+      "error",
+      `Could not read all of the records behind ${subject}: the read stopped at the ${String(err.cap)}-row cap.`,
     );
   }
   const message = err instanceof Error ? err.message : String(err);
