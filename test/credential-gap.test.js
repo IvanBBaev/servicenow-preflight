@@ -9,7 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveAuthFromEnv, resolveTlsFromEnv } from "../build/config.js";
+import {
+  loadConfig,
+  resolveAuthFromEnv,
+  resolveTlsFromEnv,
+} from "../build/config.js";
 import { reportOf } from "./helpers/json-report.js";
 
 const BIN = fileURLToPath(
@@ -242,6 +246,67 @@ test("CLI: CI=false does not mask another CI variable", () => {
   });
   assert.equal(res.status, 2, res.stderr);
   assert.match(res.stderr, /and TF_BUILD is set/);
+});
+
+const AZURE_UNSET = { SNPF_USER: "$(SNPF_USER)", SNPF_PASS: "$(SnowPass)" };
+
+test("CLI: unexpanded Azure variables in credentials count as unset", () => {
+  const both = runCli(["run", "-i", URL_, ...ONLY], {
+    TF_BUILD: "True",
+    ...AZURE_UNSET,
+  });
+  assert.equal(both.status, 2, both.stderr);
+  assert.match(both.stderr, /SNPF_USER, SNPF_PASS hold an unexpanded Azure/);
+  assert.match(both.stderr, /No credentials resolved/);
+
+  // The same for a password command: unset, not a program to start.
+  const helper = runCli(["run", "-i", URL_, ...ONLY], {
+    TF_BUILD: "True",
+    SNPF_USER: "svc",
+    SNPF_PASSWORD_CMD: "$(PasswordCmd)",
+  });
+  assert.equal(helper.status, 2, helper.stderr);
+  assert.match(helper.stderr, /SNPF_USER is set but SNPF_PASS is not/);
+
+  const half = runCli(["run", "-i", URL_, ...ONLY], {
+    TF_BUILD: "True",
+    ...AZURE_UNSET,
+    SNPF_USER: "svc",
+  });
+  assert.equal(half.status, 2, half.stderr);
+  assert.match(half.stderr, /SNPF_USER is set but SNPF_PASS is not/);
+});
+
+test("loadConfig: only credentials, and only under Azure, drop an unexpanded macro", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "snpf-azure-"));
+  try {
+    const env = { ...AZURE_UNSET };
+    const outside = await loadConfig(dir, { env, dotenv: false });
+    assert.equal(outside.auth?.kind, "basic");
+
+    const inside = await loadConfig(dir, {
+      env: { ...env, TF_BUILD: "True" },
+      dotenv: false,
+    });
+    assert.equal(inside.auth, undefined);
+    // An unexpanded scope is refused, never read as "no scope".
+    await assert.rejects(
+      loadConfig(dir, {
+        env: { TF_BUILD: "True", SNPF_SCOPE: "$(SNPF_SCOPE)" },
+        dotenv: false,
+      }),
+      /SNPF_SCOPE/,
+    );
+
+    // A password that only contains such text is a real password.
+    const real = await loadConfig(dir, {
+      env: { TF_BUILD: "True", SNPF_USER: "svc", SNPF_PASS: "a$(b)c" },
+      dotenv: false,
+    });
+    assert.equal(real.auth?.kind, "basic");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("CLI: CI variables set to empty, 0 or false count as not CI", () => {

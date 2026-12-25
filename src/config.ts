@@ -477,6 +477,37 @@ export function ciVariable(env: NodeJS.ProcessEnv): string | undefined {
   });
 }
 
+/** The credential variables, in any instance namespace. */
+const CREDENTIAL_KEY =
+  /^SNPF_(?:[A-Z0-9_]+_)?(?:USER|PASS|PASSWORD_CMD|TOKEN|API_KEY|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET|OAUTH_REFRESH_TOKEN|OAUTH_JWT_(?:KEY|KID|SUB|AUD|ISS|ASSERTION)|MTLS_(?:CERT|KEY|PASSPHRASE)|MFA_(?:TOTP_SECRET|CODE))$/;
+
+/** An Azure Pipelines macro that was not expanded: `$(name)`. */
+const AZURE_MACRO = /^\$\([A-Za-z_][\w.-]*\)$/;
+
+/**
+ * Azure Pipelines passes an undefined variable on as the literal `$(name)`.
+ * In a credential variable that text would be sent to the instance as a login,
+ * so under Azure (`TF_BUILD`) it counts as unset and the missing-credential
+ * rules apply. Only credentials: an unexpanded scope or update set must keep
+ * failing, not turn into a skipped check.
+ */
+function withoutAzureMacros(
+  env: NodeJS.ProcessEnv,
+  warn: (message: string) => void,
+): NodeJS.ProcessEnv {
+  if (!env.TF_BUILD?.trim()) return env;
+  const unexpanded = Object.keys(env).filter(
+    (key) => CREDENTIAL_KEY.test(key) && AZURE_MACRO.test(env[key] ?? ""),
+  );
+  if (unexpanded.length === 0) return env;
+  const out: NodeJS.ProcessEnv = { ...env };
+  for (const key of unexpanded) delete out[key];
+  warn(
+    `${unexpanded.join(", ")} ${unexpanded.length === 1 ? "holds" : "hold"} an unexpanded Azure Pipelines variable and ${unexpanded.length === 1 ? "counts" : "count"} as unset. Define the pipeline variable, or fix its name in the env: mapping.`,
+  );
+  return out;
+}
+
 /**
  * RR-27 (SEC-3): the `.env` keys that decide where credentials go or how the
  * target is trusted — the instance, the token endpoint, the proxy and its
@@ -1780,8 +1811,8 @@ export async function loadConfig(
   // never into `process.env`, so several loads in one process (library
   // embedders, MCP hosts) cannot leak credentials into each other.
   const useDotEnv = opts.dotenv ?? !opts.skipDotEnv;
-  const baseEnv = opts.env ?? process.env;
   const warn = opts.onWarning ?? (() => {});
+  const baseEnv = withoutAzureMacros(opts.env ?? process.env, warn);
   // RR-27: CI is read from the real environment only — a `.env` cannot
   // switch the CI rules off (or on).
   const dotenv = useDotEnv ? await readDotEnv(cwd) : undefined;
