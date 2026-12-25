@@ -494,10 +494,13 @@ export function deprecatedApisCheck(families: FamilyPatterns = {}): Check {
  * Deprecated and scope-unavailable API calls in in-scope scripts.
  *
  * Server sources (business rules, Script Includes, UI Action scripts,
- * scheduled jobs, scripted REST operations, transform maps and scripts) are
+ * scheduled jobs, scripted REST operations, transform maps and scripts,
+ * Service Portal widgets, fix scripts, script actions, inbound email actions
+ * and UI Page processing scripts) are
  * scanned for `Packages.` / `Packages[` — direct Java calls, not available in
  * scoped apps.
- * Client sources (client scripts, UI Scripts, UI Policy scripts and UI Action
+ * Client sources (client scripts, UI Scripts, UI Policy scripts, UI Action
+ * client scripts, widget client scripts and link functions, and UI Page
  * client scripts) are scanned for synchronous GlideAjax (`getXMLWait(`), a
  * callback-less `g_form.getReference(…)` (synchronous; certification rule
  * 4.7) and the server-only `gs.hasRole` (use `g_user.hasRole`). Comment lines

@@ -96,11 +96,14 @@ function result(status: CheckStatus, message: string): CheckResult {
  * Certification rule 2.8 (`ci/certification/CHECKLIST.md`) — High/Medium: no
  * client-side `eval()` and no unvalidated `GlideScopedEvaluator` sources.
  *
- * Client sources (client scripts, UI Scripts, UI Policy scripts and UI Action
+ * Client sources (client scripts, UI Scripts, UI Policy scripts, UI Action
+ * client scripts, widget client scripts and link functions, and UI Page
  * client scripts) are scanned for `eval(`, `new Function(` and
  * `new GlideRecord(` (client GlideRecord is forbidden in scoped apps). Server
  * sources (business rules, Script Includes, UI Action scripts, scheduled
- * jobs, scripted REST operations, transform maps and scripts) are scanned for
+ * jobs, scripted REST operations, transform maps and scripts,
+ * Service Portal widgets, fix scripts, script actions, inbound email actions
+ * and UI Page processing scripts) are scanned for
  * `evaluateScript` in a script that also uses `GlideScopedEvaluator` (on any
  * line). Client sources also flag a string passed to `setTimeout` /
  * `setInterval`; a member call such as `scope.$eval(` is not `eval`. Comments
