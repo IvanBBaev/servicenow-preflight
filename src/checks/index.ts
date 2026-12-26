@@ -58,6 +58,10 @@ import { getrefrecordGuard } from "./getrefrecord-guard.js";
 import { dotwalkSysId } from "./dotwalk-sys-id.js";
 import { syncOutboundRest } from "./sync-outbound-rest.js";
 import { gliderecordSecure } from "./gliderecord-secure.js";
+import { jellyEscaping } from "./jelly-escaping.js";
+import { jellyEvaluate } from "./jelly-evaluate.js";
+import { externalSri } from "./external-sri.js";
+import { tabnabbing } from "./tabnabbing.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -118,6 +122,10 @@ export { getrefrecordGuard } from "./getrefrecord-guard.js";
 export { dotwalkSysId } from "./dotwalk-sys-id.js";
 export { syncOutboundRest } from "./sync-outbound-rest.js";
 export { gliderecordSecure } from "./gliderecord-secure.js";
+export { jellyEscaping } from "./jelly-escaping.js";
+export { jellyEvaluate } from "./jelly-evaluate.js";
+export { externalSri } from "./external-sri.js";
+export { tabnabbing } from "./tabnabbing.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -260,4 +268,8 @@ export const defaultChecks: Check[] = [
   dotwalkSysId,
   syncOutboundRest,
   gliderecordSecure,
+  jellyEscaping,
+  jellyEvaluate,
+  externalSri,
+  tabnabbing,
 ];

@@ -1,8 +1,10 @@
 /**
- * The shared shape of an advisory script check that judges whole script
- * bodies (`unchecked-get`, `getrefrecord-guard`, `dotwalk-sys-id`,
- * `sync-outbound-rest`, `gliderecord-secure`): resolve the scope, scan the
- * sources with one body rule, and word the verdict the same way everywhere.
+ * The shared shape of an advisory check that judges whole script bodies
+ * (`unchecked-get`, `getrefrecord-guard`, `dotwalk-sys-id`,
+ * `sync-outbound-rest`, `gliderecord-secure`) or markup fields
+ * (`jelly-escaping`, `jelly-evaluate`, `external-sri`, `tabnabbing`):
+ * resolve the scope, scan the sources with one rule, and word the verdict
+ * the same way everywhere.
  *
  * - **fail** — a script table read was security-trimmed (the scripts the
  *   account cannot see are the ones the check cannot clear). A hit found next
@@ -35,15 +37,17 @@ export interface AdvisoryScanSpec {
   /** Certification rule id. */
   rule: string;
   sources: readonly ScriptSource[];
-  /** The body rule; its hits are the findings. */
-  inspect: (lexed: LexedLines) => BodyInspection;
+  /** The body rule of a script check; its hits are the findings. */
+  inspect?: (lexed: LexedLines) => BodyInspection;
+  /** The rule of a markup check: it gets each field's text as written. */
+  inspectText?: (text: string) => BodyInspection;
   /** The findings, counted: "getRefRecord() call(s) without a guard". */
   counted: string;
   /** One finding, after "No": "unguarded getRefRecord() call". */
   single: string;
   /** What is looked for, after "for": "unguarded getRefRecord() calls". */
   subject: string;
-  /** The scripts scanned: "server script" or "user-facing server script". */
+  /** What is scanned: "server script", "UI Page", "UI Page and widget template". */
   scripts: string;
   /** The sentence a `warn` on a hit ends with: what to do instead. */
   advice: string;
@@ -107,7 +111,8 @@ export function advisoryScanCheck(spec: AdvisoryScanSpec): Check {
       try {
         const { clause } = await resolveScope(ctx, scope);
         const scan = await scanScripts(ctx, clause, spec.sources, [], {
-          inspectBody: spec.inspect,
+          ...(spec.inspect ? { inspectBody: spec.inspect } : {}),
+          ...(spec.inspectText ? { inspectText: spec.inspectText } : {}),
         });
 
         const total = scan.hits.length + scan.dropped;
@@ -133,7 +138,7 @@ export function advisoryScanCheck(spec: AdvisoryScanSpec): Check {
         if (scan.trimmed.length > 0) {
           return scanResult(
             "fail",
-            `Cannot fully scan scripts in scope "${scope}" for ${spec.subject} — the read of ${scan.trimmed.join(", ")} was security-trimmed. Grant the account read access; the scripts it cannot see are the ones this check cannot clear.` +
+            `Cannot fully scan the ${spec.scripts}s in scope "${scope}" for ${spec.subject} — the read of ${scan.trimmed.join(", ")} was security-trimmed. Grant the account read access; the records it cannot see are the ones this check cannot clear.` +
               (found ? ` (Found so far: ${found}.)` : ""),
           );
         }
@@ -145,7 +150,7 @@ export function advisoryScanCheck(spec: AdvisoryScanSpec): Check {
         if (blind) {
           return scanResult(
             "warn",
-            `No ${spec.single} in ${scan.scanned} ${spec.scripts} artifact(s) in scope "${scope}", but some scripts could not be confirmed.${blind}`,
+            `No ${spec.single} in ${scan.scanned} ${spec.scripts} artifact(s) in scope "${scope}", but some could not be confirmed.${blind}`,
           );
         }
         if (scan.scanned === 0) {
@@ -159,7 +164,7 @@ export function advisoryScanCheck(spec: AdvisoryScanSpec): Check {
           `No ${spec.single} across ${scan.scanned} ${spec.scripts} artifact(s) in scope "${scope}".`,
         );
       } catch (err) {
-        return errorResult(name, `${spec.subject} in scripts`, err);
+        return errorResult(name, spec.subject, err);
       }
     },
   };

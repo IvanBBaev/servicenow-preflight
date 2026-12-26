@@ -85,6 +85,10 @@ export {
   dotwalkSysId,
   syncOutboundRest,
   gliderecordSecure,
+  jellyEscaping,
+  jellyEvaluate,
+  externalSri,
+  tabnabbing,
   testDrift,
 } from "../checks/index.js";
 export {

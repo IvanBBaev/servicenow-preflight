@@ -55,13 +55,16 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "2.1": "UI Actions are gated by a condition and/or Required Roles",
   "2.2": "UI Pages have read ACLs",
   "2.3": "Prefer GlideRecordSecure in user-facing server code",
+  "2.4": "Escape all Jelly output (no XSS)",
   "2.5": "No user input concatenated into addEncodedQuery()",
   "2.6": "Service Portal widgets & pages have roles",
   "2.7": "CORS rules name an exact origin (no wildcard)",
   "2.8": "No client-side eval(); validate GlideScopedEvaluator sources",
+  "2.9": "External scripts/stylesheets use SRI hashes",
   "3.1": "Never count rows with getRowCount() on GlideRecord",
   "3.2": "Don't dot-walk to .sys_id",
   "3.3": "Outbound REST/SOAP in BR/UI Action is asynchronous",
+  "3.5": "No dynamic JEXL in <g:evaluate>",
   "4.1": "Guard getRefRecord() with isValidRecord()",
   "4.2": "Wrap GlideRecord.get() in if()",
   "4.3": "Use jslog() not console.log()",
@@ -80,6 +83,7 @@ export const RULE_TITLES: Readonly<Record<string, string>> = {
   "7.1": "App Privacy Policy module",
   "7.2": "Contact Support module",
   "7.3": "Accessibility statement",
+  "7.4": "Tabnabbing protection on external links",
 };
 
 /** Levenshtein edit distance between two strings. */

@@ -159,6 +159,14 @@ export interface ScanOptions {
    * passes. It must not echo script text in a reason.
    */
   inspectBody?: (lexed: LexedLines) => BodyInspection;
+  /**
+   * The fields hold markup (Jelly, HTML), not script: each scanned field's
+   * text goes to this rule as written and is not lexed as JavaScript, so the
+   * line patterns and {@link ScanOptions.inspectBody} do not run on it and an
+   * unterminated literal is not looked for. Its result is taken as for
+   * `inspectBody`.
+   */
+  inspectText?: (text: string) => BodyInspection;
 }
 
 /** What a {@link ScanOptions.inspectBody} rule found in one script field. */
@@ -717,26 +725,6 @@ export async function scanScripts(
           continue;
         }
         if (script.trim() === "") continue;
-        const lexed = lexLines(script);
-        if (lexed.unterminatedLine > 0) {
-          out.unverified.push(
-            `${name} (${source.table}.${field}:${lexed.unterminatedLine}: unterminated literal)`,
-          );
-        }
-        const views: Record<ScanView, string[]> = {
-          code: lexed.code,
-          string: lexed.strings,
-          raw: lexed.raw,
-          comment: lexed.comments,
-        };
-        // Patterns whose body-level precondition this field does not meet.
-        let body: string | undefined;
-        const active = patterns.filter((pattern) => {
-          if (!pattern.bodyRequires) return true;
-          body ??= lexed.code.join("\n");
-          pattern.bodyRequires.lastIndex = 0; // guard against a stray g/y flag
-          return pattern.bodyRequires.test(body);
-        });
         const addHit = (
           line: number,
           patternId: string,
@@ -761,6 +749,40 @@ export async function scanScripts(
           if (inComment) hit.inComment = true;
           out.hits.push(hit);
         };
+        const take = (inspection: BodyInspection): void => {
+          for (const hit of inspection.hits ?? []) {
+            addHit(hit.line, hit.patternId, false);
+          }
+          if (inspection.unverified !== undefined) {
+            out.unverified.push(
+              `${name} (${source.table}.${field}: ${inspection.unverified})`,
+            );
+          }
+        };
+        if (options.inspectText) {
+          take(options.inspectText(script));
+          continue;
+        }
+        const lexed = lexLines(script);
+        if (lexed.unterminatedLine > 0) {
+          out.unverified.push(
+            `${name} (${source.table}.${field}:${lexed.unterminatedLine}: unterminated literal)`,
+          );
+        }
+        const views: Record<ScanView, string[]> = {
+          code: lexed.code,
+          string: lexed.strings,
+          raw: lexed.raw,
+          comment: lexed.comments,
+        };
+        // Patterns whose body-level precondition this field does not meet.
+        let body: string | undefined;
+        const active = patterns.filter((pattern) => {
+          if (!pattern.bodyRequires) return true;
+          body ??= lexed.code.join("\n");
+          pattern.bodyRequires.lastIndex = 0; // guard against a stray g/y flag
+          return pattern.bodyRequires.test(body);
+        });
         lexed.raw.forEach((_, index) => {
           const lineIds = new Set<string>();
           for (const pattern of active) {
@@ -780,17 +802,7 @@ export async function scanScripts(
             addHit(index + 1, pattern.id, pattern.view === "comment");
           }
         });
-        if (options.inspectBody) {
-          const inspection = options.inspectBody(lexed);
-          for (const hit of inspection.hits ?? []) {
-            addHit(hit.line, hit.patternId, false);
-          }
-          if (inspection.unverified !== undefined) {
-            out.unverified.push(
-              `${name} (${source.table}.${field}: ${inspection.unverified})`,
-            );
-          }
-        }
+        if (options.inspectBody) take(options.inspectBody(lexed));
       }
     }
   }

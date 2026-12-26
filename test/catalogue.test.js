@@ -42,7 +42,7 @@ test("only the ATF checks run serially", () => {
   ]);
 });
 
-test("advisory checks are the twenty-five that never fail on a finding", () => {
+test("advisory checks are the twenty-nine that never fail on a finding", () => {
   const advisory = defaultChecks
     .filter((check) => check.meta?.severity === "advisory")
     .map((check) => check.name)
@@ -53,10 +53,13 @@ test("advisory checks are the twenty-five that never fail on a finding", () => {
     "certificate-expiry",
     "dotwalk-sys-id",
     "dynamic-encoded-query",
+    "external-sri",
     "getrefrecord-guard",
     "gliderecord-secure",
     "hardcoded-identifiers",
     "inactive-artifacts",
+    "jelly-escaping",
+    "jelly-evaluate",
     "log-leftovers",
     "mobile-menu-hygiene",
     "module-roles",
@@ -72,6 +75,7 @@ test("advisory checks are the twenty-five that never fail on a finding", () => {
     "source-control-branch",
     "store-readiness",
     "sync-outbound-rest",
+    "tabnabbing",
     "unchecked-get",
   ]);
 });
@@ -88,7 +92,7 @@ test("certification rule ids look like CHECKLIST headings", () => {
 
 test("describeChecks covers the default suite in order", () => {
   const described = describeChecks(defaultChecks);
-  assert.equal(described.length, 60);
+  assert.equal(described.length, 64);
   assert.deepEqual(
     described.map((d) => d.name),
     defaultChecks.map((c) => c.name),

@@ -595,6 +595,26 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "jelly-escaping": {
+          "description": "Every phase-two Jelly expression a UI Page prints names its escaping ($[HTML:…], $[JS:…]). Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "jelly-evaluate": {
+          "description": "No <g:evaluate> in a UI Page builds its script from a Jelly expression; read variables as jelly.<name>. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "external-sri": {
+          "description": "Every script and stylesheet a UI Page or widget template loads from another host has an integrity (SRI) hash. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "tabnabbing": {
+          "description": "Every link a UI Page or widget template opens in a new tab (target=\"_blank\") has rel=\"noopener\". Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -1286,6 +1306,38 @@
           ]
         },
         "gliderecord-secure": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "jelly-escaping": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "jelly-evaluate": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "external-sri": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "tabnabbing": {
           "type": "string",
           "enum": [
             "fail",

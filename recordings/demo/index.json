@@ -4,8 +4,8 @@
     "name": "holdshort",
     "version": "1.0.0-rc.2"
   },
-  "recordedAt": "2026-12-26T18:35:37.817Z",
-  "instanceHostSha256": "c749bebaebe5f046",
+  "recordedAt": "2026-12-26T18:46:43.210Z",
+  "instanceHostSha256": "6bd8c961ed043d40",
   "raw": false,
   "checks": [
     "instance-url-configured",
@@ -67,6 +67,10 @@
     "getrefrecord-guard",
     "dotwalk-sys-id",
     "sync-outbound-rest",
-    "gliderecord-secure"
+    "gliderecord-secure",
+    "jelly-escaping",
+    "jelly-evaluate",
+    "external-sri",
+    "tabnabbing"
   ]
 }

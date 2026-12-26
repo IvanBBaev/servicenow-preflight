@@ -1,4 +1,4 @@
-// What the five advisory body-rule checks share: registration, the reads,
+// What the advisory body-rule and markup checks share: registration, the reads,
 // the verdict wording and the fail-closed paths. What each one detects is in
 // its own test file.
 import { test } from "node:test";
@@ -12,9 +12,13 @@ import {
   lineAt,
 } from "../../build/checks/advisory-scan.js";
 import { dotwalkSysId } from "../../build/checks/dotwalk-sys-id.js";
+import { externalSri } from "../../build/checks/external-sri.js";
 import { getrefrecordGuard } from "../../build/checks/getrefrecord-guard.js";
 import { gliderecordSecure } from "../../build/checks/gliderecord-secure.js";
+import { jellyEscaping } from "../../build/checks/jelly-escaping.js";
+import { jellyEvaluate } from "../../build/checks/jelly-evaluate.js";
 import { syncOutboundRest } from "../../build/checks/sync-outbound-rest.js";
+import { tabnabbing } from "../../build/checks/tabnabbing.js";
 import { uncheckedGet } from "../../build/checks/unchecked-get.js";
 import {
   SERVER_SCRIPT_SOURCES,
@@ -122,6 +126,85 @@ const CASES = [
       /^1 plain GlideRecord\(s\) in user-facing server code in 1 artifact\(s\): Thing \(operation_script:1, plain-glide-record\)\. /,
     none: /^No plain GlideRecord across 1 user-facing server script artifact\(s\) in scope "x_acme_app"\.$/,
     leak: /x_acme_asset/,
+  },
+  {
+    check: jellyEscaping,
+    rule: "2.4",
+    tables: ["sys_ui_page"],
+    optional: [],
+    markup: true,
+    hit: {
+      table: "sys_ui_page",
+      field: "html",
+      script: "<div>\n  $[jvar_secret_name]\n</div>",
+      line: 2,
+      id: "unescaped-expression",
+    },
+    clean: "<div>$[HTML:jvar_secret_name]</div>",
+    found:
+      /^1 \$\[…\] expression\(s\) printed without HTML: or JS: escaping in 1 artifact\(s\): Thing \(html:2, unescaped-expression\)\. /,
+    none: /^No unescaped \$\[…\] output across 1 UI Page artifact\(s\) in scope "x_acme_app"\.$/,
+    leak: /jvar_secret_name/,
+  },
+  {
+    check: jellyEvaluate,
+    rule: "3.5",
+    tables: ["sys_ui_page"],
+    optional: [],
+    markup: true,
+    hit: {
+      table: "sys_ui_page",
+      field: "html",
+      script: "<g:evaluate>var t = '${jvar_secret_name}';</g:evaluate>",
+      line: 1,
+      id: "interpolated-evaluate",
+    },
+    clean: '<g:evaluate jelly="true">var t = jelly.jvar_t;</g:evaluate>',
+    found:
+      /^1 <g:evaluate> tag\(s\) with a Jelly expression in the script in 1 artifact\(s\): Thing \(html:1, interpolated-evaluate\)\. /,
+    none: /^No <g:evaluate> with a Jelly expression in its script across 1 UI Page artifact\(s\) in scope "x_acme_app"\.$/,
+    leak: /jvar_secret_name/,
+  },
+  {
+    check: externalSri,
+    rule: "2.9",
+    tables: ["sys_ui_page", "sp_widget"],
+    optional: ["sp_widget"],
+    markup: true,
+    hit: {
+      table: "sp_widget",
+      field: "template",
+      script:
+        '<div></div>\n<script src="https://cdn.example.com/lib.js"></script>',
+      line: 2,
+      id: "missing-integrity",
+    },
+    clean:
+      '<script src="https://cdn.example.com/lib.js" integrity="sha384-abc"></script>',
+    found:
+      /^1 external script or stylesheet tag\(s\) without an integrity hash in 1 artifact\(s\): Thing \(template:2, missing-integrity\)\. /,
+    none: /^No external script or stylesheet without an integrity hash across 1 UI Page and widget template artifact\(s\) in scope "x_acme_app"\.$/,
+    leak: /cdn\.example/,
+  },
+  {
+    check: tabnabbing,
+    rule: "7.4",
+    tables: ["sys_ui_page", "sp_widget"],
+    optional: ["sp_widget"],
+    markup: true,
+    hit: {
+      table: "sys_ui_page",
+      field: "html",
+      script: '<a href="https://partner.example.com" target="_blank">Open</a>',
+      line: 1,
+      id: "blank-target-without-noopener",
+    },
+    clean:
+      '<a href="https://partner.example.com" target="_blank" rel="noopener noreferrer nofollow">Open</a>',
+    found:
+      /^1 target="_blank" link\(s\) without rel="noopener" in 1 artifact\(s\): Thing \(html:1, blank-target-without-noopener\)\. /,
+    none: /^No target="_blank" link without rel="noopener" across 1 UI Page and widget template artifact\(s\) in scope "x_acme_app"\.$/,
+    leak: /partner\.example/,
   },
 ];
 
@@ -232,7 +315,7 @@ for (const c of CASES) {
       makeHttp(c, { totalCounts: { [c.hit.table]: 2 } }),
     );
     assert.equal(bare.status, "fail");
-    assert.match(bare.message, /^Cannot fully scan scripts in scope/);
+    assert.match(bare.message, /^Cannot fully scan the .*s in scope/);
     assert.match(bare.message, /was security-trimmed/);
     assert.doesNotMatch(bare.message, /Found so far/);
 
@@ -271,12 +354,24 @@ for (const c of CASES) {
       ),
     );
 
+    // A script with a literal that never closes, markup with a tag that
+    // never closes: what follows was not read, so the field is not cleared.
     const open = await run(
       c,
-      makeHttp(c, { tables: rowWith(c, "var s = `never closed\n" + c.clean) }),
+      makeHttp(c, {
+        tables: rowWith(
+          c,
+          c.markup
+            ? `${c.clean}\n<span title="x`
+            : "var s = `never closed\n" + c.clean,
+        ),
+      }),
     );
     assert.equal(open.status, "warn", open.message);
-    assert.match(open.message, /unterminated literal/);
+    assert.match(
+      open.message,
+      c.markup ? /: a tag never closes\)/ : /unterminated literal/,
+    );
   });
 
   test(`${name}: maps auth, network and HTTP errors`, async () => {

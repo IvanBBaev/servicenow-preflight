@@ -154,11 +154,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparison, `diffReports`, with its types (`ReportDiff`, `CheckDiff`,
   `DiffFinding`, `DiffTotals`, `DiffGate`, `DiffIncomplete`,
   `UnconfirmedReason`).
+- **Four advisory markup checks** — the first checks that read the Jelly of a
+  UI Page (`sys_ui_page.html`) and the HTML template of a Service Portal
+  widget (`sp_widget.template`), through a tokenizer that finds tags and
+  attributes and skips comments. Findings name the artifact, field and line,
+  never the markup; a security-trimmed read fails, an ambiguous zero-row
+  read, a field that was not returned or a tag that never closes warns, and a
+  finding never fails. UI Macros are not read. The default suite now has 64
+  checks.
+  - `jelly-escaping` (rule 2.4) — a phase-two expression (`$[…]`) a UI Page
+    prints without `HTML:` or `JS:`. Entity shortcuts and expressions in
+    attributes of Jelly and Glide tags are skipped.
+  - `jelly-evaluate` (rule 3.5) — a `<g:evaluate>` or `<g2:evaluate>` whose
+    script holds `${…}` or `$[…]`.
+  - `external-sri` (rule 2.9) — a `<script src>` or
+    `<link rel="stylesheet" href>` from another host without an `integrity`
+    value, in UI Pages and widget templates.
+  - `tabnabbing` (rule 7.4) — an `<a>`, `<area>` or `<form>` with
+    `target="_blank"` and neither `noopener` nor `noreferrer` in `rel`, in UI
+    Pages and widget templates.
+
+  `holdshort/checks` exports `jellyEscaping`, `jellyEvaluate`, `externalSri`
+  and `tabnabbing`.
+
 - **Five advisory script checks** for certification rules that had no check.
   Each reports the artifact, field and line, never the matched text; text in
   comments and strings is ignored; a security-trimmed script read fails, an
   ambiguous zero-row read or a script that could not be fully scanned warns,
-  and a finding never fails. The default suite now has 60 checks.
+  and a finding never fails.
   - `unchecked-get` (rule 4.2) — a `get()` call in a server script that is a
     statement of its own, so nothing tests what it returned. A call in a
     condition, an assignment, a `return` or a larger expression is not

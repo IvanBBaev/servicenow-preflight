@@ -98,6 +98,7 @@
 ./checks value dotwalkSysId
 ./checks value dynamicEncodedQuery
 ./checks value effectiveFindings
+./checks value externalSri
 ./checks value findCheck
 ./checks value findingId
 ./checks value flowHygiene
@@ -107,6 +108,8 @@
 ./checks value i18nCompleteness
 ./checks value inactiveArtifacts
 ./checks value instanceUrlConfigured
+./checks value jellyEscaping
+./checks value jellyEvaluate
 ./checks value logLeftovers
 ./checks value makeFinding
 ./checks value mobileMenuHygiene
@@ -140,6 +143,7 @@
 ./checks value tableAccessSettings
 ./checks value tableCrudAcl
 ./checks value tableNamespace
+./checks value tabnabbing
 ./checks value testDrift
 ./checks value transformMapCoalesce
 ./checks value uiActionGating

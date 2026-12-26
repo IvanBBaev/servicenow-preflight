@@ -540,5 +540,41 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A script table read was security-trimmed.",
     "warn": "A plain GlideRecord in user-facing server code, no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
     "pass": "No new GlideRecord( in any in-scope scripted REST operation, widget server script or UI Page processing script, or the scope ships none."
+  },
+  {
+    "code": "61",
+    "name": "jelly-escaping",
+    "tag": "scope",
+    "desc": "Every phase-two Jelly expression a UI Page prints names its escaping ($[HTML:…], $[JS:…]). Advisory.",
+    "fail": "The UI Page read was security-trimmed.",
+    "warn": "A $[…] printed without escaping (the scan cannot tell whether a user can influence it), no scope, an ambiguous zero-row read, or a page that could not be fully scanned (html not returned, a tag that never closes).",
+    "pass": "No $[…] is printed without HTML: or JS: in the html of any in-scope UI Page, or the scope ships none."
+  },
+  {
+    "code": "62",
+    "name": "jelly-evaluate",
+    "tag": "scope",
+    "desc": "No <g:evaluate> in a UI Page builds its script from a Jelly expression; read variables as jelly.<name>. Advisory.",
+    "fail": "The UI Page read was security-trimmed.",
+    "warn": "An evaluate tag whose script holds ${…} or $[…], no scope, an ambiguous zero-row read, or a page that could not be fully scanned (html not returned, a tag that never closes).",
+    "pass": "No <g:evaluate> or <g2:evaluate> script holds a Jelly expression in any in-scope UI Page, or the scope ships none."
+  },
+  {
+    "code": "63",
+    "name": "external-sri",
+    "tag": "scope",
+    "desc": "Every script and stylesheet a UI Page or widget template loads from another host has an integrity (SRI) hash. Advisory.",
+    "fail": "A UI Page or widget read was security-trimmed.",
+    "warn": "An external script or stylesheet without integrity, no scope, an ambiguous zero-row read, or markup that could not be fully scanned (field not returned, a tag that never closes).",
+    "pass": "Every script and stylesheet loaded from another host has an integrity value in the UI Pages and widget templates in scope, or the scope ships none."
+  },
+  {
+    "code": "64",
+    "name": "tabnabbing",
+    "tag": "scope",
+    "desc": "Every link a UI Page or widget template opens in a new tab (target=\"_blank\") has rel=\"noopener\". Advisory.",
+    "fail": "A UI Page or widget read was security-trimmed.",
+    "warn": "A target=\"_blank\" link without noopener, no scope, an ambiguous zero-row read, or markup that could not be fully scanned (field not returned, a tag that never closes).",
+    "pass": "Every target=\"_blank\" link has rel=\"noopener\" or rel=\"noreferrer\" in the UI Pages and widget templates in scope, or the scope ships none."
   }
 ];
