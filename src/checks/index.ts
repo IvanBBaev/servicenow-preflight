@@ -53,6 +53,11 @@ import { storeReadiness } from "./store-readiness.js";
 import { aiArtifacts } from "./ai-artifacts.js";
 import { rowcountForCount } from "./rowcount-for-count.js";
 import { dynamicEncodedQuery } from "./dynamic-encoded-query.js";
+import { uncheckedGet } from "./unchecked-get.js";
+import { getrefrecordGuard } from "./getrefrecord-guard.js";
+import { dotwalkSysId } from "./dotwalk-sys-id.js";
+import { syncOutboundRest } from "./sync-outbound-rest.js";
+import { gliderecordSecure } from "./gliderecord-secure.js";
 
 export { connectivityAuth } from "./connectivity-auth.js";
 export { updateSetState } from "./update-set-state.js";
@@ -108,6 +113,11 @@ export { storeReadiness } from "./store-readiness.js";
 export { aiArtifacts } from "./ai-artifacts.js";
 export { rowcountForCount } from "./rowcount-for-count.js";
 export { dynamicEncodedQuery } from "./dynamic-encoded-query.js";
+export { uncheckedGet } from "./unchecked-get.js";
+export { getrefrecordGuard } from "./getrefrecord-guard.js";
+export { dotwalkSysId } from "./dotwalk-sys-id.js";
+export { syncOutboundRest } from "./sync-outbound-rest.js";
+export { gliderecordSecure } from "./gliderecord-secure.js";
 export { testDrift } from "./test-drift.js";
 
 /**
@@ -245,4 +255,9 @@ export const defaultChecks: Check[] = [
   aiArtifacts,
   rowcountForCount,
   dynamicEncodedQuery,
+  uncheckedGet,
+  getrefrecordGuard,
+  dotwalkSysId,
+  syncOutboundRest,
+  gliderecordSecure,
 ];

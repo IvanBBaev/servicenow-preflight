@@ -495,5 +495,50 @@ window.PREFLIGHT_CHECKS = [
     "fail": "A script table read was security-trimmed.",
     "warn": "An addEncodedQuery() call whose argument is not one plain string literal (a concatenation, variable, template literal with ${}, function call) or cannot be read to its closing parenthesis, no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
     "pass": "Every addEncodedQuery() call in the in-scope server scripts passes one string literal, or the scope ships no script."
+  },
+  {
+    "code": "56",
+    "name": "unchecked-get",
+    "tag": "scope",
+    "desc": "No server script drops what a GlideRecord get() returned; test it before using the record. Advisory.",
+    "fail": "A script table read was security-trimmed.",
+    "warn": "A get() call whose result is dropped (on any object: the scan does not know its type), no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "pass": "No get() call is a statement of its own in any in-scope server script, or the scope ships none."
+  },
+  {
+    "code": "57",
+    "name": "getrefrecord-guard",
+    "tag": "scope",
+    "desc": "Every record a server script takes from getRefRecord() is tested with isValidRecord() before it is used. Advisory.",
+    "fail": "A script table read was security-trimmed.",
+    "warn": "A getRefRecord() record that is never tested with isValidRecord(), no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "pass": "Every getRefRecord() record kept in a variable is tested with isValidRecord() somewhere in its script and none is read from directly, or the scope ships no server script."
+  },
+  {
+    "code": "58",
+    "name": "dotwalk-sys-id",
+    "tag": "scope",
+    "desc": "No server script dot-walks a reference field to .sys_id; getValue() reads the id without loading the record. Advisory.",
+    "fail": "A script table read was security-trimmed.",
+    "warn": "A dot-walk to .sys_id, no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "pass": "No <record>.<field>.sys_id on current, previous or a GlideRecord the script creates in any in-scope server script, or the scope ships none."
+  },
+  {
+    "code": "59",
+    "name": "sync-outbound-rest",
+    "tag": "scope",
+    "desc": "No business rule or UI action that runs in the user's transaction calls execute() on an outbound REST or SOAP message; use executeAsync(). Advisory.",
+    "fail": "A script table read was security-trimmed.",
+    "warn": "A synchronous execute() on an outbound REST or SOAP message, no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "pass": "No execute() call on a RESTMessageV2 or SOAPMessageV2 the script creates, in any in-scope before, after or display business rule or server UI action script, or the scope ships none."
+  },
+  {
+    "code": "60",
+    "name": "gliderecord-secure",
+    "tag": "scope",
+    "desc": "Scripted REST operations, widget server scripts and UI Page processing scripts query with GlideRecordSecure, not a plain GlideRecord that skips ACLs. Advisory.",
+    "fail": "A script table read was security-trimmed.",
+    "warn": "A plain GlideRecord in user-facing server code, no scope, an ambiguous zero-row read, or a script that could not be fully scanned (field not returned, unterminated literal).",
+    "pass": "No new GlideRecord( in any in-scope scripted REST operation, widget server script or UI Page processing script, or the scope ships none."
   }
 ];

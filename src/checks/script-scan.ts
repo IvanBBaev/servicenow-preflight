@@ -890,7 +890,8 @@ const SCHEDULED_SCRIPTS: ScriptSource = {
   nameField: "name",
   scriptFields: ["script"],
 };
-const REST_OPERATIONS: ScriptSource = {
+/** Scripted REST operations (`sys_ws_operation.operation_script`). */
+export const REST_OPERATIONS: ScriptSource = {
   table: "sys_ws_operation",
   nameField: "name",
   scriptFields: ["operation_script"],
@@ -935,7 +936,8 @@ const UI_POLICIES: ScriptSource = {
  * (the `typeof window == 'undefined'` idiom) is scanned as client code only
  * (RR-L1).
  */
-const UI_ACTIONS_SERVER: ScriptSource = {
+/** UI actions whose `script` runs on the server (`client` is not `true`). */
+export const UI_ACTIONS_SERVER: ScriptSource = {
   table: "sys_ui_action",
   nameField: "name",
   scriptFields: ["script"],
@@ -973,7 +975,8 @@ const WIDGET_SOURCE = {
   noActiveFlag: true,
   optional: true,
 } as const;
-const WIDGETS_SERVER: ScriptSource = {
+/** Service Portal widget server scripts (`sp_widget.script`). */
+export const WIDGETS_SERVER: ScriptSource = {
   ...WIDGET_SOURCE,
   scriptFields: ["script"],
 };
@@ -1028,7 +1031,8 @@ const UI_PAGE_SOURCE = {
   nameField: "name",
   noActiveFlag: true,
 } as const;
-const UI_PAGES_SERVER: ScriptSource = {
+/** UI Page processing scripts (`sys_ui_page.processing_script`). */
+export const UI_PAGES_SERVER: ScriptSource = {
   ...UI_PAGE_SOURCE,
   scriptFields: ["processing_script"],
 };

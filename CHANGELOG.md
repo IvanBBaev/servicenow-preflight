@@ -154,6 +154,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   comparison, `diffReports`, with its types (`ReportDiff`, `CheckDiff`,
   `DiffFinding`, `DiffTotals`, `DiffGate`, `DiffIncomplete`,
   `UnconfirmedReason`).
+- **Five advisory script checks** for certification rules that had no check.
+  Each reports the artifact, field and line, never the matched text; text in
+  comments and strings is ignored; a security-trimmed script read fails, an
+  ambiguous zero-row read or a script that could not be fully scanned warns,
+  and a finding never fails. The default suite now has 60 checks.
+  - `unchecked-get` (rule 4.2) — a `get()` call in a server script that is a
+    statement of its own, so nothing tests what it returned. A call in a
+    condition, an assignment, a `return` or a larger expression is not
+    reported. The scan does not know the type of the object, and a result
+    that is stored and never tested is not seen.
+  - `getrefrecord-guard` (rule 4.1) — a `getRefRecord()` record kept in a
+    plain variable that its script field never calls `isValidRecord()` on, or
+    read from in the same expression. The guard is looked for anywhere in the
+    field; a record that is returned, passed on or stored in a property is
+    not judged.
+  - `dotwalk-sys-id` (rule 3.2) — `<record>.<field>.sys_id` in a server
+    script, where the record is `current`, `previous` or a variable the same
+    field assigns a `new GlideRecord(…)` or `new GlideRecordSecure(…)` to.
+  - `sync-outbound-rest` (rule 3.3) — `execute()` on a `RESTMessageV2` or
+    `SOAPMessageV2` in a before, after or display business rule or a server
+    UI action script: on a variable the same field assigns the `new` message
+    to, or directly on the `new` expression. Async business rules are not
+    read.
+  - `gliderecord-secure` (rule 2.3) — `new GlideRecord(` in a scripted REST
+    operation, a Service Portal widget server script or a UI Page processing
+    script.
+
+  `holdshort/checks` exports `uncheckedGet`, `getrefrecordGuard`,
+  `dotwalkSysId`, `syncOutboundRest` and `gliderecordSecure`.
+
 - **`rowcount-for-count` check** (certification rule 3.1) — reports every
   `getRowCount()` call in the server scripts in scope (business rules, Script
   Includes, UI Action scripts, scheduled jobs, scripted REST operations,

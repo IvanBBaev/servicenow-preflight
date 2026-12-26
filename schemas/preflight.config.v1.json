@@ -570,6 +570,31 @@
           "type": "object",
           "additionalProperties": {}
         },
+        "unchecked-get": {
+          "description": "No server script drops what a GlideRecord get() returned; test it before using the record. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "getrefrecord-guard": {
+          "description": "Every record a server script takes from getRefRecord() is tested with isValidRecord() before it is used. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "dotwalk-sys-id": {
+          "description": "No server script dot-walks a reference field to .sys_id; getValue() reads the id without loading the record. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "sync-outbound-rest": {
+          "description": "No business rule or UI action that runs in the user's transaction calls execute() on an outbound REST or SOAP message; use executeAsync(). Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
+        "gliderecord-secure": {
+          "description": "Scripted REST operations, widget server scripts and UI Page processing scripts query with GlideRecordSecure, not a plain GlideRecord that skips ACLs. Advisory.",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "test-drift": {
           "description": "Every test on the current instance also exists on the promote target.",
           "type": "object",
@@ -1221,6 +1246,46 @@
           ]
         },
         "dynamic-encoded-query": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "unchecked-get": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "getrefrecord-guard": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "dotwalk-sys-id": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "sync-outbound-rest": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "warn",
+            "off"
+          ]
+        },
+        "gliderecord-secure": {
           "type": "string",
           "enum": [
             "fail",

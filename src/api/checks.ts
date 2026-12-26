@@ -80,6 +80,11 @@ export {
   aiArtifacts,
   rowcountForCount,
   dynamicEncodedQuery,
+  uncheckedGet,
+  getrefrecordGuard,
+  dotwalkSysId,
+  syncOutboundRest,
+  gliderecordSecure,
   testDrift,
 } from "../checks/index.js";
 export {

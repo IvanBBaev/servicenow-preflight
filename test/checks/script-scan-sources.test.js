@@ -11,9 +11,12 @@ import { clientScriptSafety } from "../../build/checks/client-script-safety.js";
 import { deprecatedApis } from "../../build/checks/deprecated-apis.js";
 import { hardcodedIdentifiers } from "../../build/checks/hardcoded-identifiers.js";
 import { logLeftovers } from "../../build/checks/log-leftovers.js";
+import { dotwalkSysId } from "../../build/checks/dotwalk-sys-id.js";
 import { dynamicEncodedQuery } from "../../build/checks/dynamic-encoded-query.js";
+import { getrefrecordGuard } from "../../build/checks/getrefrecord-guard.js";
 import { rowcountForCount } from "../../build/checks/rowcount-for-count.js";
 import { secretInScripts } from "../../build/checks/secret-in-scripts.js";
+import { uncheckedGet } from "../../build/checks/unchecked-get.js";
 import {
   ALL_SCRIPT_SOURCES,
   CLIENT_SCRIPT_SOURCES,
@@ -112,6 +115,33 @@ const CASES = [
   {
     check: dynamicEncodedQuery,
     server: { code: "gr.addEncodedQuery(q);", id: "dynamic-argument" },
+    client: { code: "console.log(1);", id: "none" },
+    onHit: "warn",
+    sided: true,
+    serverOnly: true,
+  },
+  {
+    check: uncheckedGet,
+    server: { code: "gr.get(id);", id: "unchecked-get" },
+    client: { code: "console.log(1);", id: "none" },
+    onHit: "warn",
+    sided: true,
+    serverOnly: true,
+  },
+  {
+    check: getrefrecordGuard,
+    server: {
+      code: "var r = current.a.getRefRecord();",
+      id: "unguarded-ref-record",
+    },
+    client: { code: "console.log(1);", id: "none" },
+    onHit: "warn",
+    sided: true,
+    serverOnly: true,
+  },
+  {
+    check: dotwalkSysId,
+    server: { code: "var i = current.a.sys_id;", id: "dotwalk-sys-id" },
     client: { code: "console.log(1);", id: "none" },
     onHit: "warn",
     sided: true,

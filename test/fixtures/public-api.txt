@@ -95,11 +95,14 @@
 ./checks value deprecatedApis
 ./checks value describeChecks
 ./checks value doctorChecks
+./checks value dotwalkSysId
 ./checks value dynamicEncodedQuery
 ./checks value effectiveFindings
 ./checks value findCheck
 ./checks value findingId
 ./checks value flowHygiene
+./checks value getrefrecordGuard
+./checks value gliderecordSecure
 ./checks value hardcodedIdentifiers
 ./checks value i18nCompleteness
 ./checks value inactiveArtifacts
@@ -133,6 +136,7 @@
 ./checks value selectChecks
 ./checks value sourceControlBranch
 ./checks value storeReadiness
+./checks value syncOutboundRest
 ./checks value tableAccessSettings
 ./checks value tableCrudAcl
 ./checks value tableNamespace
@@ -140,6 +144,7 @@
 ./checks value transformMapCoalesce
 ./checks value uiActionGating
 ./checks value uiPageAcl
+./checks value uncheckedGet
 ./checks value updateSetCollisions
 ./checks value updateSetDataRecords
 ./checks value updateSetState
