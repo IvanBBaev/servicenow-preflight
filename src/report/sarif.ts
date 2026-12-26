@@ -90,8 +90,8 @@ function findingProperties(finding: Finding): Record<string, unknown> {
  * result. A row with findings is one result per non-pass finding, fingerprinted
  * by `finding.id` (RR-70, REL-4) and, when a baseline accepted the finding
  * (`baselined`), suppressed; the row's own result is kept as well when no
- * finding carries the row's level (so the verdict that gated is still an
- * alert) or when the runner dropped findings past its cap.
+ * unsuppressed finding carries the row's level (so the verdict that gated is
+ * still an open alert) or when the runner dropped findings past its cap.
  */
 function rowResults(
   result: CheckResult,
@@ -137,7 +137,15 @@ function rowResults(
   const truncated = result.findingsTruncated ?? 0;
   if (truncated > 0) {
     out.push(row(`${message} (${truncated} more finding(s) not listed)`));
-  } else if (!out.some((r) => r.level === level)) {
+  } else if (
+    // A suppressed result is not an open alert: it cannot stand for a row
+    // the baseline did not accept.
+    !out.some(
+      (r) =>
+        r.level === level &&
+        (result.kind === "baseline" || r.suppressions === undefined),
+    )
+  ) {
     out.push(row(message));
   }
   return out;

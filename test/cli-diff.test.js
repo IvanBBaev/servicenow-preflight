@@ -230,8 +230,9 @@ test("diff names a partial run", () => {
   });
   const full = envelope([row("a", "fail"), row("b", "fail")]);
   withProject(full, partial, (dir) => {
+    // `b` failed and the partial run did not look at it again.
     const res = runCli(["diff", "old.json", "new.json", "--fail-on-new"], dir);
-    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.status, 1, res.stderr);
     assert.match(
       res.stdout,
       /! The new report is of a partial run \(--rerun-failed\)/,
@@ -413,6 +414,7 @@ test("diff --format json prints the documented shape", () => {
         fail: true,
         newFailing: 1,
         worsened: 0,
+        unconfirmed: ["atf-coverage"],
         incomplete: [],
         becameError: [],
       });

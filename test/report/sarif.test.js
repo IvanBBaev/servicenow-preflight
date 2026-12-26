@@ -493,3 +493,39 @@ test("formatSarif suppresses nothing without a baselined mark", () => {
     assert.equal(Object.hasOwn(r, "suppressions"), false);
   }
 });
+
+test("sarif: a failing row whose findings are all baselined keeps an open result", () => {
+  const sarif = JSON.parse(
+    formatSarif({
+      ok: false,
+      summary: { pass: 0, warn: 0, fail: 1, error: 0 },
+      results: [
+        {
+          name: "x",
+          status: "fail",
+          message: "Baseline does not match (changed since t): 2 things",
+          findings: [
+            {
+              id: "f1:00000000000000aa",
+              kind: "k",
+              message: "a",
+              baselined: true,
+            },
+            {
+              id: "f1:00000000000000bb",
+              kind: "k",
+              message: "b",
+              baselined: true,
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const open = sarif.runs[0].results.filter(
+    (r) => r.suppressions === undefined,
+  );
+  assert.equal(open.length, 1);
+  assert.equal(open[0].level, "error");
+  assert.match(open[0].message.text, /Baseline does not match/);
+});

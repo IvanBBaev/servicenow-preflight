@@ -339,7 +339,7 @@ export const FLAG_HELP: readonly FlagHelp[] = [
   // diff.
   {
     flags: "--fail-on-new",
-    desc: "Exit 1 on a new fail or error finding, a warning that now fails, a check that became an error, or findings cut at the cap",
+    desc: "Exit 1 on a new fail or error finding, a warning that now fails, a failing finding the new report cannot vouch for, a check that became an error, or findings cut at the cap",
     commands: ["diff"],
   },
   {
@@ -478,7 +478,7 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
       "holdshort diff main.json pr.json",
       "holdshort diff main.json pr.json --fail-on-new --output markdown=diff.md",
     ],
-    exit: "0 compared, whatever changed; with --fail-on-new, 1 on a new fail or error finding, a warning that now fails, a check that became an error or findings cut at the cap; 2 an unusable report, reports of different instances or usage error; 3 an --output file could not be written",
+    exit: "0 compared, whatever changed; with --fail-on-new, 1 on a new fail or error finding, a warning that now fails, a failing finding the new report cannot vouch for, a check that became an error or findings cut at the cap; 2 an unusable report, reports of different instances or usage error; 3 an --output file could not be written",
     seeAlso: "run, verify",
   },
   list: {
@@ -615,7 +615,8 @@ const EXIT_CODES_HELP = `Exit codes
   safe and 3 when the update sets cannot be read in full. diff exits 0
   whatever changed between the two reports; with --fail-on-new it exits 1 on
   a new fail or error finding, a finding that was a warning and now fails, a
-  check that became an error, or a check whose findings were cut at the cap, and 2 on a report it cannot use.
+  failing finding the new report cannot say is gone, a check that became an
+  error, or a check whose findings were cut at the cap, and 2 on a report it cannot use.
 `;
 
 /** Greedy word wrap of `text` to `width`, continuation lines indented. */

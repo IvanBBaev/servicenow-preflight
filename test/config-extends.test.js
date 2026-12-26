@@ -25,6 +25,7 @@ import {
 import {
   MAX_EXTENDS_DEPTH,
   MAX_EXTENDS_FILES,
+  mergeConfigFiles,
 } from "../build/options/extends.js";
 
 const BIN = fileURLToPath(
@@ -989,4 +990,31 @@ test("library: loadConfig honours extends the same way", async () => {
       assert.equal(loaded.configFiles.length, 2);
     },
   );
+});
+
+test("extends: a later file's shared option beats a base's per-check one", () => {
+  const { config } = mergeConfigFiles([
+    {
+      path: "/p/base.json",
+      config: {
+        checks: {
+          "atf-run": { atfPending: "fail", atfWait: "30m" },
+          "cors-rules": { atfPending: "fail" },
+        },
+      },
+    },
+    {
+      path: "/p/app.json",
+      config: {
+        options: { atfPending: "warn" },
+        // The file's own per-check value still wins over its shared one.
+        checks: { "cors-rules": { atfPending: "fail" } },
+      },
+    },
+  ]);
+  assert.deepEqual(config.options, { atfPending: "warn" });
+  assert.deepEqual(config.checks, {
+    "atf-run": { atfWait: "30m" },
+    "cors-rules": { atfPending: "fail" },
+  });
 });

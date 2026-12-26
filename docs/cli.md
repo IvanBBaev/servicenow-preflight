@@ -38,52 +38,52 @@ network either.
 
 Both `--flag value` and `--flag=value` forms are accepted.
 
-| Flag                          | Description                                                                                                                                                                                      |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-i`, `--instance <url>`      | Target instance URL (single-instance, no registry); a bare host gets `https://`.                                                                                                                 |
-| `-e`, `--env <name>`          | Select a registry instance (same as positional).                                                                                                                                                 |
-| `--scope <app>`               | `run`: target app scope (name or sys_id), above the registry entry, the config file and `SNPF_SCOPE`. `init`: the scope written to the config.                                                   |
-| `--update-set <sys_id>`       | `run`: target update set, above the config file and `SNPF_UPDATE_SET`.                                                                                                                           |
-| `--all`                       | `run`: sweep every instance in the registry.                                                                                                                                                     |
-| `--registry <path>`           | Registry file (default `.preflight/instances.json`); see below.                                                                                                                                  |
-| `--config <path>`             | Config file (default: auto-discovered).                                                                                                                                                          |
-| `--only` / `--skip <csv>`     | Run only / skip these checks (comma-separated names).                                                                                                                                            |
-| `--changed-since <dur\|date>` | `run`: only the checks whose tables changed since `<dur>` ago (`24h`, `7d`) or an ISO date; see below.                                                                                           |
-| `--with-last-run`             | `sync`: also pull each test's most recent result.                                                                                                                                                |
-| `--allow-empty`               | `sync`: commit an empty snapshot over a non-empty manifest (never a proven security-trimmed one).                                                                                                |
-| `--allow-no-auth`             | `run`/`sync`: under CI, accept a run with no credentials (anonymous instance); without it that is exit `2`.                                                                                      |
-| `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                                         |
-| `--allow-config-code`         | Load a `.js`/`.mjs` config file, which runs as code (or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment, never `.env`); without it that is exit `2`.                                          |
-| `--report <file>`             | `verify`: the JSON report (`run --format json` or `--output json=<file>`) whose seal to check; see [Verify a gated release](#verify-a-gated-release-verify).                                     |
-| `--fail-on-new`               | `diff`: exit `1` on a new `fail` or `error` finding, a warning that now fails, a check that became an `error`, or findings cut at the cap; see [Compare two reports](#compare-two-reports-diff). |
-| `--allow-different-instances` | `diff`: compare reports of two different instances; without it that is exit `2`.                                                                                                                 |
-| `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                                   |
-| `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                                      |
-| `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                                      |
-| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `html`, `github`, `azure`, `gitlab`, `sonar`, `release`, `release-json` (`run`); `list`/`explain`/`order`/`verify`: `pretty`/`json`    |
-| `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                                       |
-| `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                                    |
-| `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                                      |
-| `--force`                     | `--write-baseline`: overwrite an existing baseline file.                                                                                                                                         |
-| `--severity <check>=<level>`  | `run`: report a check's non-pass result as `fail` or `warn`, or skip it (`off`). Repeatable; wins over the config `severity`.                                                                    |
-| `--timeout <dur>`             | `run`: fail any check still running after `<dur>` (e.g. `30s`, `500ms`) and move on. Default: none; `SNPF_CHECK_TIMEOUT`.                                                                        |
-| `--run-timeout <dur>`         | `run`: stop the run (per instance) after `<dur>`; unfinished checks become `fail` rows.                                                                                                          |
-| `--fail-on <level>`           | `run`/`drift`: `fail` (default) exits `1` on a `fail` row only; `warn` also on a `warn` row no baseline accepted. `run` also reads `SNPF_FAIL_ON`; `sync` refuses it (exit `2`).                 |
-| `--output <format>=<path>`    | `run`/`drift`: also write the report as `<format>` to `<path>` (atomic; folders created). Repeatable; `sync` refuses it (exit `2`).                                                              |
-| `--no-summary`                | `run`: inside GitHub Actions, skip the step summary. `SNPF_SUMMARY=0`.                                                                                                                           |
-| `--controls <path>`           | `run`: add a control → checks → status table to the markdown and html reports from a JSON mapping file; needs one of the two. See [Control mapping](reports.md#control-mapping).                 |
-| `--concurrency <n>`           | `run`: most checks running at once, 1–32. Default `4`; `SNPF_CONCURRENCY`.                                                                                                                       |
-| `--max-inflight <n>`          | Most requests in flight at once, 1–64. Default `4`; `SNPF_MAX_INFLIGHT`.                                                                                                                         |
-| `--rps <n>`                   | Requests started per second, 0.5–100. Default: unlimited; `SNPF_RPS`.                                                                                                                            |
-| `--no-cache`                  | `run`: fetch every read, instead of sharing identical reads between checks. Also `SNPF_CACHE=0`.                                                                                                 |
-| `--max-requests <n>`          | `run`: send at most `<n>` requests to each instance (pages, retries, token requests); once spent the run stops, is partial and exits `3`. See [below](#plan-and-request-budget).                 |
-| `--plan`                      | `run`: print which checks would run or skip and why, the tables they read and the roles they need; makes no request. See [below](#plan-and-request-budget).                                      |
-| `--rerun-failed <file>`       | `run`: run again only the checks that failed or errored in that JSON report, on its instance; the report is always partial. See [below](#re-run-failures).                                       |
-| `--timings`                   | `run`: print per-check time, requests, retries and cache hits to stderr; with `--format json`, a `timings` object per run.                                                                       |
-| `--trace <path>`              | `run`: write a local NDJSON trace of the run (mode `0600`). Also `SNPF_TRACE`. See [Diagnostics](#diagnostics).                                                                                  |
-| `--record <dir>`              | `run`: also save every response, redacted, to `<dir>` for a later `--replay`. See [Record and replay](#record-and-replay).                                                                       |
-| `--record-raw`                | `run`: with `--record`, keep user and group names and emails (secrets are still redacted).                                                                                                       |
-| `--replay <dir>`              | `run`: answer every request from a recording — no network, no credentials.                                                                                                                       |
+| Flag                          | Description                                                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-i`, `--instance <url>`      | Target instance URL (single-instance, no registry); a bare host gets `https://`.                                                                                                                                                        |
+| `-e`, `--env <name>`          | Select a registry instance (same as positional).                                                                                                                                                                                        |
+| `--scope <app>`               | `run`: target app scope (name or sys_id), above the registry entry, the config file and `SNPF_SCOPE`. `init`: the scope written to the config.                                                                                          |
+| `--update-set <sys_id>`       | `run`: target update set, above the config file and `SNPF_UPDATE_SET`.                                                                                                                                                                  |
+| `--all`                       | `run`: sweep every instance in the registry.                                                                                                                                                                                            |
+| `--registry <path>`           | Registry file (default `.preflight/instances.json`); see below.                                                                                                                                                                         |
+| `--config <path>`             | Config file (default: auto-discovered).                                                                                                                                                                                                 |
+| `--only` / `--skip <csv>`     | Run only / skip these checks (comma-separated names).                                                                                                                                                                                   |
+| `--changed-since <dur\|date>` | `run`: only the checks whose tables changed since `<dur>` ago (`24h`, `7d`) or an ISO date; see below.                                                                                                                                  |
+| `--with-last-run`             | `sync`: also pull each test's most recent result.                                                                                                                                                                                       |
+| `--allow-empty`               | `sync`: commit an empty snapshot over a non-empty manifest (never a proven security-trimmed one).                                                                                                                                       |
+| `--allow-no-auth`             | `run`/`sync`: under CI, accept a run with no credentials (anonymous instance); without it that is exit `2`.                                                                                                                             |
+| `--allow-insecure-http`       | Accept an `http://` instance URL with credentials set (or `SNPF_ALLOW_INSECURE_HTTP=1`).                                                                                                                                                |
+| `--allow-config-code`         | Load a `.js`/`.mjs` config file, which runs as code (or `SNPF_ALLOW_CONFIG_CODE=1` in the real environment, never `.env`); without it that is exit `2`.                                                                                 |
+| `--report <file>`             | `verify`: the JSON report (`run --format json` or `--output json=<file>`) whose seal to check; see [Verify a gated release](#verify-a-gated-release-verify).                                                                            |
+| `--fail-on-new`               | `diff`: exit `1` on a new `fail` or `error` finding, a warning that now fails, a failing finding not confirmed fixed, a check that became an `error`, or findings cut at the cap; see [Compare two reports](#compare-two-reports-diff). |
+| `--allow-different-instances` | `diff`: compare reports of two different instances; without it that is exit `2`.                                                                                                                                                        |
+| `--max-age <dur>`             | `drift`: fail if a compared manifest is older than `<dur>` (e.g. `7d`, `24h`).                                                                                                                                                          |
+| `--allow-stage-skip`          | `drift`: warn instead of fail when `<dst>` skips a declared pipeline stage.                                                                                                                                                             |
+| `--require-passing-runs`      | `drift`: fail instead of warn when a source test's last recorded run (`sync --with-last-run`) did not pass.                                                                                                                             |
+| `--format <fmt>`              | `pretty` (default), `json`, `junit`, `sarif`, `markdown`, `html`, `github`, `azure`, `gitlab`, `sonar`, `release`, `release-json` (`run`); `list`/`explain`/`order`/`verify`: `pretty`/`json`                                           |
+| `--json` / `-h`               | Shorthand for `--format json` / show help.                                                                                                                                                                                              |
+| `--baseline[=path]`           | `run`: demote findings recorded in a baseline file to warnings (see [Baseline](configuration.md#baseline-accepted-findings)).                                                                                                           |
+| `--write-baseline[=path]`     | `run`: record every non-pass result as a new baseline file.                                                                                                                                                                             |
+| `--force`                     | `--write-baseline`: overwrite an existing baseline file.                                                                                                                                                                                |
+| `--severity <check>=<level>`  | `run`: report a check's non-pass result as `fail` or `warn`, or skip it (`off`). Repeatable; wins over the config `severity`.                                                                                                           |
+| `--timeout <dur>`             | `run`: fail any check still running after `<dur>` (e.g. `30s`, `500ms`) and move on. Default: none; `SNPF_CHECK_TIMEOUT`.                                                                                                               |
+| `--run-timeout <dur>`         | `run`: stop the run (per instance) after `<dur>`; unfinished checks become `fail` rows.                                                                                                                                                 |
+| `--fail-on <level>`           | `run`/`drift`: `fail` (default) exits `1` on a `fail` row only; `warn` also on a `warn` row no baseline accepted. `run` also reads `SNPF_FAIL_ON`; `sync` refuses it (exit `2`).                                                        |
+| `--output <format>=<path>`    | `run`/`drift`: also write the report as `<format>` to `<path>` (atomic; folders created). Repeatable; `sync` refuses it (exit `2`).                                                                                                     |
+| `--no-summary`                | `run`: inside GitHub Actions, skip the step summary. `SNPF_SUMMARY=0`.                                                                                                                                                                  |
+| `--controls <path>`           | `run`: add a control → checks → status table to the markdown and html reports from a JSON mapping file; needs one of the two. See [Control mapping](reports.md#control-mapping).                                                        |
+| `--concurrency <n>`           | `run`: most checks running at once, 1–32. Default `4`; `SNPF_CONCURRENCY`.                                                                                                                                                              |
+| `--max-inflight <n>`          | Most requests in flight at once, 1–64. Default `4`; `SNPF_MAX_INFLIGHT`.                                                                                                                                                                |
+| `--rps <n>`                   | Requests started per second, 0.5–100. Default: unlimited; `SNPF_RPS`.                                                                                                                                                                   |
+| `--no-cache`                  | `run`: fetch every read, instead of sharing identical reads between checks. Also `SNPF_CACHE=0`.                                                                                                                                        |
+| `--max-requests <n>`          | `run`: send at most `<n>` requests to each instance (pages, retries, token requests); once spent the run stops, is partial and exits `3`. See [below](#plan-and-request-budget).                                                        |
+| `--plan`                      | `run`: print which checks would run or skip and why, the tables they read and the roles they need; makes no request. See [below](#plan-and-request-budget).                                                                             |
+| `--rerun-failed <file>`       | `run`: run again only the checks that failed or errored in that JSON report, on its instance; the report is always partial. See [below](#re-run-failures).                                                                              |
+| `--timings`                   | `run`: print per-check time, requests, retries and cache hits to stderr; with `--format json`, a `timings` object per run.                                                                                                              |
+| `--trace <path>`              | `run`: write a local NDJSON trace of the run (mode `0600`). Also `SNPF_TRACE`. See [Diagnostics](#diagnostics).                                                                                                                         |
+| `--record <dir>`              | `run`: also save every response, redacted, to `<dir>` for a later `--replay`. See [Record and replay](#record-and-replay).                                                                                                              |
+| `--record-raw`                | `run`: with `--record`, keep user and group names and emails (secrets are still redacted).                                                                                                                                              |
+| `--replay <dir>`              | `run`: answer every request from a recording — no network, no credentials.                                                                                                                                                              |
 
 Durations take a unit: `ms`, `s`, `m`, `h`, `d` or `w`. `--timeout` and
 `--run-timeout` accept at most `2147483647ms` (about 24.8 days). A timed-out check is
@@ -329,17 +329,19 @@ examined something and its findings were not cut. Otherwise:
 - **A report of several instances** (`run --all`): name the run to compare
   with `--env <name>`; without it `diff` exits `2` and lists the runs.
 
-| Exit | Meaning                                                                                                                                                                                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | The reports were compared, whatever changed: `diff` is a report, not a gate.                                                                                                                                                                                     |
-| `1`  | Only with `--fail-on-new`: a new finding whose status (its own, else its row's) is `fail` or `error`, an unchanged finding that was not failing and now is, a check whose row became an `error`, or a check whose findings were cut at the cap in either report. |
-| `2`  | A file that cannot be read, is not JSON, is not a holdshort report of `schemaVersion` 1 or has a malformed row or finding (the message names the file); reports of different instances; a format other than the three; a usage error.                            |
-| `3`  | An `--output` file could not be written.                                                                                                                                                                                                                         |
+| Exit | Meaning                                                                                                                                                                                                                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | The reports were compared, whatever changed: `diff` is a report, not a gate.                                                                                                                                                                                                                                                                                              |
+| `1`  | Only with `--fail-on-new`: a new finding whose status (its own, else its row's) is `fail` or `error`, an unchanged finding that was not failing and now is, a `fail` or `error` finding of the old report that the new one cannot say is gone (not confirmed fixed), a check whose row became an `error`, or a check whose findings were cut at the cap in either report. |
+| `2`  | A file that cannot be read, is not JSON, is not a holdshort report of `schemaVersion` 1 or has a malformed row or finding (the message names the file); reports of different instances; a format other than the three; a usage error.                                                                                                                                     |
+| `3`  | An `--output` file could not be written.                                                                                                                                                                                                                                                                                                                                  |
 
-With `--fail-on-new`, a new `warn` finding, a fixed finding, a status change
-that is not to `error`, a check that did not run and a partial run do not
-fail. A check only in the new report does, when it has a `fail` or `error`
-finding.
+With `--fail-on-new`, a new `warn` finding, a fixed finding and a status
+change that is not to `error` do not fail. A check that did not run in the new
+report (it was skipped, or the run was partial) fails when the old report had
+a `fail` or `error` finding for it: switching a check off must not pass as
+fixing it. A check only in the new report fails when it has a `fail` or
+`error` finding.
 
 **The reports are untrusted input.** Each is read only up to 32 MiB, and a
 malformed row or finding is an error, never skipped (a skipped finding would
@@ -406,6 +408,7 @@ there); the JSON output lists all. `--format json` prints:
     "fail": true,
     "newFailing": 1,
     "worsened": 0,
+    "unconfirmed": [],
     "incomplete": [],
     "becameError": []
   }
@@ -429,8 +432,8 @@ there); the JSON output lists all. `--format json` prints:
 - `gate` is what `--fail-on-new` decides on, computed either way:
   `newFailing` new `fail` or `error` findings, the `worsened` ones (in both
   reports, not failing in the old one and failing in the new one; such a
-  finding carries `was`, its old status), the `incomplete` checks and the
-  checks that `becameError`.
+  finding carries `was`, its old status), the checks with an `unconfirmed`
+  failing finding, the `incomplete` checks and the checks that `becameError`.
 
 `schemaVersion` changes only on a breaking shape change. There is no JSON
 Schema file for this document. The library has the comparison as

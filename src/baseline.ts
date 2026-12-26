@@ -57,6 +57,12 @@ export interface BaselineEntry {
    */
   findings?: string[];
   /**
+   * `2` on an entry whose `findings` follow the rule above and decide alone.
+   * Absent on an entry written by 1.0.0-rc.2: its `findings` are bare ids,
+   * each listed once, and its message is always compared as well.
+   */
+  findingsFormat?: 2;
+  /**
    * How many findings of the accepted result the cap dropped, when it dropped
    * any. `findings` is then incomplete, so the message is compared as well.
    */
@@ -129,6 +135,7 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     status,
     message,
     findings,
+    findingsFormat,
     findingsTruncated,
     reason,
     expires,
@@ -145,6 +152,9 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     !(Array.isArray(findings) && findings.every((id) => typeof id === "string"))
   ) {
     fail('has a "findings" that is not an array of strings');
+  }
+  if (findingsFormat !== undefined && findingsFormat !== 2) {
+    fail('has a "findingsFormat" that is not 2');
   }
   if (
     findingsTruncated !== undefined &&
@@ -172,6 +182,7 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     status: status as BaselineEntry["status"],
     message: message as string,
     ...(findings !== undefined ? { findings: findings as string[] } : {}),
+    ...(findingsFormat !== undefined ? { findingsFormat: 2 as const } : {}),
     ...(findingsTruncated !== undefined
       ? { findingsTruncated: findingsTruncated as number }
       : {}),
@@ -265,6 +276,24 @@ function isTruncated(count: unknown): boolean {
   return count !== undefined && count !== 0;
 }
 
+/**
+ * What a message says apart from its counts and its list: the text before the
+ * first colon with every number replaced, plus the lead of each bracketed
+ * note (`(Not confirmed: …)`, `(Found so far: …)`). A row whose findings are
+ * all accepted but whose verdict is now about something else (a read that was
+ * trimmed, a field that was not returned) has another frame, so the ids do
+ * not decide alone for it.
+ */
+function messageFrame(message: string): string {
+  const numbered = message.replace(/\d+/g, "#");
+  const colon = numbered.indexOf(":");
+  const stem = colon === -1 ? numbered : numbered.slice(0, colon);
+  const notes = [...numbered.matchAll(/\(([A-Z][A-Za-z_# ]*):/g)]
+    .map((m) => m[1])
+    .sort();
+  return JSON.stringify([stem, notes]);
+}
+
 /** How a result row compares with the entry of its check. */
 interface Comparison {
   /** Whether the row is the finding the entry accepted. */
@@ -286,15 +315,25 @@ interface Comparison {
  *
  * The row's finding ids are matched against the entry's as a multiset: an id
  * is covered at most as often as the entry lists it. When the row lists its
- * own findings and neither the row nor the entry was cut by the cap, that
- * alone decides and the message is not compared, so a row that lost findings
- * is still accepted. In every other case (an entry without ids, a row without
+ * own findings, neither the row nor the entry was cut by the cap and the
+ * message kept its frame ({@link messageFrame}), that alone decides, so a row
+ * that lost findings is still accepted. In every other case (an entry without ids, a row without
  * findings of its own, a truncated row or entry) the message must be identical
  * as well.
  */
 function compare(entry: BaselineEntry, r: CheckResult): Comparison {
   const sameMessage = entry.message === r.message;
   if (entry.findings === undefined) return { accepted: sameMessage };
+  const own = Array.isArray(r.findings) && r.findings.length > 0;
+  if (entry.findingsFormat !== 2) {
+    // An entry of 1.0.0-rc.2: bare ids, each once, and the message as well.
+    const listed = new Set(entry.findings);
+    const coverage = effectiveFindings(r).map((f) => listed.has(f.id));
+    return {
+      accepted: sameMessage && coverage.every(Boolean),
+      ...(own ? { covered: coverage } : {}),
+    };
+  }
   const left = new Map<string, number>();
   for (const id of entry.findings) left.set(id, (left.get(id) ?? 0) + 1);
   const coverage = effectiveFindings(r).map((f) => {
@@ -305,12 +344,12 @@ function compare(entry: BaselineEntry, r: CheckResult): Comparison {
     return true;
   });
   const fresh = coverage.filter((c) => !c).length;
-  const own = Array.isArray(r.findings) && r.findings.length > 0;
   const covered = own ? { covered: coverage } : {};
   const exact =
     own &&
     !isTruncated(r.findingsTruncated) &&
-    !isTruncated(entry.findingsTruncated);
+    !isTruncated(entry.findingsTruncated) &&
+    messageFrame(entry.message) === messageFrame(r.message);
   if (exact) return { accepted: fresh === 0, fresh, ...covered };
   return { accepted: sameMessage && fresh === 0, ...covered };
 }
@@ -409,6 +448,7 @@ export function baselineFromReport(
       ...(r.findings?.length
         ? {
             findings: findingIds(r),
+            findingsFormat: 2 as const,
             ...(isTruncated(r.findingsTruncated)
               ? { findingsTruncated: r.findingsTruncated }
               : {}),

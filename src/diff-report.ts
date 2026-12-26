@@ -123,12 +123,18 @@ export interface DiffTotals {
 
 /** What `--fail-on-new` decides on. */
 export interface DiffGate {
-  /** `true` when any of the four below is not zero or empty. */
+  /** `true` when any of the five below is not zero or empty. */
   fail: boolean;
   /** New findings whose status is `fail` or `error`. */
   newFailing: number;
   /** Unchanged findings that were not failing and now are. */
   worsened: number;
+  /**
+   * Checks with a `fail` or `error` finding in the old report that the new
+   * report cannot say is gone (the check did not run there, errored, examined
+   * nothing or was cut at the cap).
+   */
+  unconfirmed: string[];
   /** Checks with findings cut at the cap in either report. */
   incomplete: string[];
   /** Checks whose row is `error` in the new report and was not in the old. */
@@ -274,8 +280,8 @@ function diffCheck(
  *
  * `gate` is what `diff --fail-on-new` exits 1 on: a new finding whose status
  * (its own, else its row's) is `fail` or `error`, an unchanged finding that
- * was not failing and now is, an incomplete check, or a check whose row
- * became `error`.
+ * was not failing and now is, a failing finding of `old` that `next` cannot
+ * say is gone, an incomplete check, or a check whose row became `error`.
  */
 export function diffReports(
   old: Pick<PreflightReport, "results">,
@@ -298,6 +304,9 @@ export function diffReports(
   const worsened = count(
     (c) => c.unchanged.filter((f) => f.was !== undefined).length,
   );
+  const unconfirmed = checks
+    .filter((c) => c.unconfirmed.some(failing))
+    .map((c) => c.name);
   return {
     checks,
     totals: {
@@ -316,10 +325,12 @@ export function diffReports(
       fail:
         newFailing > 0 ||
         worsened > 0 ||
+        unconfirmed.length > 0 ||
         incomplete.length > 0 ||
         becameError.length > 0,
       newFailing,
       worsened,
+      unconfirmed,
       incomplete: incomplete.map((c) => c.name),
       becameError,
     },

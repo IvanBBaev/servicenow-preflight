@@ -1021,3 +1021,73 @@ test("a finding accepted as a warning is not accepted once it fails", () => {
     [true, false],
   );
 });
+
+test("a row that fails for another reason is not accepted on its findings alone", () => {
+  const found = (message) => ({
+    name: "secret-in-scripts",
+    status: "fail",
+    message,
+    findings: [makeFinding("secret-in-scripts", "k", "x", { sysId: "x" })],
+  });
+  const b = baselineFromReport(
+    report([found("1 hard-coded secret(s) in 1 artifact(s): X (script:1)")]),
+    undefined,
+    NOW,
+  );
+  // The same finding, but the verdict is now about a read that was trimmed.
+  for (const message of [
+    'Cannot fully scan scripts in scope "x" — the read of sys_script.script was security-trimmed. (Found so far: 1 hard-coded secret(s) in 1 artifact(s): X (script:1).)',
+    "1 hard-coded secret(s) in 1 artifact(s): X (script:1) (Not confirmed: sys_script.script returned no rows and no count.)",
+  ]) {
+    const out = applyBaseline(report([found(message)]), b, NOW);
+    assert.equal(out.results[0].status, "fail", message);
+    assert.equal(out.ok, false);
+    assert.match(out.results[0].message, /^Baseline does not match/);
+  }
+  // A changed count alone is the same verdict.
+  const fewer = applyBaseline(
+    report([found("1 hard-coded secret(s) in 1 artifact(s): X (script:9)")]),
+    b,
+    NOW,
+  );
+  assert.equal(fewer.results[0].kind, "baseline");
+});
+
+test("an entry written by 1.0.0-rc.2 (bare unique ids) keeps its rule", () => {
+  const f = (n, status) =>
+    makeFinding("deprecated-apis", "k", n, { sysId: n }, status);
+  const row = (message, findings) => ({
+    name: "deprecated-apis",
+    status: "fail",
+    message,
+    findings,
+  });
+  const twice = [f("a"), f("a"), f("b", "warn")];
+  const entry = {
+    check: "deprecated-apis",
+    status: "fail",
+    message: "3 hits",
+    findings: [twice[0].id, twice[2].id],
+  };
+  const same = applyBaseline(
+    report([row("3 hits", twice)]),
+    baseline([entry]),
+    NOW,
+  );
+  assert.equal(same.results[0].kind, "baseline", same.results[0].message);
+  // Its rule compares the message too, so a fixed finding still needs a re-record.
+  const fixed = applyBaseline(
+    report([row("2 hits", twice.slice(1))]),
+    baseline([entry]),
+    NOW,
+  );
+  assert.equal(fixed.results[0].status, "fail");
+  assert.doesNotMatch(fixed.results[0].message, /new finding/);
+  // A baseline written now says which rule it follows.
+  const written = baselineFromReport(
+    report([row("3 hits", twice)]),
+    undefined,
+    NOW,
+  );
+  assert.equal(written.entries[0].findingsFormat, 2);
+});

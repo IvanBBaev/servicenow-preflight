@@ -144,7 +144,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usable `schemaVersion` 1 report (a malformed row or finding is an error,
   never skipped). Exit `0` whatever changed; with `--fail-on-new`, exit `1`
   on a new `fail` or `error` finding, a finding that was a warning and now
-  fails, a check that became an `error` or an incomplete check. Formats: `pretty`, `json` (`schemaVersion: 1`, documented
+  fails, a failing finding the new report cannot say is gone (its check did
+  not run, errored or examined nothing), a check that became an `error` or an
+  incomplete check. Formats: `pretty`, `json` (`schemaVersion: 1`, documented
   in `docs/cli.md`) and `markdown` for a pull-request comment, also through
   `--output <format>=<path>`; `--env <name>` picks the run of a `run --all`
   report. Report text is neutralised for the terminal and escaped in

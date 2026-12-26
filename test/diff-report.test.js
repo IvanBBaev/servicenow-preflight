@@ -70,6 +70,7 @@ test("classifies findings as new, fixed and unchanged by id", () => {
     fail: true,
     newFailing: 1,
     worsened: 0,
+    unconfirmed: [],
     incomplete: [],
     becameError: [],
   });
@@ -142,7 +143,9 @@ test("a check that did not run in the new report is not run, never fixed", () =>
   assert.equal(diff.totals.fixed, 0);
   assert.equal(diff.totals.unconfirmed, 2);
   assert.equal(diff.totals.notRun, 1);
-  assert.equal(diff.gate.fail, false);
+  // A failing finding nobody looked at again is not a pass.
+  assert.deepEqual(diff.gate.unconfirmed, ["a"]);
+  assert.equal(diff.gate.fail, true);
   const b = check(diff, "b");
   assert.equal(b.oldStatus, undefined);
   assert.equal(diff.totals.added, 1);
@@ -221,7 +224,7 @@ test("a new row that examined nothing does not fix the old findings", () => {
   assert.deepEqual(a.fixed, []);
   assert.equal(a.unconfirmed.length, 1);
   assert.equal(a.unconfirmedReason, "not-examined");
-  assert.equal(diff.gate.fail, false);
+  assert.equal(diff.gate.fail, true);
 });
 
 test("a finding's own status decides the gate, else the row's", () => {
@@ -432,4 +435,26 @@ test("a finding that was a warning and now fails is worsened, and gates", () => 
   const back = diffReports(next, old);
   assert.equal(back.totals.worsened, 0);
   assert.equal(back.gate.fail, false);
+});
+
+test("a failing finding the new report cannot vouch for fails the gate", () => {
+  const old = report([row("a", "fail", [finding("a", 1)])]);
+  // The check was switched off, errored, examined nothing or was cut.
+  const cases = [
+    report([]),
+    report([row("a", "error")]),
+    report([row("a", "pass", undefined, { examined: false })]),
+  ];
+  for (const next of cases) {
+    const diff = diffReports(old, next);
+    assert.deepEqual(diff.gate.unconfirmed, ["a"], JSON.stringify(next));
+    assert.equal(diff.gate.fail, true);
+  }
+  // A warning that went the same way is no failure to lose.
+  const warned = diffReports(
+    report([row("a", "warn", [finding("a", 1)])]),
+    report([]),
+  );
+  assert.deepEqual(warned.gate.unconfirmed, []);
+  assert.equal(warned.gate.fail, false);
 });

@@ -244,6 +244,26 @@ export function mergeConfigFiles(files: readonly ConfigFile[]): MergedConfig {
   const origins = new Map<string, string>();
   files.forEach((file, index) => {
     const isBase = index < files.length - 1;
+    // A shared option of this file beats the per-check value an earlier file
+    // set: at run time `checks.<name>` wins over `options`, so the earlier
+    // value has to go, or the later file could not override it.
+    const earlierChecks = merged.get("checks");
+    if (isPlainObject(file.config.options) && isPlainObject(earlierChecks)) {
+      const shared = new Set(Object.keys(file.config.options));
+      merged.set(
+        "checks",
+        Object.fromEntries(
+          Object.entries(earlierChecks).map(([name, options]) => [
+            name,
+            isPlainObject(options)
+              ? Object.fromEntries(
+                  Object.entries(options).filter(([k]) => !shared.has(k)),
+                )
+              : options,
+          ]),
+        ),
+      );
+    }
     for (const [key, raw] of Object.entries(file.config)) {
       if (key === "extends" || (isBase && key === "$schema")) continue;
       let value: unknown = raw;

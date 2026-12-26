@@ -418,7 +418,7 @@ interface ParsedArgs {
   out?: string;
   /** `verify`: the JSON report whose seal is checked (N-23). */
   reportPath?: string;
-  /** `diff`: exit 1 on a new failing finding or a check that cannot be compared. */
+  /** `diff`: exit 1 on a new failing finding or a failing one that cannot be compared. */
   failOnNew: boolean;
   /** `diff`: compare reports of two different instances. */
   allowDifferentInstances: boolean;
