@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0-rc.2] - 2026-12-24
+## [1.0.0-rc.2] - 2026-12-26
 
 The first release candidate meant for npm. `1.0.0-rc.1` was tagged but never
 published to npm, so the changes since `0.5.0` are this section and the
