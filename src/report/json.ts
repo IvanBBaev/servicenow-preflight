@@ -5,6 +5,7 @@
  * `scripts/gen-schema.mjs`.
  */
 import type { RunTimings } from "../trace.js";
+import { SEAL_SIGNATURE_ALGORITHM, signRun } from "../seal-signature.js";
 import type { PreflightReport, ReplayInfo } from "../types.js";
 
 /** The envelope's format version; bumped only on a breaking shape change. */
@@ -54,6 +55,11 @@ export interface EnvelopeOptions {
   version: string;
   /** Clock override (tests); defaults to now. */
   now?: Date;
+  /**
+   * Sign every run that carries a seal with this key (`SNPF_SEAL_KEY`): the
+   * run's `report.seal.signature` is set. Runs without a seal stay unsigned.
+   */
+  sealKey?: string;
 }
 
 /**
@@ -83,12 +89,22 @@ export function toEnvelope(
     ...(runs.some((r) => r.report.partial === true) ? { partial: true } : {}),
     runs: runs.map((r) => {
       const url = reportUrl(r.url);
-      return {
+      const run: ReportRun = {
         ...(r.instance !== undefined ? { instance: r.instance } : {}),
         ...(url !== undefined ? { url } : {}),
         report: r.report,
         ...(r.timings !== undefined ? { timings: r.timings } : {}),
         ...(r.replay !== undefined ? { replay: r.replay } : {}),
+      };
+      const seal = run.report.seal;
+      if (opts.sealKey === undefined || seal === undefined) return run;
+      const signature = {
+        algorithm: SEAL_SIGNATURE_ALGORITHM,
+        value: signRun(run, opts.sealKey),
+      };
+      return {
+        ...run,
+        report: { ...run.report, seal: { ...seal, signature } },
       };
     }),
   };

@@ -5,9 +5,10 @@
  * `run` reads the seal before its checks and writes it into the JSON report;
  * `holdshort verify --report <file>` reads the release again and compares.
  * The digest is a SHA-256 over a canonical, order-independent encoding of
- * the release's rows (see {@link sealDigest}). It is **not signed**: it
- * detects a release that changed after the gate, not someone who can edit
- * both the report and its seal.
+ * the release's rows (see {@link sealDigest}). The digest itself is **not
+ * signed**: it detects a release that changed after the gate, not someone
+ * who can edit both the report and its seal. A run written with
+ * `SNPF_SEAL_KEY` set is signed as a whole (`src/seal-signature.ts`).
  *
  * Fail closed: a read that is ACL-trimmed, hits the row cap, fails, returns
  * no rows without a pre-trim count, or returns rows it cannot digest (no

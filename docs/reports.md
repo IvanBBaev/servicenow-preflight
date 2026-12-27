@@ -362,6 +362,10 @@ as a [document](cli.md#verify---json)).
   lower-case hex.
 - **When it is read:** before the checks, so a change made while the gate
   runs also fails `verify`.
+- **Signature:** with `SNPF_SEAL_KEY` set, the seal also carries
+  `"signature": { "algorithm": "hmac-sha256", "value": "<64 hex digits>" }`,
+  an HMAC over the whole run that `verify` checks; see
+  [Signed reports](cli.md#signed-reports-snpf_seal_key).
 - **Fail closed:** a read that is ACL-trimmed, hits the row cap, fails,
   returns no rows without a pre-trim count, or returns rows it cannot digest
   (no `sys_id`, a duplicate, an empty `sys_updated_on` or `sys_mod_count`)

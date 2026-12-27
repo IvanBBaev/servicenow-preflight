@@ -168,16 +168,47 @@ holdshort verify prod --report gate.json && commit-the-update-set
   `verify` checks one instance per call: name it (`holdshort verify prod
 --report gate.json`) and the run of that name is used; without a name it
   exits `2` and lists the runs. `--all` is refused.
-- **What it proves, and what it does not.** The seal is an unsigned SHA-256
-  digest. It detects a release that changed after the gate. It does not
-  detect someone who can edit the report file and recompute the seal, and
-  it does not re-judge the gate: check `run`'s exit code (or the report's
-  `ok`) separately. The payload itself is never read; a change is seen
-  through `sys_updated_on`, `sys_mod_count` and, when the instance fills
-  it, `payload_hash`.
+- **What it proves, and what it does not.** The seal is a SHA-256 digest.
+  It detects a release that changed after the gate. On its own it does not
+  detect someone who can edit the report file and recompute the seal; a
+  [signed report](#signed-reports-snpf_seal_key) does. It does not re-judge
+  the gate: check `run`'s exit code (or the report's `ok`) separately. The
+  payload itself is never read; a change is seen through `sys_updated_on`,
+  `sys_mod_count` and, when the instance fills it, `payload_hash`.
 - `verify` prints one line; `--format json` (or `--json`) prints a document
   instead, described below. It refuses the run-only options (`--only`,
   `--replay`, `--update-set`, …) and `--output`.
+
+### Signed reports: `SNPF_SEAL_KEY`
+
+Set `SNPF_SEAL_KEY` in the environment of both steps and the report cannot be
+edited between them without `verify` noticing:
+
+```bash
+export SNPF_SEAL_KEY="$(openssl rand -hex 32)"   # in practice: a CI secret
+holdshort run prod --update-set <sys_id> --output json=gate.json
+holdshort verify prod --report gate.json && commit-the-update-set
+```
+
+- **`run`** adds `seal.signature` to every run of the JSON report that
+  carries a seal: an HMAC-SHA256 over that whole run (its instance name and
+  URL, the report with its results, summary, coverage and seal, and the
+  timings). A run without an update set or scope has no seal and is not
+  signed; the other report formats are not signed.
+- **`verify`** with the key set checks the signature before it uses anything
+  else from the report. A run that is not signed, or whose signature does not
+  match (the run was edited, or signed with another key), is exit `2` before
+  any request. On a match the line ends with `Report signature verified.`
+- **Without the key**, `verify` behaves as before and compares the seal
+  only. For a signed report it says that the signature was not checked.
+- **The key** is read from the real environment only: not from `.env`, not
+  from the config file. It must be at least 32 characters (a shorter one is
+  exit `2`) and is never printed. It is a shared secret: whoever holds it
+  can sign a report, so the signature says the report was written by a holder
+  of the key and not changed since. Keep it in the CI secret store, available
+  to the gate and the verify steps only.
+- **What is not covered:** the envelope around the runs (`generatedAt`,
+  `tool`, the top-level `ok`). Read a run's verdict from `runs[].report.ok`.
 
 ### `verify --json`
 
@@ -214,6 +245,7 @@ why. `outcome` is one of four values, each with one exit code:
     "records": 13,
     "sets": 2
   },
+  "signature": "verified",
   "reason": "update set <sys_id> changed after the gate: run the gate again before deploying it"
 }
 ```
@@ -225,6 +257,12 @@ why. `outcome` is one of four values, each with one exit code:
   `"scope"`). `sealed` is the report's seal and `current` the release as read
   now: the digest, the record count and, for an update set, `sets` (the set
   plus the sets batched under it).
+- `signature` says what became of the run's
+  [signature](#signed-reports-snpf_seal_key): `"verified"` under
+  `SNPF_SEAL_KEY`, `"unchecked"` (the run is signed and the key is not set),
+  `"absent"` (the run is not signed and the key is not set), or `null` for
+  `unsealed`. With the key set, a run that is unsigned or does not match
+  prints no document (exit `2`).
 - `reason` is `null` for a `match` and a sentence otherwise.
 - A value that is not known is `null`, never a guess: `current` is `null`
   for `unsealed` (nothing was read), `current.digest` is `null` for

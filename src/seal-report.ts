@@ -12,6 +12,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { isSafeIdentifier } from "./http/query.js";
 import { reportUrl } from "./report/json.js";
 import { SEAL_ALGORITHM } from "./seal.js";
+import { SEAL_KEY_ENV, signatureState } from "./seal-signature.js";
 import type { ReleaseSeal } from "./types.js";
 
 /** The largest report `verify` reads (32 MiB). */
@@ -69,6 +70,12 @@ export interface SealedRun {
   /** The run's registry instance name, when the report records one. */
   instance?: string;
   seal: ReleaseSeal;
+  /**
+   * The run's signature: `verified` under the key given, `unchecked` when
+   * the run is signed and no key was given, `absent` when it is unsigned
+   * (possible only without a key: with one, an unsigned run is refused).
+   */
+  signature: "verified" | "unchecked" | "absent";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -317,14 +324,30 @@ export function runOrigin(run: Record<string, unknown>): string | undefined {
  * (`name`: the instance named on the command line, if any). Throws
  * {@link SealReportError} for a report that is not a holdshort v1 report,
  * has no such run, or whose run has no complete seal or no instance URL.
+ *
+ * With a `key` (`SNPF_SEAL_KEY`) the run's signature is checked first, and a
+ * run that is unsigned or does not match is refused before anything else in
+ * it is used.
  */
 export function parseSealedRun(
   text: string,
   name: string | undefined,
+  key?: string,
 ): SealedRun {
   const run = pickRun(parseReportRuns(text), name);
   if (!isRecord(run.report)) {
     throw new SealReportError("The report's run has no report object.");
+  }
+  const signature = signatureState(run, key);
+  if (signature === "mismatch") {
+    throw new SealReportError(
+      `The report's signature does not match: the run was changed after it was written, or it was signed with another key than ${SEAL_KEY_ENV} holds. Run the gate again.`,
+    );
+  }
+  if (key !== undefined && signature === "absent") {
+    throw new SealReportError(
+      `The report's run is not signed, and ${SEAL_KEY_ENV} is set: write the report with ${SEAL_KEY_ENV} set in the environment of the run (a run without an update set or scope has no seal to sign).`,
+    );
   }
   // N-31 / N-29: a partial run did not gate the release in full. Its seal is
   // incomplete already; the marker is refused too, so neither alone decides.
@@ -351,7 +374,12 @@ export function parseSealedRun(
     );
   }
   const instance = typeof run.instance === "string" ? run.instance : undefined;
-  return { url, seal, ...(instance !== undefined ? { instance } : {}) };
+  return {
+    url,
+    seal,
+    signature,
+    ...(instance !== undefined ? { instance } : {}),
+  };
 }
 
 /**
@@ -362,8 +390,9 @@ export function parseSealedRun(
 export function readSealedRun(
   path: string,
   name: string | undefined,
+  key?: string,
 ): SealedRun {
-  return parseSealedRun(readReportText(path), name);
+  return parseSealedRun(readReportText(path), name, key);
 }
 
 /**

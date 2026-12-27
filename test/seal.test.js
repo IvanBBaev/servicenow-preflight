@@ -24,6 +24,14 @@ import {
   readSealedRun,
   SealReportError,
 } from "../build/seal-report.js";
+import {
+  MIN_SEAL_KEY_LENGTH,
+  sealKeyFrom,
+  signatureState,
+  signRun,
+} from "../build/seal-signature.js";
+import { toEnvelope } from "../build/report/json.js";
+import { UsageError } from "../build/config.js";
 import { createFakeSnClient } from "../build/http/fake.js";
 import { evaluate } from "../build/index.js";
 import { summarizeResults } from "../build/summary.js";
@@ -412,6 +420,7 @@ test("parseSealedRun takes the url, the instance and the seal only", () => {
     url: "https://dev.example.com",
     instance: "dev",
     seal: GOOD_SEAL,
+    signature: "absent",
   });
   // Extra fields in the seal are dropped.
   const extra = parseSealedRun(
@@ -914,8 +923,10 @@ test("CLI: verify --json prints each outcome as a document, exit codes unchanged
       "release",
       "sealed",
       "current",
+      "signature",
       "reason",
     ]);
+    assert.equal(match.signature, "absent");
     assert.equal(match.schemaVersion, 1);
     assert.equal(match.tool.name, "holdshort");
     assert.match(match.tool.version, /^\d+\.\d+\.\d+/);
@@ -1043,6 +1054,250 @@ test("CLI: verify --json carries the report's instance name and escapes hostile 
     assert.equal(JSON.parse(hostile.stdout).instance.name, null);
     assert.equal(hostile.stdout.includes("\u001b"), false);
     assert.equal(hostile.stdout.includes("::error::"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await instance.stop();
+  }
+});
+
+// --- signature (SNPF_SEAL_KEY) -------------------------------------------------
+
+const KEY = "k".repeat(32);
+const OTHER_KEY = "o".repeat(32);
+
+/** A one-run envelope as `run --format json` writes it, signed with `key`. */
+function signedEnvelope(key, extra = {}) {
+  const report = {
+    ok: true,
+    results: [{ name: "update-set-state", status: "pass", message: "ok" }],
+    summary: { pass: 1, warn: 0, fail: 0, error: 0 },
+    seal: GOOD_SEAL,
+  };
+  return toEnvelope([{ url: "https://dev.example.com", report, ...extra }], {
+    version: "1.0.0",
+    ...(key !== undefined ? { sealKey: key } : {}),
+  });
+}
+
+test("sealKeyFrom: unset or empty is no key, a short key is a usage error", () => {
+  assert.equal(sealKeyFrom({}), undefined);
+  assert.equal(sealKeyFrom({ SNPF_SEAL_KEY: "" }), undefined);
+  assert.equal(sealKeyFrom({ SNPF_SEAL_KEY: KEY }), KEY);
+  const short = "s3cr3t-value";
+  assert.throws(
+    () => sealKeyFrom({ SNPF_SEAL_KEY: short }),
+    (err) => {
+      assert.ok(err instanceof UsageError);
+      assert.match(err.message, /SNPF_SEAL_KEY is shorter than 32 characters/);
+      // The message never holds the key.
+      assert.ok(!err.message.includes(short));
+      return true;
+    },
+  );
+  assert.equal(MIN_SEAL_KEY_LENGTH, 32);
+});
+
+test("toEnvelope signs a sealed run only with a key, and leaves its input alone", () => {
+  assert.equal(
+    signedEnvelope(undefined).runs[0].report.seal.signature,
+    undefined,
+  );
+  const { signature } = signedEnvelope(KEY).runs[0].report.seal;
+  assert.equal(signature.algorithm, "hmac-sha256");
+  assert.match(signature.value, /^[0-9a-f]{64}$/);
+  assert.equal(GOOD_SEAL.signature, undefined);
+  // A run without a seal has nothing to sign.
+  const bare = toEnvelope(
+    [{ url: "https://dev.example.com", report: { ok: true, results: [] } }],
+    { version: "1.0.0", sealKey: KEY },
+  );
+  assert.equal(bare.runs[0].report.seal, undefined);
+});
+
+test("signRun: key order and an existing signature do not matter, any value does", () => {
+  const base = signedEnvelope(KEY).runs[0];
+  const value = base.report.seal.signature.value;
+  assert.equal(signRun(base, KEY), value);
+  // The same run with its members in another order.
+  const reordered = {
+    report: Object.fromEntries(Object.entries(base.report).reverse()),
+    url: base.url,
+  };
+  assert.equal(signRun(reordered, KEY), value);
+  assert.notEqual(signRun(base, OTHER_KEY), value);
+  for (const change of [
+    (r) => (r.report.ok = false),
+    (r) => (r.report.results[0].status = "fail"),
+    (r) => (r.report.summary.fail = 1),
+    (r) => (r.report.seal.digest = "c".repeat(64)),
+    (r) => (r.report.seal.records = 4),
+    (r) => (r.url = "https://prod.example.com"),
+    (r) => (r.instance = "prod"),
+    (r) => r.report.results.push({ name: "x", status: "pass" }),
+    (r) => (r.report.partial = true),
+  ]) {
+    const edited = structuredClone(base);
+    change(edited);
+    assert.notEqual(signRun(edited, KEY), value, String(change));
+    assert.equal(signatureState(edited, KEY), "mismatch", String(change));
+  }
+});
+
+test("signatureState: absent, unchecked, verified and every malformed signature", () => {
+  const signed = JSON.parse(JSON.stringify(signedEnvelope(KEY).runs[0]));
+  const unsigned = JSON.parse(
+    JSON.stringify(signedEnvelope(undefined).runs[0]),
+  );
+  assert.equal(signatureState(unsigned, undefined), "absent");
+  assert.equal(signatureState(unsigned, KEY), "absent");
+  assert.equal(signatureState(signed, undefined), "unchecked");
+  assert.equal(signatureState(signed, KEY), "verified");
+  assert.equal(signatureState(signed, OTHER_KEY), "mismatch");
+  for (const bad of [
+    null,
+    "abc",
+    7,
+    [],
+    {},
+    { algorithm: "hmac-sha256" },
+    { algorithm: "none", value: signed.report.seal.signature.value },
+    { algorithm: "hmac-sha256", value: "A".repeat(64) },
+    { algorithm: "hmac-sha256", value: "ab" },
+    { algorithm: "hmac-sha256", value: 5 },
+  ]) {
+    const edited = structuredClone(signed);
+    edited.report.seal.signature = bad;
+    assert.equal(signatureState(edited, KEY), "mismatch", JSON.stringify(bad));
+  }
+  // A run nested too deep to encode is a mismatch, not a crash.
+  const deep = structuredClone(signed);
+  let node = (deep.report.extra = {});
+  for (let i = 0; i < 200; i += 1) node = node.next = {};
+  assert.equal(signatureState(deep, KEY), "mismatch");
+});
+
+test("parseSealedRun with a key: verified, and an unsigned or edited run is refused", () => {
+  const text = JSON.stringify(signedEnvelope(KEY));
+  assert.equal(parseSealedRun(text, undefined, KEY).signature, "verified");
+  assert.equal(parseSealedRun(text, undefined).signature, "unchecked");
+  const plain = JSON.stringify(signedEnvelope(undefined));
+  assert.equal(parseSealedRun(plain, undefined).signature, "absent");
+  assert.throws(
+    () => parseSealedRun(plain, undefined, KEY),
+    (err) =>
+      err instanceof SealReportError && /is not signed/.test(err.message),
+  );
+  const edited = JSON.parse(text);
+  edited.runs[0].report.ok = false;
+  for (const key of [KEY, OTHER_KEY]) {
+    assert.throws(
+      () =>
+        parseSealedRun(
+          JSON.stringify(key === KEY ? edited : JSON.parse(text)),
+          undefined,
+          key,
+        ),
+      (err) => {
+        assert.ok(err instanceof SealReportError);
+        assert.match(err.message, /signature does not match/);
+        assert.ok(!err.message.includes(key));
+        return true;
+      },
+    );
+  }
+  // An edited signed run is refused without a key only where the seal is.
+  assert.equal(
+    parseSealedRun(JSON.stringify(edited), undefined).signature,
+    "unchecked",
+  );
+});
+
+test("CLI: run signs with SNPF_SEAL_KEY and verify checks the signature", async () => {
+  const instance = await startInstance(releaseRows());
+  const dir = mkdtempSync(join(tmpdir(), "snpf-seal-sign-"));
+  const args = [
+    "run",
+    "-i",
+    instance.url,
+    "--update-set",
+    SET,
+    "--only",
+    "update-set-state",
+    "--format",
+    "json",
+  ];
+  const verify = (file, env, extra = []) =>
+    runCli(["verify", "-i", instance.url, "--report", file, ...extra], {
+      cwd: dir,
+      env,
+    });
+  try {
+    const signedRun = await runCli(args, {
+      cwd: dir,
+      env: { SNPF_SEAL_KEY: KEY },
+    });
+    assert.ok(
+      !signedRun.stdout.includes(KEY) && !signedRun.stderr.includes(KEY),
+    );
+    const doc = JSON.parse(signedRun.stdout);
+    assert.match(doc.runs[0].report.seal.signature.value, /^[0-9a-f]{64}$/);
+    const file = join(dir, "signed.json");
+    writeFileSync(file, signedRun.stdout);
+
+    // The key set: verified, in text and in the JSON document.
+    const ok = await verify(file, { SNPF_SEAL_KEY: KEY });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(
+      ok.stdout,
+      /^Seal verified: .* Report signature verified\.\n$/,
+    );
+    const json = await verify(file, { SNPF_SEAL_KEY: KEY }, ["--json"]);
+    assert.equal(JSON.parse(json.stdout).signature, "verified");
+
+    // No key: the seal is still compared, and the output says what was not.
+    const unchecked = await verify(file, {});
+    assert.equal(unchecked.status, 0, unchecked.stderr);
+    assert.match(
+      unchecked.stdout,
+      /signature was not checked \(SNPF_SEAL_KEY is not set\)/,
+    );
+
+    // Another key, or an edited report: exit 2 before any request.
+    const before = instance.state.requests;
+    const wrongKey = await verify(file, { SNPF_SEAL_KEY: OTHER_KEY });
+    assert.equal(wrongKey.status, 2, wrongKey.stdout);
+    assert.match(wrongKey.stderr, /signature does not match/);
+    doc.runs[0].report.ok = !doc.runs[0].report.ok;
+    const editedFile = join(dir, "edited.json");
+    writeFileSync(editedFile, JSON.stringify(doc));
+    const edited = await verify(editedFile, { SNPF_SEAL_KEY: KEY }, ["--json"]);
+    assert.equal(edited.status, 2);
+    assert.equal(edited.stdout, "");
+    assert.match(edited.stderr, /signature does not match/);
+    assert.equal(instance.state.requests, before, "refused before any request");
+
+    // An unsigned report with the key set is refused too.
+    const plainRun = await runCli(args, { cwd: dir });
+    assert.equal(
+      JSON.parse(plainRun.stdout).runs[0].report.seal.signature,
+      undefined,
+    );
+    const plainFile = join(dir, "plain.json");
+    writeFileSync(plainFile, plainRun.stdout);
+    const afterPlain = instance.state.requests;
+    const unsigned = await verify(plainFile, { SNPF_SEAL_KEY: KEY });
+    assert.equal(unsigned.status, 2);
+    assert.match(unsigned.stderr, /is not signed, and SNPF_SEAL_KEY is set/);
+    assert.equal(instance.state.requests, afterPlain);
+
+    // A short key is a usage error for run and for verify.
+    for (const res of [
+      await runCli(args, { cwd: dir, env: { SNPF_SEAL_KEY: "short" } }),
+      await verify(file, { SNPF_SEAL_KEY: "short" }),
+    ]) {
+      assert.equal(res.status, 2, res.stdout);
+      assert.match(res.stderr, /SNPF_SEAL_KEY is shorter than 32 characters/);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
     await instance.stop();

@@ -448,8 +448,8 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
   verify: {
     usage: ["verify [env] --report <file> [options]"],
     summary:
-      "Read the update set or scope a run sealed again and compare it with the seal in that run's JSON report: did the release change after the gate? The instance comes from --instance, the registry, the config or SNPF_INSTANCE, never from the report, and must be the one the report names. For an --all report, name the instance. The seal is an unsigned digest: it catches a changed release, not an edited report.",
-    env: "SNPF_INSTANCE, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
+      "Read the update set or scope a run sealed again and compare it with the seal in that run's JSON report: did the release change after the gate? The instance comes from --instance, the registry, the config or SNPF_INSTANCE, never from the report, and must be the one the report names. For an --all report, name the instance. The seal is a digest: it catches a changed release. With SNPF_SEAL_KEY set (real environment only, 32 characters or more) run also signs the report and verify refuses one that is unsigned or was edited.",
+    env: "SNPF_INSTANCE, SNPF_SEAL_KEY, SNPF_PROXY, SNPF_NO_PROXY, SNPF_ALLOWED_HOSTS; credentials: see help auth.",
     examples: [
       "holdshort run prod --update-set <sys_id> --output json=gate.json",
       "holdshort verify prod --report gate.json",

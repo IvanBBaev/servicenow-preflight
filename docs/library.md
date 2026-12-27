@@ -106,6 +106,11 @@ console.log(report.ok, report.summary); // e.g. false { pass: 2, warn: 4, fail: 
   `"unreadable"` (the release cannot be read in full now). Only a complete
   seal and a complete read can match. `sealDigest(input)` is the pure digest
   step and `SEAL_ALGORITHM` its id.
+  `toEnvelope(runs, { sealKey })` signs each sealed run
+  ([signed reports](cli.md#signed-reports-snpf_seal_key)); `signRun(run, key)`
+  is the signature itself, `signatureState(run, key)` checks a run read back
+  from a report (`"verified"`, `"mismatch"`, `"absent"`, or `"unchecked"`
+  without a key), and `sealKeyFrom(env)` reads `SNPF_SEAL_KEY`.
 - **`readReleaseContent(ctx)`** (`holdshort/report`) →
   `Promise<ReleaseContent | undefined>`: what the release contains (the
   records with their class, `action`, display name and

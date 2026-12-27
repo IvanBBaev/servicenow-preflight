@@ -249,8 +249,11 @@
 ./report type RunTimings
 ./report value SCHEMA_CLASSES
 ./report value SEAL_ALGORITHM
+./report value SEAL_KEY_ENV
+./report value SEAL_SIGNATURE_ALGORITHM
 ./report type SealInput
 ./report type SealVerdict
+./report type SignatureState
 ./report type SonarIssue
 ./report type SonarReport
 ./report type SonarRule
@@ -301,6 +304,9 @@
 ./report value releaseDocument
 ./report value rowExamines
 ./report value sealDigest
+./report value sealKeyFrom
+./report value signRun
+./report value signatureState
 ./report value toEnvelope
 ./report value verifySeal
 ./report value withCoverage

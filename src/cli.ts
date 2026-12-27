@@ -122,6 +122,7 @@ import {
   verifySeal,
   withSeal,
 } from "./seal.js";
+import { sealKeyFrom } from "./seal-signature.js";
 import {
   printable,
   readSealedRun,
@@ -1326,7 +1327,14 @@ function ranChecks(
 
 /** The JSON envelope for the given runs, stamped with this tool's version. */
 function renderJson(runs: readonly ReportRun[]): string {
-  return formatJson(toEnvelope(runs, { version: readVersion() }));
+  // SNPF_SEAL_KEY (real environment only): sign each sealed run.
+  const sealKey = sealKeyFrom(process.env);
+  return formatJson(
+    toEnvelope(runs, {
+      version: readVersion(),
+      ...(sealKey !== undefined ? { sealKey } : {}),
+    }),
+  );
 }
 
 /**
@@ -3587,6 +3595,13 @@ interface VerifyDocument {
   release: { source: ReleaseSeal["source"]; target: string } | null;
   sealed: VerifySealJson | null;
   current: VerifySealJson | null;
+  /**
+   * The signature of the report's run: `verified` under `SNPF_SEAL_KEY`,
+   * `unchecked` (signed, no key set), `absent` (unsigned, no key set), or
+   * `null` when the report has no usable seal. With the key set, a run that
+   * is unsigned or does not match is a usage error (exit 2), not a document.
+   */
+  signature: "verified" | "unchecked" | "absent" | null;
   /** Why the outcome is not `match`; `null` for a match. */
   reason: string | null;
 }
@@ -3603,6 +3618,14 @@ function sealJson(seal: {
     ...(seal.sets !== undefined ? { sets: seal.sets } : {}),
   };
 }
+
+/** What a matching `verify` says about the report's signature. */
+const SIGNATURE_NOTE = {
+  verified: " Report signature verified.",
+  unchecked:
+    " The report is signed; its signature was not checked (SNPF_SEAL_KEY is not set).",
+  absent: "",
+} as const;
 
 /** Print a `verify --json` document and set its outcome's exit code. */
 function writeVerifyDocument(
@@ -3712,9 +3735,11 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
     args,
     "Verify one instance at a time.",
   );
+  // The key comes from the real environment only; a short one is exit 2.
+  const sealKey = sealKeyFrom(process.env);
   let sealed;
   try {
-    sealed = readSealedRun(resolve(cwd, args.reportPath ?? ""), name);
+    sealed = readSealedRun(resolve(cwd, args.reportPath ?? ""), name, sealKey);
   } catch (err) {
     // --json: a holdshort report with no usable seal is the `unsealed`
     // outcome, a document on stdout. The exit code is 2 either way.
@@ -3727,6 +3752,7 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
           : null,
         sealed: err.detail ? sealJson(err.detail) : null,
         current: null,
+        signature: null,
         reason: err.message,
       });
       return;
@@ -3769,6 +3795,7 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
       release: { source: sealed.seal.source, target: sealed.seal.target },
       sealed: sealJson(verdict.sealed),
       current: verdict.status === "unsealed" ? null : sealJson(verdict.current),
+      signature: sealed.signature,
       reason: reasons[verdict.status],
     });
     return;
@@ -3777,7 +3804,7 @@ async function commandVerify(args: ParsedArgs, cwd: string): Promise<void> {
     case "match":
       process.exitCode = 0;
       process.stdout.write(
-        `Seal verified: ${what} is unchanged since the gate (${sealCounts(verdict.current)}).\n`,
+        `Seal verified: ${what} is unchanged since the gate (${sealCounts(verdict.current)}).${SIGNATURE_NOTE[sealed.signature]}\n`,
       );
       return;
     case "mismatch":

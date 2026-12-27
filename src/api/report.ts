@@ -64,6 +64,14 @@ export {
   type SealInput,
   type SealVerdict,
 } from "../seal.js";
+export {
+  SEAL_KEY_ENV,
+  SEAL_SIGNATURE_ALGORITHM,
+  sealKeyFrom,
+  signatureState,
+  signRun,
+  type SignatureState,
+} from "../seal-signature.js";
 export type { ReleaseSeal } from "../types.js";
 export { isPartial, partialNote, withPartial } from "../report/partial.js";
 export {

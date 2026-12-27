@@ -35,6 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which command stands in for it, and `doctor-config` names the command
   variables in use (`LoadedConfig.credentialCommands` in the library), never
   a command line or a value. See `docs/auth.md`.
+- **Signed reports: `SNPF_SEAL_KEY`** — with the variable set, `run` signs
+  every run of the JSON report that carries a release seal
+  (`seal.signature`, an HMAC-SHA256 over the whole run: instance, URL,
+  results, summary, coverage, seal, timings), and `verify` checks the
+  signature before it uses anything else from the report. A run that is
+  unsigned, was edited or was signed with another key is exit `2` before any
+  request; on a match `verify` adds `Report signature verified.` Without the
+  key `verify` compares the seal as before and, for a signed report, says the
+  signature was not checked. `verify --json` gains a `signature` field
+  (`verified`, `unchecked`, `absent` or `null`). The key is read from the
+  real environment only (never `.env` or the config file), must be at least
+  32 characters and is never printed. The envelope around the runs is not
+  covered. Library: `toEnvelope(runs, { sealKey })`, and `ReleaseSeal` gains
+  the optional `signature`. See `docs/cli.md`.
 - **Built-in presets for `extends`** — `"extends": "holdshort:store"` reports
   every advisory check that maps to a certification checklist rule as `fail`,
   and `"extends": "holdshort:strict"` sets `failOn: "warn"`. A preset is

@@ -383,7 +383,8 @@ export interface GateCoverage {
  * `payload_hash`, which may be empty); scope mode digests the app's version
  * and every `sys_metadata` row of the scope (`sys_id`, `sys_updated_on`,
  * `sys_mod_count`). The digest is not signed: it detects a release changed
- * after the gate, not someone who edits both the report and its seal.
+ * after the gate, not someone who edits both the report and its seal, unless
+ * the run carries a `signature`.
  */
 export interface ReleaseSeal {
   /** The digest's algorithm and canonical encoding, `holdshort-seal-v1`. */
@@ -406,4 +407,11 @@ export interface ReleaseSeal {
   sets?: number;
   /** Why there is no digest; present exactly when `complete` is false. */
   note?: string;
+  /**
+   * The run's signature in a JSON report, present when the run was written
+   * with `SNPF_SEAL_KEY` set: lower-case hex HMAC-SHA256 over the run object
+   * that holds this seal (see `src/seal-signature.ts`). `verify` checks it
+   * when the key is set.
+   */
+  signature?: { algorithm: "hmac-sha256"; value: string };
 }
