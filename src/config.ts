@@ -20,6 +20,7 @@ import {
   ExtendsError,
   mergeConfigFiles,
   readConfigChain,
+  type PresetConfigs,
 } from "./options/extends.js";
 
 /**
@@ -2020,12 +2021,36 @@ function toConfigFiles(
   }));
 }
 
+/**
+ * The built-in presets (`holdshort:<name>`) for the default checks. Loaded on
+ * first use: the check catalogue imports this module for {@link UsageError}.
+ */
+async function presetConfigs(): Promise<PresetConfigs> {
+  const [{ builtinPresets }, { defaultChecks, testDrift }] = await Promise.all([
+    import("./options/presets.js"),
+    import("./checks/index.js"),
+  ]);
+  return Object.fromEntries(
+    Object.entries(builtinPresets([...defaultChecks, testDrift])).map(
+      ([name, preset]) => [name, preset.config],
+    ),
+  );
+}
+
 async function readChain(
   path: string,
   config: PreflightConfig,
 ): ReturnType<typeof readConfigChain> {
   try {
-    return await readConfigChain(path, config as Record<string, unknown>);
+    // Only a config that names a base needs the presets (and the catalogue).
+    const presets = Object.hasOwn(config, "extends")
+      ? await presetConfigs()
+      : {};
+    return await readConfigChain(
+      path,
+      config as Record<string, unknown>,
+      presets,
+    );
   } catch (err) {
     if (err instanceof ExtendsError) throw new UsageError(err.message);
     throw err;

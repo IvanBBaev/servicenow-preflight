@@ -15,6 +15,7 @@ holdshort explain <check>           # one check: rule, tables, verdicts, remedia
 holdshort config schema [--out <file>]  # the config file's JSON Schema
 holdshort config validate           # check the config file against it
 holdshort config migrate [--write]  # move shared options into per-check blocks
+holdshort config presets            # the built-in presets "extends" can name
 holdshort init [options]            # scaffold config, registry, CI pipeline, .gitignore
 holdshort doctor [env] [options]    # can this account and transport run the gate here?
 holdshort help [command | auth | exit-codes]  # help for one command or topic

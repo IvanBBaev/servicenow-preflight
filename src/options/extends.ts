@@ -9,7 +9,10 @@
  *
  * Local files only, on purpose: no URL, no package or module resolution, no
  * `~`, environment-variable or glob expansion, so what a run loads is exactly
- * the files a reviewer can read in the repository. A base is never code: a
+ * the files a reviewer can read in the repository. The one exception is a
+ * built-in preset (`holdshort:<name>`, see `src/options/presets.ts`): it
+ * ships with the tool, reads nothing, and is applied like a base file whose
+ * path is its name. A base is never code: a
  * `.js`/`.mjs` base would run code that is not in the config file under
  * review, so it is refused even where the main config file may be code.
  *
@@ -35,7 +38,7 @@ export class ExtendsError extends Error {
 
 /** One file of a config chain. */
 export interface ConfigFile {
-  /** Absolute path of the file. */
+  /** Absolute path of the file; a built-in preset's full name. */
   path: string;
   /** The file's own content, before any merging. */
   config: Record<string, unknown>;
@@ -64,6 +67,17 @@ export function describeChain(chain: readonly string[]): string {
 const LOCAL_ONLY =
   "only local JSON files are supported. Share a preset as a file in the repository: a git submodule, a vendored copy, or an installed package named by its path under node_modules/ (for example ./node_modules/@acme/policy/preflight.json)";
 
+/** The prefix of a built-in preset (`holdshort:store`). */
+export const PRESET_PREFIX = "holdshort:";
+
+/** The configs of the built-in presets, keyed by the name after the prefix. */
+export type PresetConfigs = Readonly<Record<string, Record<string, unknown>>>;
+
+/** Whether a chain entry is a built-in preset, not a file. */
+export function isPresetPath(path: string): boolean {
+  return path.startsWith(PRESET_PREFIX);
+}
+
 const URL_LIKE = /^([a-z][a-z0-9+.-]*):\/\//i;
 /** `$VAR`, `${VAR}`, `%VAR%`, and the glob characters `*` and `?`. */
 const EXPANSION = /\$|%[^%/\\]+%|[*?]/;
@@ -89,14 +103,26 @@ function extendsEntries(file: ConfigFile): string[] {
 }
 
 /**
- * Resolve one `extends` entry to an absolute path, or refuse it. Nothing is
- * read here: the value alone decides.
+ * Resolve one `extends` entry to an absolute path (a built-in preset to its
+ * own name), or refuse it. Nothing is read here: the value alone decides.
  */
-function resolveEntry(entry: string, file: ConfigFile): string {
+function resolveEntry(
+  entry: string,
+  file: ConfigFile,
+  presets: PresetConfigs,
+): string {
   const refuse = (shown: string, why: string): ExtendsError =>
     new ExtendsError(
       `Config file ${file.path}: "extends" entry "${shown}" ${why}. ${describeChain(file.chain)}`,
     );
+  if (isPresetPath(entry)) {
+    if (Object.hasOwn(presets, entry.slice(PRESET_PREFIX.length))) return entry;
+    const known = Object.keys(presets).map((name) => PRESET_PREFIX + name);
+    throw refuse(
+      entry,
+      `is not a built-in preset (${known.length > 0 ? `the presets are ${known.join(", ")}` : "there are none"})`,
+    );
+  }
   const url = URL_LIKE.exec(entry);
   if (url) {
     // A URL may carry credentials: only its scheme is echoed.
@@ -165,10 +191,14 @@ async function readBase(
  * @param mainPath Absolute path of the main config file.
  * @param mainConfig Its parsed content (JSON, or an opted-in code config's
  *   exported object).
+ * @param presets The built-in presets an entry may name as
+ *   `holdshort:<name>`; a preset is copied, never read from disk, and
+ *   extends nothing.
  */
 export async function readConfigChain(
   mainPath: string,
   mainConfig: Record<string, unknown>,
+  presets: PresetConfigs = {},
 ): Promise<ConfigFile[]> {
   const files: ConfigFile[] = [];
   let loaded = 0;
@@ -180,8 +210,22 @@ export async function readConfigChain(
       );
     }
     for (const entry of extendsEntries(file)) {
-      const path = resolveEntry(entry, file);
+      const path = resolveEntry(entry, file, presets);
       const chain = [...file.chain, path];
+      if (isPresetPath(path)) {
+        loaded += 1;
+        if (loaded > MAX_EXTENDS_FILES) {
+          throw new ExtendsError(
+            `Config file ${mainPath} loads more than ${String(MAX_EXTENDS_FILES)} files through "extends". ${describeChain(chain)}`,
+          );
+        }
+        files.push({
+          path,
+          config: structuredClone(presets[path.slice(PRESET_PREFIX.length)]!),
+          chain,
+        });
+        continue;
+      }
       if (file.chain.includes(path)) {
         throw new ExtendsError(
           `Config "extends" forms a cycle: ${chain.join(" -> ")}.`,

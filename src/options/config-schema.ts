@@ -88,7 +88,7 @@ export function buildConfigSchema(checks: readonly Check[]): ObjectSchema {
       extends: o.optional(
         o.union([basePath, o.array(basePath)], {
           description:
-            "Base config files to build on: a path or a list of paths to local JSON files, relative to this file. Applied in order, then this file on top. No URL, package name, ~, environment variable or glob.",
+            "Base config files to build on: a path or a list of paths to local JSON files, relative to this file, or a built-in preset (holdshort:store, holdshort:strict). Applied in order, then this file on top. No URL, package name, ~, environment variable or glob.",
         }),
       ),
       instanceUrl: o.optional(

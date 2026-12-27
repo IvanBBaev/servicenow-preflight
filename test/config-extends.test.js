@@ -26,7 +26,9 @@ import {
   MAX_EXTENDS_DEPTH,
   MAX_EXTENDS_FILES,
   mergeConfigFiles,
+  readConfigChain,
 } from "../build/options/extends.js";
+import { builtinPresets } from "../build/options/presets.js";
 
 const BIN = fileURLToPath(
   new URL("../bin/servicenow-preflight.cjs", import.meta.url),
@@ -1017,4 +1019,187 @@ test("extends: a later file's shared option beats a base's per-check one", () =>
     "atf-run": { atfWait: "30m" },
     "cors-rules": { atfPending: "fail" },
   });
+});
+
+// --- built-in presets ----------------------------------------------------------
+
+test("presets: holdshort:strict is applied under the config file", async () => {
+  await withProject(
+    {
+      "preflight.config.json": { extends: "holdshort:strict", scope: "x_app" },
+    },
+    async (dir) => {
+      const loaded = await load(dir);
+      assert.deepEqual(loaded.config, { failOn: "warn", scope: "x_app" });
+      assert.deepEqual(
+        loaded.configFiles.map((f) => f.path),
+        ["holdshort:strict", join(dir, "preflight.config.json")],
+      );
+    },
+  );
+});
+
+test("presets: holdshort:store promotes exactly the advisory checks with a rule id", async () => {
+  const expected = Object.fromEntries(
+    defaultChecks
+      .filter((c) => c.meta?.severity === "advisory" && c.meta.rule)
+      .map((c) => [c.name, "fail"]),
+  );
+  assert.ok(Object.keys(expected).length > 10, "the catalogue has such checks");
+  assert.equal(expected["tabnabbing"], "fail");
+  // An advisory check without a rule id, and a blocker, are left alone.
+  assert.equal(expected["platform-release"], undefined);
+  assert.equal(expected["table-crud-acl"], undefined);
+  assert.deepEqual(builtinPresets(defaultChecks).store.config, {
+    severity: expected,
+  });
+  await withProject(
+    { "preflight.config.json": { extends: "holdshort:store" } },
+    async (dir) => {
+      assert.deepEqual((await load(dir)).config, { severity: expected });
+    },
+  );
+});
+
+test("presets: a preset holds policy only and passes the config schema", () => {
+  for (const [name, preset] of Object.entries(builtinPresets(defaultChecks))) {
+    assert.deepEqual(validateConfig(preset.config, defaultChecks), [], name);
+    for (const key of Object.keys(preset.config)) {
+      assert.ok(["severity", "failOn"].includes(key), `${name}: ${key}`);
+    }
+    assert.ok(preset.description.length > 0, name);
+  }
+});
+
+test("presets: the config file and a later base win over a preset", async () => {
+  await withProject(
+    {
+      "base.json": { failOn: "fail", severity: { "log-leftovers": "off" } },
+      "preflight.config.json": {
+        extends: ["holdshort:store", "holdshort:strict", "base.json"],
+        severity: { tabnabbing: "warn" },
+      },
+    },
+    async (dir) => {
+      const { config } = await load(dir);
+      assert.equal(config.failOn, "fail");
+      assert.equal(config.severity["tabnabbing"], "warn");
+      assert.equal(config.severity["log-leftovers"], "off");
+      assert.equal(config.severity["external-sri"], "fail");
+    },
+  );
+});
+
+test("presets: a base file may name a preset, and one preset twice is no cycle", async () => {
+  await withProject(
+    {
+      "base.json": { extends: "holdshort:strict", scope: "x_base" },
+      "preflight.config.json": { extends: ["holdshort:strict", "base.json"] },
+    },
+    async (dir) => {
+      const loaded = await load(dir);
+      assert.deepEqual(loaded.config, { failOn: "warn", scope: "x_base" });
+      assert.deepEqual(
+        loaded.configFiles.map((f) => f.path),
+        [
+          "holdshort:strict",
+          "holdshort:strict",
+          join(dir, "base.json"),
+          join(dir, "preflight.config.json"),
+        ],
+      );
+    },
+  );
+});
+
+test("presets: a loaded preset is a copy, so a caller cannot change the next load", async () => {
+  await withProject(
+    { "preflight.config.json": { extends: "holdshort:store" } },
+    async (dir) => {
+      const first = await load(dir);
+      first.configFiles[0].config.severity["tabnabbing"] = "off";
+      const second = await load(dir);
+      assert.equal(second.config.severity["tabnabbing"], "fail");
+    },
+  );
+});
+
+test("presets: an unknown preset is refused and the known ones are named", async () => {
+  for (const value of ["holdshort:nope", "holdshort:", "holdshort:Store"]) {
+    const { message } = await refusal({
+      "preflight.config.json": { extends: value },
+    });
+    assert.match(message, /is not a built-in preset/, value);
+    assert.match(message, /holdshort:store, holdshort:strict/, value);
+    assert.match(message, /Extends chain: /, value);
+  }
+  // Without the prefix a name is still a module name, and refused as one.
+  const { message } = await refusal({
+    "preflight.config.json": { extends: "strict" },
+  });
+  assert.match(message, /only local JSON files are supported/);
+});
+
+test("presets: a preset counts toward the file limit", async () => {
+  const { message } = await refusal({
+    "preflight.config.json": {
+      extends: Array.from(
+        { length: MAX_EXTENDS_FILES },
+        () => "holdshort:strict",
+      ),
+    },
+  });
+  assert.match(message, /loads more than \d+ files/);
+});
+
+test("presets: readConfigChain knows no preset unless it is handed them", async () => {
+  await assert.rejects(
+    readConfigChain("/p/preflight.config.json", {
+      extends: "holdshort:strict",
+    }),
+    /is not a built-in preset \(there are none\)/,
+  );
+});
+
+test("config presets prints every preset with its content", async () => {
+  await withProject({}, async (dir) => {
+    const res = runCli(["config", "presets"], dir);
+    assert.equal(res.status, 0, res.stderr);
+    const printed = JSON.parse(res.stdout);
+    assert.deepEqual(Object.keys(printed), [
+      "holdshort:store",
+      "holdshort:strict",
+    ]);
+    assert.deepEqual(printed["holdshort:strict"].config, { failOn: "warn" });
+    assert.equal(
+      printed["holdshort:store"].config.severity["store-readiness"],
+      "fail",
+    );
+  });
+});
+
+test("config validate and run --plan name a preset in the chain", async () => {
+  await withProject(
+    {
+      "preflight.config.json": {
+        extends: ["holdshort:store", "holdshort:strict"],
+        instanceUrl: "https://example.service-now.com",
+        scope: "x_app",
+      },
+    },
+    async (dir) => {
+      const valid = runCli(["config", "validate"], dir);
+      assert.equal(valid.status, 0, valid.stderr);
+      assert.equal(
+        valid.stdout,
+        "preflight.config.json: valid (with holdshort:store, holdshort:strict).\n",
+      );
+      const plan = runCli(["run", "--plan"], dir);
+      assert.equal(plan.status, 0, plan.stderr);
+      assert.match(
+        plan.stdout,
+        /extending holdshort:store, holdshort:strict \(applied first, in that order\)/,
+      );
+    },
+  );
 });

@@ -1,5 +1,5 @@
 /**
- * `holdshort config schema | validate | migrate` (F-X-7). Offline:
+ * `holdshort config schema | validate | migrate | presets` (F-X-7). Offline:
  * no credentials, no `.env`, no network — and no repository code: a
  * `.js`/`.mjs` config is imported only with `--allow-config-code` or
  * `SNPF_ALLOW_CONFIG_CODE=1` (RR-28, SEC-4).
@@ -23,9 +23,15 @@ import {
   validateConfig,
 } from "./options/config-schema.js";
 import { migrateConfig, unifiedDiff } from "./options/migrate.js";
+import { renderPresets } from "./options/presets.js";
 import type { Check } from "./types.js";
 
-export const CONFIG_ACTIONS = ["schema", "validate", "migrate"] as const;
+export const CONFIG_ACTIONS = [
+  "schema",
+  "validate",
+  "migrate",
+  "presets",
+] as const;
 
 export interface ConfigCommandArgs {
   positionals: string[];
@@ -72,6 +78,12 @@ export async function commandConfig(
     } else {
       writeAtomic(resolve(cwd, args.out), text);
     }
+    return;
+  }
+
+  if (action === "presets") {
+    // What `"extends": "holdshort:<name>"` contributes in this version.
+    process.stdout.write(`${JSON.stringify(renderPresets(checks), null, 2)}\n`);
     return;
   }
 

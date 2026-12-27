@@ -207,7 +207,8 @@ working directory); an absolute path is used as it is. A base may itself carry
 listed, then the file itself, and **the later file wins**.
 
 Local files only, on purpose, so that what a run loads is exactly what a
-reviewer can read in the repository:
+reviewer can read in the repository (the [built-in presets](#built-in-presets)
+are the one exception: they ship with the tool):
 
 - No URL (`https://…`, `file://…`), no package or module name (`acme-preset`,
   `@acme/preset`), no `~`, no environment variable (`$VAR`, `${VAR}`,
@@ -223,6 +224,39 @@ reviewer can read in the repository:
   not in the config file under review. The config file itself may still be an
   opted-in `.js`/`.mjs`; the object it exports may carry `extends`, with the
   same rules (JSON bases only, relative to that file).
+
+### Built-in presets
+
+Two policies ship with the tool. Name one in `extends` as `holdshort:<name>`,
+alone or next to base files; it is applied like a base file, so whatever is
+listed after it, and the config file itself, still wins:
+
+```json
+{
+  "extends": ["holdshort:store", "holdshort:strict"],
+  "scope": "x_acme_app",
+  "severity": { "inactive-artifacts": "warn" }
+}
+```
+
+| Preset             | What it sets                                                                                                                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `holdshort:store`  | `severity: "fail"` for every advisory check that maps to a rule of the [certification checklist](../ci/certification/CHECKLIST.md), so a finding a Store review would raise fails the run. Advisory checks without a rule id, and every blocker, are left as they are. |
+| `holdshort:strict` | `failOn: "warn"`: a warning that no baseline accepted fails the run (the same as [`--fail-on warn`](#strict-runs---fail-on-warn)).                                                                                                                                     |
+
+A preset holds policy only (`severity`, `failOn`), never a target, a proxy or
+a baseline. `holdshort:store` is derived from the check catalogue of the
+installed version, so a new advisory check with a rule id joins it on upgrade;
+`holdshort config presets` prints exactly what each preset holds. Several of
+the checks it promotes are text heuristics: accept a finding you have reviewed
+in the [baseline](#baseline-accepted-findings), or set that check back to
+`"warn"` in the config file.
+
+A preset reads no file and makes no request. It counts as one file toward the
+limit below, appears by its name in the chain (`config validate`, `doctor`,
+`run --plan`), and an unknown name is a usage error (exit `2`) that lists the
+presets. Presets cover the built-in checks; a library caller with custom
+checks sets their severity in its own config.
 
 ### What a later file does to an earlier one
 

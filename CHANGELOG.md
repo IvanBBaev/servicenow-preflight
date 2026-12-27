@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which command stands in for it, and `doctor-config` names the command
   variables in use (`LoadedConfig.credentialCommands` in the library), never
   a command line or a value. See `docs/auth.md`.
+- **Built-in presets for `extends`** — `"extends": "holdshort:store"` reports
+  every advisory check that maps to a certification checklist rule as `fail`,
+  and `"extends": "holdshort:strict"` sets `failOn: "warn"`. A preset is
+  applied like a base file (list it first; later bases and the config file
+  win), holds policy only, reads no file and counts toward the 20-file limit.
+  `holdshort:store` is derived from the check catalogue, so it follows the
+  installed version; the new `config presets` action prints what each preset
+  holds. An unknown `holdshort:<name>` is a usage error (exit `2`) that lists
+  the presets. See `docs/configuration.md`.
 - **`extends` in the config file: one shared policy for many apps** — a
   config may name base files, `"extends": "<path>"` or a list of paths. Each
   is a local JSON file, relative to the file that names it (absolute paths

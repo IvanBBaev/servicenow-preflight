@@ -505,9 +505,10 @@ const COMMAND_HELP: Readonly<Record<Subcommand, CommandHelp>> = {
       "config schema [--out <file>]",
       "config validate [--config <path>]",
       "config migrate [--write]",
+      "config presets",
     ],
     summary:
-      "schema prints the config JSON Schema; validate reports every config problem; migrate moves shared options into per-check entries (a diff, or a rewrite with --write). No credentials or network.",
+      'schema prints the config JSON Schema; validate reports every config problem; migrate moves shared options into per-check entries (a diff, or a rewrite with --write); presets prints the built-in presets a config can name in "extends". No credentials or network.',
     examples: [
       "holdshort config validate --config preflight.config.json",
       "holdshort config schema --out preflight.schema.json",
