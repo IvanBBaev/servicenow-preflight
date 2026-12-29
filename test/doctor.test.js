@@ -92,13 +92,14 @@ async function doctor({
   selected = defaultChecks,
   nodeVersion,
   now = NOW,
+  lookup = async () => ({ address: "127.0.0.1", family: 4 }),
 }) {
   const rec = recording(http);
   const checks = doctorChecks({
     selected,
     version: "9.9.9",
     instanceSource: "flag",
-    lookup: async () => ({ address: "127.0.0.1", family: 4 }),
+    lookup,
     env: {},
     now: () => now,
     ...(nodeVersion ? { nodeVersion } : {}),
@@ -380,6 +381,82 @@ test("doctor without an instance fails the config row and skips the network rows
     assert.match(row(name).message, /Skipped: no instance URL/);
   }
   assert.deepEqual(calls, []);
+});
+
+/** The rows that need an authenticated request. */
+const BEHIND_AUTH = [
+  "doctor-basic-auth",
+  "doctor-account",
+  "doctor-table-access",
+  "doctor-cicd",
+];
+
+test("DX-9: doctor sends one request when the credentials are refused", async () => {
+  const http = createFakeSnClient({ fail: { auth: true } });
+  const { report, row, calls } = await doctor({ http });
+  assert.equal(report.ok, false);
+  assert.equal(row("connectivity-auth").status, "fail");
+  assert.match(row("connectivity-auth").message, /HTTP 401/);
+  for (const name of BEHIND_AUTH) {
+    assert.equal(row(name).status, "warn", name);
+    assert.match(row(name).message, /^Skipped: connectivity-auth failed/, name);
+  }
+  // One refused login, not one per table the checks read.
+  assert.deepEqual(calls, ["GET sys_user"]);
+});
+
+test("DX-9: doctor sends no request when the host does not resolve", async () => {
+  const http = createFakeSnClient({ tables: { sys_user: account() } });
+  const { report, row, calls } = await doctor({
+    http,
+    lookup: async () => {
+      throw new Error("getaddrinfo ENOTFOUND");
+    },
+  });
+  assert.equal(report.ok, false);
+  assert.equal(row("doctor-reachability").status, "fail");
+  for (const name of ["connectivity-auth", ...BEHIND_AUTH]) {
+    assert.equal(row(name).status, "warn", name);
+    assert.match(
+      row(name).message,
+      /^Skipped: the instance is unreachable \(see doctor-reachability\)/,
+      name,
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("DX-9: no authentication row passes when no credentials are configured", async () => {
+  const http = createFakeSnClient({ tables: { sys_user: account() } });
+  const { row, calls } = await doctor({ http, auth: null });
+  assert.equal(row("connectivity-auth").status, "warn");
+  assert.match(row("connectivity-auth").message, /No credentials configured/);
+  for (const name of BEHIND_AUTH) {
+    assert.equal(row(name).status, "warn", name);
+    assert.match(
+      row(name).message,
+      /^Skipped: no credentials are configured/,
+      name,
+    );
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("DX-9: doctor-cicd stays 'not needed' without atf-run when authentication fails", async () => {
+  const http = createFakeSnClient({ fail: { auth: true } });
+  const selected = defaultChecks.filter((c) => c.name !== "atf-run");
+  const { row } = await doctor({ http, selected });
+  assert.equal(row("doctor-cicd").status, "pass");
+  assert.match(row("doctor-cicd").message, /Not needed/);
+});
+
+test("DX-9: a 403 on sys_user does not stop the table probe", async () => {
+  const http = createFakeSnClient({ fail: denied("sys_user") });
+  const { row } = await doctor({ http });
+  // Authenticated but degraded: the probe is what names the refused tables.
+  assert.equal(row("connectivity-auth").status, "warn");
+  assert.equal(row("doctor-table-access").status, "fail");
+  assert.match(row("doctor-table-access").message, /HTTP 403.*sys_user/);
 });
 
 test("doctor fails reachability when the host does not resolve", async () => {

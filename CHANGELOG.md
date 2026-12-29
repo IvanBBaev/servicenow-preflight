@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`doctor` stops after a failed first step** (DX-9) — when the host does not
+  resolve, the credentials are refused (HTTP 401) or no credentials are
+  configured, the rows after `connectivity-auth` say `Skipped` and send no
+  request. Before, `doctor-table-access` still probed every table the checks
+  read (68 tables with the default checks), each with credentials the
+  instance had already refused, and reported them as one line of several
+  kilobytes. With no credentials, `doctor-basic-auth` and `doctor-account` no
+  longer pass.
+
 ## [1.0.0-rc.2] - 2026-12-26
 
 The first release candidate meant for npm. `1.0.0-rc.1` was tagged but never

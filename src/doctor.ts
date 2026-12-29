@@ -107,9 +107,46 @@ interface AccountFacts {
 }
 
 /**
+ * Why a row that needs an authenticated request sent none (DX-9). Once the
+ * host does not resolve, the credentials are refused or there are none, more
+ * requests prove nothing: they repeat the same failure once per table and
+ * count as further failed logins on the instance.
+ */
+const SKIPPED = {
+  unreachable: `Skipped: the instance is unreachable (see ${NAMES.reachability}), so no request was sent.`,
+  authFailed: `Skipped: ${connectivityAuth.name} failed, so no further request was sent. Fix that row first.`,
+  noCredentials: `Skipped: no credentials are configured (see ${connectivityAuth.name}), so no request was sent.`,
+} as const;
+
+/** The reason the rows behind authentication cannot run; `undefined` when they can. */
+type Gate = (ctx: PreflightContext) => Promise<string | undefined>;
+
+/** Whether an earlier row failed. A row that threw proved nothing either. */
+async function failed(result: Promise<CheckResult>): Promise<boolean> {
+  try {
+    return (await result).status === "fail";
+  } catch {
+    return true;
+  }
+}
+
+/** `check`, answering with the gate's reason instead of sending a request. */
+function gated(check: Check, blocked: Gate): Check {
+  return {
+    ...check,
+    async run(ctx) {
+      const why = await blocked(ctx);
+      return why === undefined ? check.run(ctx) : row(check.name, "warn", why);
+    },
+  };
+}
+
+/**
  * The doctor's rows, in report order. `connectivity-auth` is reused as the
  * authentication row. The account lookup is shared by the basic-auth and
- * account rows and made once.
+ * account rows and made once. The reachability and authentication results
+ * are shared too: the rows after them send no request when one of the two
+ * failed or when no credentials are configured (DX-9).
  */
 export function doctorChecks(opts: DoctorOptions): Check[] {
   let facts: Promise<AccountFacts> | undefined;
@@ -117,14 +154,37 @@ export function doctorChecks(opts: DoctorOptions): Check[] {
     facts ??= readAccountFacts(ctx);
     return facts;
   };
+  const reachability = reachabilityRow(opts);
+  let reached: Promise<CheckResult> | undefined;
+  const reach = (ctx: PreflightContext): Promise<CheckResult> => {
+    reached ??= Promise.resolve().then(() => reachability.run(ctx));
+    return reached;
+  };
+  let authenticated: Promise<CheckResult> | undefined;
+  const authenticate = (ctx: PreflightContext): Promise<CheckResult> => {
+    authenticated ??= (async () =>
+      ctx.instanceUrl && (await failed(reach(ctx)))
+        ? row(connectivityAuth.name, "warn", SKIPPED.unreachable)
+        : authRow.run(ctx))();
+    return authenticated;
+  };
+  const blocked: Gate = async (ctx) => {
+    // Without an instance URL each row says so itself.
+    if (!ctx.instanceUrl) return undefined;
+    if (await failed(reach(ctx))) return SKIPPED.unreachable;
+    if (await failed(authenticate(ctx))) return SKIPPED.authFailed;
+    return (await authenticate(ctx)).skipReason === "noCredentials"
+      ? SKIPPED.noCredentials
+      : undefined;
+  };
   return [
     configRow(opts),
-    reachabilityRow(opts),
-    authRow,
-    basicAuthRow(accountFacts, opts.now ?? (() => new Date())),
-    accountRow(accountFacts),
-    tableAccessRow(opts.selected),
-    cicdRow(opts.selected),
+    { ...reachability, run: reach },
+    { ...authRow, run: authenticate },
+    gated(basicAuthRow(accountFacts, opts.now ?? (() => new Date())), blocked),
+    gated(accountRow(accountFacts), blocked),
+    gated(tableAccessRow(opts.selected), blocked),
+    cicdRow(opts.selected, blocked),
     runtimeRow(opts),
   ];
 }
@@ -754,7 +814,7 @@ function totalCount(
   return Number.isSafeInteger(n) ? n : undefined;
 }
 
-function cicdRow(selected: readonly Check[]): Check {
+function cicdRow(selected: readonly Check[], blocked: Gate): Check {
   return {
     name: NAMES.cicd,
     description: "The CI/CD API answers when atf-run is selected.",
@@ -764,6 +824,8 @@ function cicdRow(selected: readonly Check[]): Check {
         return row(NAMES.cicd, "pass", "Not needed: atf-run is not selected.");
       }
       if (!ctx.instanceUrl) return noInstance(NAMES.cicd);
+      const why = await blocked(ctx);
+      if (why !== undefined) return row(NAMES.cicd, "warn", why);
       const plugin =
         "Activate the CI/CD REST API (plugin com.glide.continuousdelivery) and grant the account sn_cicd.sys_ci_automation, or skip atf-run.";
       let status: number;

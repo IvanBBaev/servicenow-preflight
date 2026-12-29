@@ -218,6 +218,10 @@ question:
 | `doctor-cicd`         | the CI/CD API answers with a ServiceNow JSON body (HTTP 200, 400 or 404), only when `atf-run` is selected                                                       |
 | `doctor-runtime`      | Node.js and holdshort versions                                                                                                                                  |
 
+The rows after `connectivity-auth` need an authenticated request. When the
+host does not resolve, the credentials are refused or none are configured,
+they send no request: each says `Skipped` and names the row to fix first.
+
 Every warning carries the fix. The rows fail closed: a table a selected
 check requires that answers `403`, or that read ACLs trim (no row returned
 although the instance counts matches), fails `doctor-table-access`; a refused
