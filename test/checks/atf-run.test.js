@@ -1045,3 +1045,30 @@ test("suite selection launches a sys_id just once across option spellings", asyn
     );
   }
 });
+
+test("broken evidence names the table and a repair without leaking foreign rows", async () => {
+  for (const [children, rows, expected] of [
+    [
+      { "run-1": [{}] },
+      [greenRow],
+      /sys_atf_test_suite_result\. Check read access/,
+    ],
+    [
+      {},
+      [greenRow, greenRow],
+      /sys_atf_test_result\. Check for duplicate rows/,
+    ],
+    [
+      {},
+      [{ ...greenRow, parent: "unrelated-private-result" }],
+      /sys_atf_test_result\. Check the parent reference/,
+    ],
+  ]) {
+    const { context } = resultTree(children, { "run-1": rows });
+    const result = await atfRun.run(context);
+    assert.equal(result.status, "fail");
+    assert.match(result.message, expected);
+    assert.match(result.findings[0].message, expected);
+    assert.doesNotMatch(JSON.stringify(result), /unrelated-private-result/);
+  }
+});

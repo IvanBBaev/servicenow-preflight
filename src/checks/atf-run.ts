@@ -313,8 +313,8 @@ interface SuiteOutcomes {
    * account cannot see may be red (RR-66, DEL-7).
    */
   trimmed: boolean;
-  /** A returned result could not be tied to a unique branch of the run. */
-  inconsistent: boolean;
+  /** The first broken link in this run. Never include a foreign row's data. */
+  linkIssue: string | undefined;
 }
 
 /** A suite the run cannot count as green, and why (RR-66). */
@@ -344,6 +344,26 @@ function belongsTo(row: Record<string, unknown>, parentId: string): boolean {
   );
 }
 
+function linkIssueFor(
+  table: string,
+  row: Record<string, unknown>,
+  key: string,
+  parent: string,
+  seen: Set<string>,
+): string | undefined {
+  if (!belongsTo(row, parent)) {
+    return `has a conflicting parent in ${table}. Check the parent reference before re-running`;
+  }
+  if (!key) {
+    return `has an unreadable sys_id in ${table}. Check read access to that result column`;
+  }
+  if (seen.has(key)) {
+    return `has a repeated sys_id in ${table}. Check for duplicate rows or reused results`;
+  }
+  seen.add(key);
+  return undefined;
+}
+
 /** Scoped to one atf-run check, across all configured suite launches. */
 interface ResultIdentities {
   suites: Set<string>;
@@ -360,15 +380,24 @@ async function collectSuiteResultIds(
   ctx: PreflightContext,
   rootId: string,
   visited: Set<string>,
-): Promise<{ ids: string[]; trimmed: boolean; inconsistent: boolean }> {
+): Promise<{
+  ids: string[];
+  trimmed: boolean;
+  linkIssue: string | undefined;
+}> {
   const rootKey = resultKey(rootId);
   if (visited.has(rootKey)) {
-    return { ids: [], trimmed: false, inconsistent: true };
+    return {
+      ids: [],
+      trimmed: false,
+      linkIssue:
+        "reused a previous suite result id. Check that each CI/CD launch returns its own result",
+    };
   }
   visited.add(rootKey);
   const ids = [rootId];
   let trimmed = false;
-  let inconsistent = false;
+  let linkIssue: string | undefined;
   let frontier = [rootId];
   while (frontier.length > 0) {
     const next: string[] = [];
@@ -380,19 +409,24 @@ async function collectSuiteResultIds(
       trimmed ||= children.securityTrimmed;
       for (const child of children.rows) {
         const cid = resultReference(child.sys_id);
-        const key = resultKey(cid);
-        if (!cid || visited.has(key) || !belongsTo(child, parentId)) {
-          inconsistent = true;
+        const issue = linkIssueFor(
+          SUITE_RESULT_TABLE,
+          child,
+          resultKey(cid),
+          parentId,
+          visited,
+        );
+        if (issue) {
+          linkIssue ??= issue;
           continue;
         }
-        visited.add(key);
         ids.push(cid);
         next.push(cid);
       }
     }
     frontier = next;
   }
-  return { ids, trimmed, inconsistent };
+  return { ids, trimmed, linkIssue };
 }
 
 /**
@@ -413,8 +447,7 @@ async function collectTestOutcomes(
   let skipped = 0;
   let seen = 0;
   let trimmed = tree.trimmed;
-  let inconsistent = tree.inconsistent;
-  const testResultIds = identities.tests;
+  let linkIssue = tree.linkIssue;
 
   for (const rid of tree.ids) {
     const read = await ctx.http.table(TEST_RESULT_TABLE).queryWithMeta({
@@ -423,17 +456,17 @@ async function collectTestOutcomes(
     });
     trimmed ||= read.securityTrimmed;
     for (const row of read.rows) {
-      if (!belongsTo(row, rid)) {
-        // Do not attribute a historical failure to this run.
-        inconsistent = true;
+      const issue = linkIssueFor(
+        TEST_RESULT_TABLE,
+        row,
+        resultKey(resultReference(row.sys_id)),
+        rid,
+        identities.tests,
+      );
+      if (issue) {
+        linkIssue ??= issue;
         continue;
       }
-      const key = resultKey(resultReference(row.sys_id));
-      if (!key || testResultIds.has(key)) {
-        inconsistent = true;
-        continue;
-      }
-      testResultIds.add(key);
       seen += 1;
       const status = asStatus(row.status);
       if (RED_TEST_STATUSES.has(status)) {
@@ -454,7 +487,7 @@ async function collectTestOutcomes(
     }
   }
 
-  return { red, skipped, unverified, seen, trimmed, inconsistent };
+  return { red, skipped, unverified, seen, trimmed, linkIssue };
 }
 
 /** No outcomes: the run exposed no result id to scope the test rows by. */
@@ -464,7 +497,7 @@ const NO_OUTCOMES: SuiteOutcomes = {
   unverified: [],
   seen: 0,
   trimmed: false,
-  inconsistent: false,
+  linkIssue: undefined,
 };
 
 /**
@@ -492,12 +525,11 @@ function unverifiedSuite(
         "some suite or test result rows are hidden from this account (security-trimmed), so a red test may be invisible",
     };
   }
-  if (outcomes.inconsistent) {
+  if (outcomes.linkIssue) {
     return {
       suiteId,
       kind: "inconsistent-results",
-      reason:
-        "a result has a missing or repeated id or a conflicting parent, so the run cannot be verified",
+      reason: outcomes.linkIssue,
     };
   }
   if (outcomes.seen === 0) {
