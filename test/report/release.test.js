@@ -325,6 +325,32 @@ function scopeCtx(tables = {}, totalCounts = {}) {
   };
 }
 
+test("an unconfirmed empty table list keeps visible records and warns before the lists", async () => {
+  const tables = { sys_db_object: [] };
+  const totalCounts = { sys_db_object: undefined };
+  const contexts = [
+    setCtx({ tables, totalCounts }).ctx,
+    scopeCtx(tables, totalCounts),
+  ];
+  for (const ctx of contexts) {
+    const release = await readReleaseContent(ctx);
+    assert.equal(release.complete, false);
+    assert.equal(
+      release.note,
+      "sys_db_object returned no rows and no pre-trim count",
+    );
+    assert.equal(release.artifacts.length, ctx.scope ? 2 : 10);
+    const out = formatRelease({ report: passing(), release });
+    assert.match(out, /Gate verdict: ✅ passed/);
+    assert.match(out, /⚠️ \*\*Incomplete: /);
+    assert.ok(out.indexOf("Incomplete") < out.indexOf("####"));
+    assert.match(out, /#### Authors per artifact/);
+  }
+  const confirmed = await readReleaseContent(scopeCtx(tables));
+  assert.equal(confirmed.complete, true);
+  assert.equal(confirmed.note, undefined);
+});
+
 test("scope mode lists application files; deletes and data are stated as not visible", async () => {
   const release = await readReleaseContent(scopeCtx());
   assert.equal(release.source, "scope");

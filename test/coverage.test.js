@@ -329,6 +329,32 @@ test("an empty update set reads no table list and has no line", async () => {
   assert.ok(!reads.includes("sys_db_object"));
 });
 
+test("an empty table list needs a count to confirm coverage", async () => {
+  for (const count of [undefined, 0, 3]) {
+    const { ctx, reads } = setCtx({
+      tables: { sys_db_object: [] },
+      totalCounts: { sys_db_object: count },
+    });
+    const c = await readGateCoverage(ctx, RAN, [row("scripts", "pass")]);
+    assert.equal(c.complete, count === 0);
+    assert.equal(c.records, 5);
+    assert.equal(c.unclassified, 5);
+    assert.equal(c.examinedRecords, 0);
+    assert.equal(reads.filter((t) => t === "sys_db_object").length, 1);
+    if (count === undefined) {
+      assert.match(
+        coverageLine(c),
+        /incomplete, sys_db_object returned no rows and no pre-trim count/,
+      );
+    } else if (count > 0) {
+      assert.match(c.note, /sys_db_object\) was ACL-trimmed/);
+      assert.doesNotMatch(c.note, /no pre-trim count/);
+    } else {
+      assert.equal(c.note, undefined);
+    }
+  }
+});
+
 test("trimmed reads are incomplete, with a note", async () => {
   const trimmedXml = await readGateCoverage(
     setCtx({ totalCounts: { sys_update_xml: 50 } }).ctx,

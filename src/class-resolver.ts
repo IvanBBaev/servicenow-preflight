@@ -15,7 +15,7 @@
  */
 import type { SnCallOptions, SnClient } from "./http/client.js";
 import { isSafeIdentifier } from "./http/query.js";
-import { str } from "./checks/cert-common.js";
+import { str, triageZeroRead } from "./checks/cert-common.js";
 
 /** The `sys_db_object` table the resolver reads. */
 export const CLASS_TABLE = "sys_db_object";
@@ -203,6 +203,8 @@ export interface ClassRead {
    * or to unclassified, and chains may be broken.
    */
   trimmed: boolean;
+  /** No rows came back and no count confirmed that the table was empty. */
+  ambiguous: boolean;
 }
 
 /**
@@ -217,5 +219,9 @@ export async function readClassRows(
   const meta = await http
     .table(CLASS_TABLE)
     .queryWithMeta({ sysparm_fields: "sys_id,name,super_class" }, opts);
-  return { rows: classRows(meta.rows), trimmed: meta.securityTrimmed };
+  return {
+    rows: classRows(meta.rows),
+    trimmed: meta.securityTrimmed,
+    ambiguous: meta.rows.length === 0 && triageZeroRead(meta) === "ambiguous",
+  };
 }

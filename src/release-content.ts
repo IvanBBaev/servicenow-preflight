@@ -162,6 +162,7 @@ async function updateSetContent(
   const artifacts: ReleaseArtifact[] = [];
   if (rows.length > 0) {
     const classes = await readClassRows(ctx.http);
+    if (classes.ambiguous) audit.ambiguous.add(CLASS_TABLE);
     if (classes.trimmed) notes.push(TRIMMED_CLASSES);
     const resolver = classResolver(classes.rows);
     const ids = byId(classes.rows);
@@ -235,6 +236,7 @@ async function scopeContent(
   const tables = artifacts.filter((a) => a.table === CLASS_TABLE);
   if (tables.length > 0) {
     const classes = await readClassRows(ctx.http);
+    if (classes.ambiguous) audit.ambiguous.add(CLASS_TABLE);
     if (classes.trimmed) notes.push(TRIMMED_CLASSES);
     const ids = byId(classes.rows);
     for (const artifact of tables) {

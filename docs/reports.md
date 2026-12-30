@@ -268,6 +268,9 @@ Coverage (update set): examined 120 of 150 records; 27 records of 4 types were n
   `incomplete` or `not available` and why; it is never shown as full
   coverage. A release with no records prints no line, and so does a run
   without an update set or a scope.
+- If `sys_db_object` returns no rows and omits `X-Total-Count`, the coverage
+  and release reports that use this lookup mark the read as **incomplete**.
+  Visible records stay in the report. A count of zero confirms an empty list.
 - **Where it appears:** `pretty` prints the line after the summary;
   `markdown` adds it under the table with every record type in a folded
   table; `json` carries the full object as `report.coverage` (`source`,

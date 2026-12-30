@@ -29,7 +29,7 @@ import {
   resolveScope,
 } from "./http/query.js";
 import { auditedQuery, batchIds, type ReadAudit } from "./incremental.js";
-import { classResolver, readClassRows } from "./class-resolver.js";
+import { CLASS_TABLE, classResolver, readClassRows } from "./class-resolver.js";
 import { str } from "./checks/cert-common.js";
 import type {
   Check,
@@ -258,6 +258,7 @@ async function updateSetRecords(
   const notes: string[] = [];
   if (names.length > 0) {
     const classes = await readClassRows(ctx.http);
+    if (classes.ambiguous) audit.ambiguous.add(CLASS_TABLE);
     if (classes.trimmed) {
       notes.push(
         "the table list (sys_db_object) was ACL-trimmed, so some records may be unclassified",
