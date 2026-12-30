@@ -11,7 +11,9 @@ Selected with `--format` (or `--json`):
   → `<failure>`, `error` → `<error>`, `warn` → a passing case with a
   `<system-out>` note, `pass` → an empty passing case. XML-1.0-illegal control
   characters are stripped and the five entities escaped, so arbitrary ATF output
-  can't break the document. An `atf-run` warning or unexamined pass produces
+  can't break the document. Character references preserve tabs and line breaks
+  in names and messages when CI parses the XML.
+  An `atf-run` warning or unexamined pass produces
   `<skipped>` and increments the suite and document skip counts. Errors and
   failures take precedence, including warnings that fail the configured gate.
 - **`sarif`** — a SARIF 2.1.0 log for code-scanning dashboards (`fail` / `error`

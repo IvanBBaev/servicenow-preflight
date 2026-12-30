@@ -180,6 +180,29 @@ test("formatJUnit strips XML-1.0-illegal control characters from messages", () =
   assert.match(xml, /line1line2\tkept\nkept/);
 });
 
+test("JUnit names and messages survive XML whitespace normalization", () => {
+  const message = "A\tB\r\nC\rD\nE &#10;";
+  const report = {
+    ok: false,
+    results: [
+      { name: "check\tone", status: "fail", message },
+      { name: "check one", status: "error", message },
+      { name: "atf-run", status: "warn", message },
+    ],
+    summary: { pass: 0, warn: 1, fail: 1, error: 1 },
+  };
+  const xml = formatJUnitSuites([{ name: "dev\r\nteam", report }]);
+  assert.ok(xml.includes('<testsuite name="dev&#13;&#10;team"'));
+  assert.ok(xml.includes('<testcase name="check&#9;one"'));
+  assert.ok(xml.includes('<testcase name="check one"'));
+  const attr = "A&#9;B&#13;&#10;C&#13;D&#10;E &amp;#10;";
+  const body = "A\tB&#13;\nC&#13;D\nE &amp;#10;";
+  assert.ok(xml.includes(`<failure message="${attr}">${body}</failure>`));
+  assert.ok(xml.includes(`<error message="${attr}">${body}</error>`));
+  // The skipped message has no element body to recover lost line breaks from.
+  assert.ok(xml.includes(`<skipped message="${attr}" />`));
+});
+
 test("formatJUnit strips noncharacters and unpaired surrogates", () => {
   // U+FFFE/U+FFFF and lone surrogates are outside XML 1.0's Char production, so
   // a single one makes the whole document unparseable — the CI system reports a

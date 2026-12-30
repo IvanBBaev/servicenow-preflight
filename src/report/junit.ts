@@ -30,14 +30,23 @@ const XML_INVALID_UNICODE =
  * both element text and double-quoted attribute values.
  */
 function escapeXml(value: string): string {
-  return value
-    .replace(XML_INVALID_CHARS, "")
-    .replace(XML_INVALID_UNICODE, "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
+  return (
+    value
+      .replace(XML_INVALID_CHARS, "")
+      .replace(XML_INVALID_UNICODE, "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;")
+      // XML normalizes literal CR and CRLF to LF, even in element text.
+      .replace(/\r/g, "&#13;")
+  );
+}
+
+/** XML readers turn literal tabs and newlines in attributes into spaces. */
+function attributeWhitespace(escaped: string): string {
+  return escaped.replace(/\t/g, "&#9;").replace(/\n/g, "&#10;");
 }
 
 // Preserve execution errors and warnings promoted to failures by the gate.
@@ -59,14 +68,14 @@ function renderTestcase(
   result: CheckResult,
   opts: ReportFormatOptions | undefined,
 ): string {
-  const name = escapeXml(result.name);
+  const name = attributeWhitespace(escapeXml(result.name));
   const message = escapeXml(messageOf(result));
 
   switch (junitStatus(result, opts)) {
     case "fail":
       return (
         `    <testcase name="${name}" classname="holdshort">\n` +
-        `      <failure message="${message}">${message}</failure>\n` +
+        `      <failure message="${attributeWhitespace(message)}">${message}</failure>\n` +
         `    </testcase>`
       );
     case "error":
@@ -74,13 +83,13 @@ function renderTestcase(
       // not run), kept apart from a `<failure>` (the test ran and found a gap).
       return (
         `    <testcase name="${name}" classname="holdshort">\n` +
-        `      <error message="${message}">${message}</error>\n` +
+        `      <error message="${attributeWhitespace(message)}">${message}</error>\n` +
         `    </testcase>`
       );
     case "skipped":
       return (
         `    <testcase name="${name}" classname="holdshort">\n` +
-        `      <skipped message="${message}" />\n` +
+        `      <skipped message="${attributeWhitespace(message)}" />\n` +
         `    </testcase>`
       );
     case "warn":
@@ -155,7 +164,7 @@ function renderSuite(
   const lines = [properties, testcases, out].filter((l) => l.length > 0);
   const body = lines.length > 0 ? `\n${lines.join("\n")}\n` : "";
   return (
-    `  <testsuite name="${escapeXml(name)}" tests="${tests}" failures="${failures}" errors="${errors}"${skippedAttribute(skipped)}>` +
+    `  <testsuite name="${attributeWhitespace(escapeXml(name))}" tests="${tests}" failures="${failures}" errors="${errors}"${skippedAttribute(skipped)}>` +
     `${body}` +
     `  </testsuite>`
   );
