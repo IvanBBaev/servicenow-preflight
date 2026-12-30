@@ -10,6 +10,7 @@ import type {
   PreflightReport,
 } from "../types.js";
 import {
+  findingMessage,
   messageOf,
   renderedStatus,
   statusOf,
@@ -123,7 +124,7 @@ function rowResults(
     out.push({
       ruleId: result.name,
       level: levelOf(own),
-      message: { text: messageOf(finding) },
+      message: { text: findingMessage(result, finding) },
       ...(typeof finding.id === "string" && finding.id !== ""
         ? { partialFingerprints: { "findingId/v1": finding.id } }
         : {}),

@@ -10,6 +10,7 @@ import {
   type ReportIssue,
 } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
+import { messageOf } from "./verdict.js";
 
 /** The Code Quality severities this reporter emits. */
 type CodeQualitySeverity = "info" | "minor" | "critical" | "blocker";
@@ -51,7 +52,7 @@ function fingerprintOf(
       ? "row"
       : typeof finding.id === "string" && finding.id !== ""
         ? `finding:${finding.id}`
-        : `finding:${finding.kind}:${recordLocator(finding) ?? ""}:${issue.message}`;
+        : `finding:${finding.kind}:${recordLocator(finding) ?? ""}:${messageOf(finding)}`;
   const base = ["holdshort/v1", instance ?? "", issue.check, subject].join(
     "\u0000",
   );

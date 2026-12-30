@@ -20,11 +20,15 @@ import { fileURLToPath } from "node:url";
 import {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
+  formatGitLabCodeQuality,
   formatJUnit,
   formatJUnitSuites,
   formatMarkdown,
   formatSarif,
+  formatSonarIssues,
 } from "../../build/api/report.js";
+import { makeFinding } from "../../build/findings.js";
+import { summarizeResults } from "../../build/summary.js";
 
 const BIN = fileURLToPath(
   new URL("../../bin/servicenow-preflight.cjs", import.meta.url),
@@ -125,6 +129,64 @@ const loc = (sysId, field) => ({
   sysId,
   recordName: `BR ${sysId}`,
   field,
+});
+
+test("blank certification findings retain the check explanation in CI", () => {
+  const name = "table-crud-acl";
+  const message = "A table lacks a create ACL.";
+  const finding = makeFinding(name, "acl-missing:create", "\u001b[0m");
+  const input = summarizeResults([
+    { name, status: "fail", message, findings: [finding] },
+  ]);
+  const [run] = JSON.parse(formatSarif(input)).runs;
+  assert.equal(run.results.length, 1);
+  const [alert] = run.results;
+  assert.equal(alert.message.text, message);
+  assert.equal(alert.partialFingerprints["findingId/v1"], finding.id);
+  const [issue] = JSON.parse(formatGitLabCodeQuality(input));
+  assert.equal(issue.description, message);
+  const { issues } = JSON.parse(formatSonarIssues(input));
+  assert.equal(issues[0].primaryLocation.message, message);
+  assert.equal(input.results[0].findings[0].message, "");
+});
+
+test("GitLab keeps an id-less finding stable when the row is reworded", () => {
+  function issue(message) {
+    const r = report([
+      {
+        name: "table-crud-acl",
+        status: "fail",
+        message,
+        findings: [{ kind: "acl-missing:create", message: "" }],
+      },
+    ]);
+    return JSON.parse(formatGitLabCodeQuality(r))[0];
+  }
+  const first = issue("Create ACL missing.");
+  const next = issue("Review the create ACL.");
+  assert.notEqual(first.description, next.description);
+  assert.equal(first.fingerprint, next.fingerprint);
+});
+
+test("a promoted warning does not borrow a different failure's message", () => {
+  const name = "table-crud-acl";
+  const input = report([
+    {
+      name,
+      status: "fail",
+      message: "A table lacks a create ACL.",
+      findings: [
+        makeFinding(name, "acl-public:read", " ", undefined, "warn"),
+        makeFinding(name, "acl-missing:create", "Create ACL missing"),
+      ],
+    },
+  ]);
+  const opts = { failOn: "warn" };
+  const [run] = JSON.parse(formatSarif(input, undefined, opts)).runs;
+  assert.deepEqual(
+    run.results.map((r) => r.message.text),
+    ["acl-public:read", "Create ACL missing"],
+  );
 });
 
 test("REL-4: SARIF emits one result per finding with a fingerprint", () => {

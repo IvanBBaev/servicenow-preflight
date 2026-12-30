@@ -1,5 +1,23 @@
 import type { FailOn } from "../config.js";
-import type { CheckResult, CheckStatus, PreflightReport } from "../types.js";
+import type {
+  CheckResult,
+  CheckStatus,
+  Finding,
+  PreflightReport,
+} from "../types.js";
+
+/** A blank finding can otherwise hide the only explanation of a failed check. */
+export function findingMessage(row: CheckResult, finding: Finding): string {
+  const text = messageOf(finding);
+  if (text.trim()) return text;
+  // Compare before threshold promotion. A warning can gate alongside a failure
+  // without sharing its cause.
+  if ((finding.status ?? row.status) === row.status) {
+    const reason = messageOf(row);
+    if (reason.trim()) return reason;
+  }
+  return typeof finding.kind === "string" ? finding.kind : text;
+}
 
 /** A truncated or hand-built report can lose every row explaining a failure. */
 export function missingFailure(report: PreflightReport): boolean {

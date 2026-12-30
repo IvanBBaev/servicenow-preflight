@@ -85,6 +85,11 @@ non-`pass` row still gets one issue saying so, so an errored run never
 renders as an empty, green-looking report. An all-pass run is `[]` (gitlab)
 or empty `rules` / `issues` (sonar).
 
+In SARIF, GitLab and Sonar, a finding whose message is blank after cleanup
+uses the check's explanation when both have the same verdict before applying
+`--fail-on warn`. Otherwise it uses the finding kind. The finding ID stays
+unchanged.
+
 ### Records are not files
 
 Findings name ServiceNow records (`sys_script_include/<sys_id>.script:12`),

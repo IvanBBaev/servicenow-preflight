@@ -4,7 +4,12 @@ import type {
   Finding,
   PreflightReport,
 } from "../types.js";
-import { messageOf, renderedStatus, statusOf } from "./verdict.js";
+import {
+  findingMessage,
+  messageOf,
+  renderedStatus,
+  statusOf,
+} from "./verdict.js";
 import type { ReportFormatOptions } from "./verdict.js";
 import { partialNote } from "./partial.js";
 
@@ -78,7 +83,7 @@ export function reportIssues(
       own.push({
         check: result.name,
         status: findingStatus,
-        message: messageOf(finding),
+        message: findingMessage(result, finding),
         finding,
       });
     }
