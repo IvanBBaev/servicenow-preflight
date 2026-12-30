@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--format sarif` the rules of the `doctor-*` rows had only an id, and with
   `--format sonar` they had no description of the check. Both now carry the
   check's description, as the rules of `run` do.
+- **A read cut at the row cap is an error** — a check that stopped at the row cap
+  reported a `fail`, as if it had found a problem in the application. It has
+  verified nothing, so it now ends in `error`, as after any other failed read.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

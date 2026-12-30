@@ -21,6 +21,7 @@ import {
   SnHttpError,
   SnNetworkError,
   SnResponseError,
+  SnTruncationError,
 } from "../build/http/client.js";
 import { formatJUnit } from "../build/report/junit.js";
 import { formatSarif } from "../build/report/sarif.js";
@@ -135,6 +136,29 @@ for (const [label, err] of NOT_FROM_SERVICENOW) {
     assert.equal(r.status, "error", r.message);
   });
 }
+
+test("errorResult maps a read cut at the row cap to error", () => {
+  const r = errorResult(
+    "demo",
+    "demo things",
+    new SnTruncationError("more than 100000 rows", 100000),
+  );
+  assert.equal(r.status, "error", r.message);
+  assert.match(r.message, /stopped at the 100000-row cap/);
+  // Not demoted by a baseline recorded from it.
+  const report = {
+    ok: false,
+    summary: { pass: 0, warn: 0, fail: 0, error: 1 },
+    results: [r],
+  };
+  const now = new Date("2026-12-25T00:00:00Z");
+  const out = applyBaseline(
+    report,
+    baselineFromReport(report, undefined, now),
+    now,
+  );
+  assert.equal(out.results[0].status, "error");
+});
 
 test("errorResult keeps an unexpected error a fail", () => {
   assert.equal(
