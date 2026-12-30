@@ -974,3 +974,37 @@ test("a test may run twice, but a test result belongs to only one branch", async
     assert.equal(result.status, duplicate ? "fail" : "pass", result.message);
   }
 });
+
+test("one result tree cannot certify two different suite launches", async () => {
+  const id = "e".repeat(32);
+  for (const nested of [false, true]) {
+    const first = nested ? "run-1" : id;
+    const { context, reads } = resultTree(
+      nested ? { "run-1": [{ sys_id: id }] } : {},
+      { [id]: [greenRow], [id.toUpperCase()]: [greenRow] },
+      { "suite-1": first, "suite-2": id.toUpperCase() },
+    );
+    const result = await atfRun.run(context);
+    assert.equal(result.status, "fail");
+    assert.match(result.message, /suite-2/);
+    assert.ok(result.findings.some((f) => f.kind === "inconsistent-results"));
+    assert.ok(!reads.some(([, parent]) => parent === id.toUpperCase()));
+  }
+});
+
+test("test row identity is unique across launches but local to a check", async () => {
+  for (const repeated of [false, true]) {
+    const { context } = resultTree(
+      {},
+      {
+        "run-1": [greenRow],
+        "run-2": [{ ...greenRow, sys_id: repeated ? "t1" : "t2" }],
+      },
+      { "suite-1": "run-1", "suite-2": "run-2" },
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await atfRun.run(context);
+      assert.equal(result.status, repeated ? "fail" : "pass", result.message);
+    }
+  }
+});

@@ -337,6 +337,12 @@ function belongsTo(row: Record<string, unknown>, parentId: string): boolean {
   );
 }
 
+/** Scoped to one atf-run check, across all configured suite launches. */
+interface ResultIdentities {
+  suites: Set<string>;
+  tests: Set<string>;
+}
+
 /**
  * Collect this suite-run result id plus every descendant suite-run result id,
  * following `sys_atf_test_suite_result.parent`. A suite with nested child suites
@@ -346,9 +352,14 @@ function belongsTo(row: Record<string, unknown>, parentId: string): boolean {
 async function collectSuiteResultIds(
   ctx: PreflightContext,
   rootId: string,
+  visited: Set<string>,
 ): Promise<{ ids: string[]; trimmed: boolean; inconsistent: boolean }> {
+  const rootKey = resultKey(rootId);
+  if (visited.has(rootKey)) {
+    return { ids: [], trimmed: false, inconsistent: true };
+  }
+  visited.add(rootKey);
   const ids = [rootId];
-  const visited = new Set([resultKey(rootId)]);
   let trimmed = false;
   let inconsistent = false;
   let frontier = [rootId];
@@ -387,15 +398,16 @@ async function collectSuiteResultIds(
 async function collectTestOutcomes(
   ctx: PreflightContext,
   resultId: string,
+  identities: ResultIdentities,
 ): Promise<SuiteOutcomes> {
-  const tree = await collectSuiteResultIds(ctx, resultId);
+  const tree = await collectSuiteResultIds(ctx, resultId, identities.suites);
   const red: RedTest[] = [];
   const unverified: UnverifiedTest[] = [];
   let skipped = 0;
   let seen = 0;
   let trimmed = tree.trimmed;
   let inconsistent = tree.inconsistent;
-  const testResultIds = new Set<string>();
+  const testResultIds = identities.tests;
 
   for (const rid of tree.ids) {
     const read = await ctx.http.table(TEST_RESULT_TABLE).queryWithMeta({
@@ -600,6 +612,10 @@ export const atfRun: Check = {
     const unverifiedSuites: UnverifiedSuite[] = [];
     let skippedTotal = 0;
     let passedSuites = 0;
+    const identities: ResultIdentities = {
+      suites: new Set(),
+      tests: new Set(),
+    };
 
     try {
       for (const suiteId of suiteIds) {
@@ -615,7 +631,7 @@ export const atfRun: Check = {
         const outcomes =
           resultId === ""
             ? NO_OUTCOMES
-            : await collectTestOutcomes(ctx, resultId);
+            : await collectTestOutcomes(ctx, resultId, identities);
         skippedTotal += outcomes.skipped;
         if (outcomes.red.length > 0) {
           red.push(...outcomes.red);
