@@ -457,3 +457,59 @@ test("formatSarif ignores malformed cwe entries of a library check (N-27)", () =
     shortDescription: { text: "Odd check." },
   });
 });
+
+test("SARIF distinguishes an unavailable ATF result from an examined pass", () => {
+  const atf = { name: "atf-run", status: "pass", message: "no tests selected" };
+  const format = (results) => JSON.parse(formatSarif(report(results))).runs[0];
+  const skipped = format([{ ...atf, examined: false }]);
+  assert.deepEqual(skipped.properties, { atfPassUnconfirmed: true });
+  assert.deepEqual(skipped.results, []);
+  assert.deepEqual(skipped.tool.driver.rules, []);
+  assert.deepEqual(skipped.invocations, [
+    {
+      executionSuccessful: true,
+      toolExecutionNotifications: [
+        { level: "warning", message: { text: "ATF pass unconfirmed" } },
+      ],
+    },
+  ]);
+  for (const found of [
+    [],
+    [{ ...atf, examined: true }],
+    [{ ...atf, status: "fail", examined: true }],
+    [{ ...atf, name: "other", examined: false }],
+  ]) {
+    const run = format(found);
+    assert.equal(run.properties, undefined);
+    assert.equal(run.invocations, undefined);
+  }
+});
+
+test("SARIF preserves partial evidence and finding severity alongside one ATF notice", () => {
+  const partial = {
+    ...report([
+      { name: "atf-run", status: "warn", message: "suite not configured" },
+      { name: "atf-run", status: "error", message: "no result available" },
+    ]),
+    partial: true,
+    partialReasons: ["max-requests"],
+  };
+  const [run] = JSON.parse(formatSarif(partial, [], { failOn: "warn" })).runs;
+  assert.deepEqual(run.properties, {
+    partial: true,
+    partialReasons: ["max-requests"],
+    atfPassUnconfirmed: true,
+  });
+  assert.equal(run.invocations.length, 1);
+  const [invocation] = run.invocations;
+  assert.equal(invocation.executionSuccessful, false);
+  const notices = invocation.toolExecutionNotifications;
+  assert.equal(notices.length, 2);
+  assert.equal(notices[0].level, "error");
+  assert.match(notices[0].message.text, /--max-requests/);
+  assert.equal(notices[1].message.text, "ATF pass unconfirmed");
+  assert.deepEqual(
+    run.results.map((result) => result.level),
+    ["error", "error"],
+  );
+});

@@ -1,6 +1,7 @@
 import { RULE_TITLES } from "../catalogue.js";
 import { defaultChecks, testDrift } from "../checks/index.js";
 import { CWE_NAMES, CWE_VERSION, cweUri } from "../cwe.js";
+import { atfUnconfirmed } from "../summary.js";
 import type {
   Check,
   CheckResult,
@@ -274,26 +275,39 @@ function ruleFor(
 }
 
 /**
- * N-29: the run members that mark a partial report: `properties.partial` and
- * `properties.partialReasons` for tools, and an invocation whose
- * notification carries the note. A run that spent its request budget did not
- * finish, so its invocation is not `executionSuccessful`.
+ * Keep run evidence separate from record findings. A missing ATF result
+ * can coincide with a partial run. Report both on the same invocation.
  */
-function partialRun(report: PreflightReport): Record<string, unknown> {
+function runEvidence(report: PreflightReport): Record<string, unknown> {
   const note = partialNote(report);
-  if (note === undefined) return {};
+  const unconfirmed = atfUnconfirmed(report);
+  if (!note && !unconfirmed) return {};
   const reasons = partialReasonsOf(report);
   const stopped = reasons.includes("max-requests");
+  const notices = [];
+  if (note) {
+    notices.push({
+      level: stopped ? "error" : "warning",
+      message: { text: note },
+    });
+  }
+  if (unconfirmed) {
+    notices.push({
+      level: "warning",
+      message: { text: "ATF pass unconfirmed" },
+    });
+  }
   return {
     invocations: [
       {
         executionSuccessful: !stopped,
-        toolExecutionNotifications: [
-          { level: stopped ? "error" : "warning", message: { text: note } },
-        ],
+        toolExecutionNotifications: notices,
       },
     ],
-    properties: { partial: true, partialReasons: reasons },
+    properties: {
+      ...(note ? { partial: true, partialReasons: reasons } : {}),
+      ...(unconfirmed ? { atfPassUnconfirmed: true } : {}),
+    },
   };
 }
 
@@ -372,7 +386,7 @@ export function formatSarif(
         },
         results,
         ...(taxonomy ? { taxonomies: [taxonomy] } : {}),
-        ...partialRun(report),
+        ...runEvidence(report),
       },
     ],
   };

@@ -26,7 +26,9 @@ Selected with `--format` (or `--json`):
   `external/cwe/cwe-<id>` rule tags, which code scanning shows as the CWE; see
   [CWE mapping](#cwe-mapping). Certification rules include the checklist title,
   warning and failure conditions, and remediation in `help.text` while keeping
-  the original finding message and fingerprint.
+  the original finding message and fingerprint. An ATF warning, read error
+  or unexamined run sets `properties.atfPassUnconfirmed` on the run and adds
+  an invocation warning alongside any partial-run notice.
 - **`markdown`** — a GitHub-flavoured Markdown block for a pull-request comment:
   a `###` heading with the instance and verdict, the bold summary, and a table
   ordered fail → warn → pass (more than five pass rows fold into `<details>`).
