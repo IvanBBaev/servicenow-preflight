@@ -459,6 +459,25 @@ test("DX-9: a 403 on sys_user does not stop the table probe", async () => {
   assert.match(row("doctor-table-access").message, /HTTP 403.*sys_user/);
 });
 
+test("DX-9: tables that cannot be probed for one reason share one sentence", async () => {
+  const http = createFakeSnClient({
+    fail: {
+      table: {
+        sys_properties: { http: 500, message: "HTTP 500" },
+        sys_update_set: { http: 500, message: "HTTP 500" },
+        sys_user_has_role: { http: 502, message: "HTTP 502" },
+      },
+    },
+  });
+  const { row } = await doctor({ http });
+  const { status, message } = row("doctor-table-access");
+  assert.equal(status, "warn");
+  assert.equal(message.match(/Could not probe/g).length, 2, message);
+  assert.equal(message.match(/HTTP 500/g).length, 1, message);
+  assert.equal(message.match(/HTTP 502/g).length, 1, message);
+  assert.match(message, /sys_properties [^:]*; sys_update_set [^:]*: /);
+});
+
 test("doctor fails reachability when the host does not resolve", async () => {
   const checks = doctorChecks({
     selected: [],

@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`SNPF_OAUTH_JWT_ASSERTION` ignores surrounding whitespace** (DEV-10) — an
   assertion read from a file kept the line break at its end and was sent with
   it.
+- **`doctor-table-access` gives a shared reason once** (DX-9) — when several
+  tables cannot be probed for the same reason, they are listed together
+  instead of each repeating it.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

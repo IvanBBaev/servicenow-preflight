@@ -684,7 +684,8 @@ function tableAccessRow(selected: readonly Check[]): Check {
       const deniedOptional: string[] = [];
       const trimmed: string[] = [];
       const unconfirmed: string[] = [];
-      const unreadable: string[] = [];
+      // Grouped by reason: one outage gives every table the same one (DX-9).
+      const unreadable = new Map<string, string[]>();
       // Checks a refused or trimmed required table would turn into an error
       // or a verdict over a partial view (a false red or a false green).
       const blocked = new Set<string>();
@@ -713,14 +714,17 @@ function tableAccessRow(selected: readonly Check[]): Check {
               unconfirmed.push(line);
               return;
             case "unreadable":
-              unreadable.push(`${line}: ${probe.why}`);
+              unreadable.set(probe.why, [
+                ...(unreadable.get(probe.why) ?? []),
+                line,
+              ]);
               return;
           }
         }),
       );
       const fails = denied.length + trimmed.length;
       const warns =
-        deniedOptional.length + unconfirmed.length + unreadable.length;
+        deniedOptional.length + unconfirmed.length + unreadable.size;
       if (fails === 0 && warns === 0) {
         return row(
           NAMES.tables,
@@ -754,8 +758,8 @@ function tableAccessRow(selected: readonly Check[]): Check {
           `${unconfirmed.sort().join("; ")} returned no rows and no X-Total-Count, so read access cannot be confirmed (empty, or trimmed by read ACLs); ask an admin to confirm.`,
         );
       }
-      if (unreadable.length > 0) {
-        parts.push(`Could not probe ${unreadable.sort().join("; ")}.`);
+      for (const [why, lines] of [...unreadable].sort()) {
+        parts.push(`Could not probe ${lines.sort().join("; ")}: ${why}.`);
       }
       parts.push(
         `Grant the CI account read access (a role whose read ACLs cover these tables; the least-privilege recipe lists every table per check: ${RECIPE_URL}), or skip the affected checks with --skip.`,
