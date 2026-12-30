@@ -20,7 +20,9 @@ Selected with `--format` (or `--json`):
   `partialFingerprints["findingId/v1"]` and the record as a logical location
   (`table/sys_id.field:line`), so code scanning tracks findings one by one; a
   row without findings yields one result, and a row whose finding list was
-  truncated keeps a row result that counts the rest. A security check that
+  truncated keeps a row result that counts the rest. If no finding carries the
+  check's verdict, a separate result preserves it. A failed read and a failed
+  check both use level `error` but have different verdicts. A security check that
   maps to a CWE weakness (`holdshort explain <check>` lists it) adds rule
   `relationships` to a `CWE` entry in the run's `taxonomies` and
   `external/cwe/cwe-<id>` rule tags, which code scanning shows as the CWE; see

@@ -63,6 +63,54 @@ test("formatSarif carries ruleId (check name) and message.text (check message)",
   assert.equal(result.message.text, "no open update set");
 });
 
+test("SARIF distinguishes check failures from failed reads", () => {
+  for (const [status, findingStatus] of [
+    ["error", "fail"],
+    ["fail", "error"],
+  ]) {
+    const finding = {
+      ...makeFinding("example", "record", "Record detail"),
+      status: findingStatus,
+    };
+    const row = {
+      name: "example",
+      status,
+      message: "Check verdict",
+      findings: [finding],
+    };
+    const input = { ...report([row]), ok: false };
+    const [run] = JSON.parse(formatSarif(input)).runs;
+    assert.deepEqual(
+      run.results.map((r) => [r.level, r.message.text]),
+      [
+        ["error", "Record detail"],
+        ["error", "Check verdict"],
+      ],
+    );
+    assert.equal(
+      run.results[0].partialFingerprints["findingId/v1"],
+      finding.id,
+    );
+    assert.equal(run.results[1].partialFingerprints, undefined);
+    assert.equal(run.tool.driver.rules.length, 1);
+  }
+});
+
+test("SARIF keeps one row notice when unmatched findings are truncated", () => {
+  const row = {
+    name: "example",
+    status: "fail",
+    message: "Check verdict",
+    findings: [
+      { ...makeFinding("example", "record", "Read failed"), status: "error" },
+    ],
+    findingsTruncated: 2,
+  };
+  const [run] = JSON.parse(formatSarif(report([row]))).runs;
+  assert.equal(run.results.length, 2);
+  assert.match(run.results[1].message.text, /Check verdict .*2 more/);
+});
+
 test("formatSarif advertises one driver rule per distinct non-pass check", () => {
   const { runs } = JSON.parse(formatSarif(MIXED));
   const rules = runs[0].tool.driver.rules;

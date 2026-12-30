@@ -90,7 +90,7 @@ function findingProperties(finding: Finding): Record<string, unknown> {
  * The SARIF results of one non-pass row. A row without findings is one
  * result. A row with findings is one result per non-pass finding, fingerprinted
  * by `finding.id` (RR-70, REL-4); the row's own result is kept as well when no
- * finding carries the row's level (so the verdict that gated is still an
+ * finding carries the row's status (so the verdict that gated is still an
  * alert) or when the runner dropped findings past its cap.
  */
 function rowResults(
@@ -113,9 +113,13 @@ function rowResults(
   const findings = Array.isArray(result.findings) ? result.findings : [];
   const out: SarifResult[] = [];
   const baselined = result.kind === "baseline";
+  let carriesVerdict = false;
   for (const finding of findings) {
     const own = statusOf(finding.status ?? result.status, baselined, opts);
     if (own === "pass") continue;
+    // Both failed checks and execution errors map to SARIF "error". A record
+    // failure does not explain an incomplete read, or vice versa.
+    if (own === status) carriesVerdict = true;
     out.push({
       ruleId: result.name,
       level: levelOf(own),
@@ -134,7 +138,7 @@ function rowResults(
   const truncated = result.findingsTruncated ?? 0;
   if (truncated > 0) {
     out.push(row(`${message} (${truncated} more finding(s) not listed)`));
-  } else if (!out.some((r) => r.level === level)) {
+  } else if (!carriesVerdict) {
     out.push(row(message));
   }
   return out;
