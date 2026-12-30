@@ -11,7 +11,7 @@ import {
   type MappedCheckStatus,
 } from "../controls.js";
 import { plural, sanitizeText } from "../text.js";
-import { errorTail } from "../summary.js";
+import { atfUnconfirmed, errorTail, lacksAtfEvidence } from "../summary.js";
 import type { NamedReport } from "./junit.js";
 import { isPartial, partialNote } from "./partial.js";
 import { messageOf } from "./verdict.js";
@@ -57,6 +57,7 @@ function remediationIndex(
 const PASS_FOLD_THRESHOLD = 5;
 
 const DEFAULT_TITLE = "holdshort";
+const ATF_NOTICE = "ATF pass unconfirmed";
 
 /**
  * Make arbitrary text safe inside one GitHub-flavoured Markdown table cell: a
@@ -110,6 +111,11 @@ function rank(status: string): number {
   return 1;
 }
 
+/** A gate pass without an ATF run must stay visible outside the folded passes. */
+function skippedAtf(row: CheckResult): boolean {
+  return row.status === "pass" && lacksAtfEvidence(row);
+}
+
 function table(rows: readonly CheckResult[], fixes: RemediationIndex): string {
   const lines = ["| | Check | Result |", "|---|---|---|"];
   for (const r of rows) {
@@ -120,8 +126,9 @@ function table(rows: readonly CheckResult[], fixes: RemediationIndex): string {
         : fixes.get(r.name);
     const hint =
       fix === undefined ? "" : `<br><sub>Fix: ${escapeMarkdownCell(fix)}</sub>`;
+    const mark = skippedAtf(r) ? controlIcon("not run") : icon(r.status);
     lines.push(
-      `| ${icon(r.status)} | \`${escapeCodeSpan(r.name)}\` | ${escapeMarkdownCell(messageOf(r))}${hint} |`,
+      `| ${mark} | \`${escapeCodeSpan(r.name)}\` | ${escapeMarkdownCell(messageOf(r))}${hint} |`,
     );
   }
   return lines.join("\n");
@@ -220,6 +227,9 @@ function block(
     ...(note === undefined ? [] : [`> ⚠️ ${escapeMarkdownCell(note)}`]),
     `**${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}**`,
   ];
+  if (atfUnconfirmed(report)) {
+    parts.push(`> ⚠️ ${ATF_NOTICE}. See the \`atf-run\` result below.`);
+  }
 
   const coverage = coverageSection(report.coverage);
   const controls = controlsSection(report, opts?.controls);
@@ -237,11 +247,15 @@ function block(
     .sort((a, b) => rank(a.r.status) - rank(b.r.status) || a.i - b.i)
     .map(({ r }) => r);
   const fixes = remediationIndex(opts?.checks);
-  const passes = sorted.filter((r) => r.status === "pass");
-  const others = sorted.filter((r) => r.status !== "pass");
+  const passes: CheckResult[] = [];
+  const others: CheckResult[] = [];
+  for (const row of sorted) {
+    if (row.status === "pass" && !skippedAtf(row)) passes.push(row);
+    else others.push(row);
+  }
 
   if (passes.length <= PASS_FOLD_THRESHOLD) {
-    parts.push(table(sorted, fixes));
+    parts.push(table([...others, ...passes], fixes));
   } else {
     if (others.length > 0) parts.push(table(others, fixes));
     parts.push(
@@ -277,10 +291,12 @@ export function formatMarkdownAll(
   opts?: MarkdownOptions,
 ): string {
   const rollup = named
-    .map(
-      (n) =>
-        `**${escapeMarkdownCell(n.name)}** ${n.report.ok ? "✅" : "❌"}${isPartial(n.report) ? " (partial)" : ""}`,
-    )
+    .map(({ name, report }) => {
+      const verdict = report.ok ? "✅" : "❌";
+      const partial = isPartial(report) ? " (partial)" : "";
+      const atf = atfUnconfirmed(report) ? ` (${ATF_NOTICE})` : "";
+      return `**${escapeMarkdownCell(name)}** ${verdict}${partial}${atf}`;
+    })
     .join(" · ");
   const blocks = named.map((n) => block(n.report, n.name, opts));
   return `${[rollup, ...blocks].join("\n\n")}\n`;

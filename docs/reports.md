@@ -39,7 +39,10 @@ Selected with `--format` (or `--json`):
   message from an instance can neither break the table nor render a link, an
   image or a ping in the PR comment. Fail and warn rows also carry the check's remediation hint on
   a second line (`<br><sub>Fix: …</sub>`); pass rows do not. With `--all`, a one-line roll-up (`**dev** ✅ · **prod** ❌`)
-  leads one block per instance.
+  leads one block per instance. An ATF warning, read error or unexamined pass
+  adds **ATF pass unconfirmed** to the affected block and its roll-up entry.
+  An unexamined ATF pass stays visible as ⏸️ outside the folded rows. The
+  heading and counts still describe the gate verdict.
 - **`github`** — GitHub Actions workflow commands: one `::error` (fail, error)
   or `::warning` (warn) line per non-`pass` check, titled with the check (and the
   instance under `--all`), then the plain summary line. Inside a GitHub job they

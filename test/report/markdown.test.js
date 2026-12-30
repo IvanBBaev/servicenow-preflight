@@ -118,6 +118,63 @@ test("formatMarkdown folds more than five pass rows into <details>", () => {
   assert.match(md, /<\/details>\n$/);
 });
 
+test("Markdown keeps an unexamined ATF pass outside the folded results", () => {
+  const atf = {
+    ...pass("atf-run", "No applicable tests"),
+    examined: false,
+    skipReason: "notApplicable",
+  };
+  const results = [...[1, 2, 3, 4, 5, 6].map((n) => pass(`p${n}`)), atf];
+  const report = summarize(results);
+  const [main, folded] = formatMarkdown(report).split("<details>");
+  assert.match(main, /✅ passed/);
+  assert.match(main, /⚠️ ATF pass unconfirmed/);
+  assert.deepEqual(rows(main), ["| ⏸️ | `atf-run` | No applicable tests |"]);
+  assert.match(folded, /^<summary>6 passed<\/summary>/);
+  assert.doesNotMatch(folded, /atf-run/);
+  assert.equal(report.summary.pass, 7);
+  assert.equal(atf.status, "pass");
+});
+
+test("Markdown keeps ATF notices separate from partial runs", () => {
+  const unavailable = {
+    ok: false,
+    partial: true,
+    results: [
+      warn("atf-run", "Pending"),
+      { name: "atf-run", status: "error", message: "Read failed" },
+    ],
+    summary: { pass: 0, warn: 1, fail: 0, error: 1 },
+  };
+  const verified = summarize([
+    pass("atf-run"),
+    { ...pass("other"), examined: false },
+  ]);
+  const md = formatMarkdownAll([
+    { name: "dev", report: unavailable },
+    { name: "test", report: verified },
+  ]);
+  assert.equal(
+    md.split("\n")[0],
+    "**dev** ❌ (partial) (ATF pass unconfirmed) · **test** ✅",
+  );
+  assert.match(md, /⚠️ Partial run/);
+  assert.equal(md.match(/⚠️ ATF pass unconfirmed/g).length, 1);
+  assert.deepEqual(rows(md), [
+    "| 🛑 | `atf-run` | Read failed |",
+    "| ⚠️ | `atf-run` | Pending |",
+    "| ✅ | `atf-run` | ok |",
+    "| ✅ | `other` | ok |",
+  ]);
+  const pending = formatMarkdown(summarize([warn("atf-run", "Pending")]));
+  assert.match(pending, /ATF pass unconfirmed/);
+  assert.deepEqual(rows(pending), ["| ⚠️ | `atf-run` | Pending |"]);
+  assert.doesNotMatch(
+    formatMarkdown(summarize([fail("atf-run")])),
+    /ATF pass unconfirmed/,
+  );
+});
+
 test("formatMarkdown with only passes over the threshold emits just <details>", () => {
   const results = [1, 2, 3, 4, 5, 6, 7].map((n) => pass(`p${n}`));
   const md = formatMarkdown(summarize(results));
