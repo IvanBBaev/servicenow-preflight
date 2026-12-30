@@ -30,6 +30,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Minimal site validation gate (OPS-10): fail fast if the entry point is
       # missing/empty rather than deploying a broken site. Keeps the deploy from
       # publishing an empty artifact when `site/` is accidentally emptied.
