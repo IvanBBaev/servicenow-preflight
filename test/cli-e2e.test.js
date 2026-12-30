@@ -924,6 +924,28 @@ test("CLI rejects an unknown option (CC-23, exit 2)", () => {
   assert.match(res.stderr, /Unknown option "--bogus"/);
 });
 
+test("DX-18: an error names the program, and a wrong command line points at the help", () => {
+  const cases = [
+    [["--bogus"], "holdshort --help"],
+    [["run", "--timeout", "30"], "holdshort run --help"],
+    [["drift", "dev", "prod", "--format", "nope"], "holdshort drift --help"],
+  ];
+  for (const [args, help] of cases) {
+    const res = runCli(args);
+    assert.equal(res.status, 2, args.join(" "));
+    assert.match(res.stderr, /^holdshort: /, args.join(" "));
+    assert.ok(
+      res.stderr.endsWith(`\nRun "${help}" for usage.\n`),
+      `${args.join(" ")}: ${res.stderr}`,
+    );
+  }
+  // The help does not explain a config file, so it is not suggested there.
+  const config = runCli(["run", "--config", "missing.json"]);
+  assert.equal(config.status, 2);
+  assert.match(config.stderr, /^holdshort: /);
+  assert.doesNotMatch(config.stderr, /for usage/);
+});
+
 test("CLI rejects a value-flag with no value at the end of argv (CC-24, exit 2)", () => {
   const res = runCli(["--instance"]);
   assert.equal(res.status, 2);

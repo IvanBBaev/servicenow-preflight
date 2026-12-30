@@ -3764,10 +3764,29 @@ function settled(): void {
   if (process.exitCode === UNSETTLED) process.exitCode = 0;
 }
 
+/**
+ * {@link parseArgs}, with a pointer to the matching help on a usage error
+ * (DX-18). Only the command line gets it: `--help` does not explain a broken
+ * config file.
+ */
+function parseCommandLine(argv: string[]): ParsedArgs {
+  try {
+    return parseArgs(argv);
+  } catch (err) {
+    if (!(err instanceof UsageError) || argv[0] === "help") throw err;
+    const command = (SUBCOMMANDS as readonly string[]).includes(argv[0] ?? "")
+      ? `${argv[0]} `
+      : "";
+    throw new UsageError(
+      `${err.message}\nRun "holdshort ${command}--help" for usage.`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   process.exitCode = UNSETTLED;
   guardStdout();
-  const args = parseArgs(process.argv.slice(2));
+  const args = parseCommandLine(process.argv.slice(2));
   if (args.version) {
     process.stdout.write(`${readVersion()}\n`);
     process.exitCode = 0;
@@ -3941,9 +3960,10 @@ void main().catch((err: unknown) => {
   // echo internal paths. A typed SnError's message is already user-facing and
   // secret-free (credentials never appear in it).
   // SEC-5: an error message can carry server text; strip escapes and defang
-  // workflow commands line by line.
+  // workflow commands line by line. DX-18: name the program, so the line can
+  // be told apart from other tools' output in a CI log.
   console.error(
-    sanitizeLines(err instanceof Error ? err.message : String(err)),
+    `holdshort: ${sanitizeLines(err instanceof Error ? err.message : String(err))}`,
   );
   // F-X-10: a refused request carries its likely causes; print them as hints.
   if (err instanceof SnAuthError && err.diagnosis.length > 0) {

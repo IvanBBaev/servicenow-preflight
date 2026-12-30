@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A read cut at the row cap is an error** — a check that stopped at the row cap
   reported a `fail`, as if it had found a problem in the application. It has
   verified nothing, so it now ends in `error`, as after any other failed read.
+- **An error message names the program** (DX-18) — a message on stderr starts
+  with `holdshort: `, and one about a wrong command line ends with the `--help`
+  command to run. Exit codes are unchanged.
 
 ## [1.0.0-rc.2] - 2026-12-26
 
