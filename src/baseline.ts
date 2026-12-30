@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { writeAtomic } from "./atomic-write.js";
 import { UsageError, type FailOn } from "./config.js";
 import { effectiveFindings } from "./findings.js";
+import { parseIsoUtc } from "./iso-date.js";
 import { PREFLIGHT_DIR } from "./registry.js";
 import type { CheckResult, CheckStatus, PreflightReport } from "./types.js";
 import { summarizeResults } from "./summary.js";
@@ -130,7 +131,7 @@ function validEntry(raw: unknown, index: number, path: string): BaselineEntry {
     expires !== undefined &&
     (typeof expires !== "string" ||
       !ISO_DATE.test(expires) ||
-      Number.isNaN(Date.parse(expires)))
+      Number.isNaN(parseIsoUtc(expires)))
   ) {
     fail('has an "expires" that is not an ISO date (e.g. 2027-01-31)');
   }
@@ -309,7 +310,7 @@ export function baselineFromReport(
 /** Whether an entry's `expires` lies in the past at `now`. */
 function isExpired(entry: BaselineEntry, now: Date): boolean {
   if (entry.expires === undefined) return false;
-  let end = Date.parse(entry.expires);
+  let end = parseIsoUtc(entry.expires);
   if (DATE_ONLY.test(entry.expires)) end += DAY_MS;
   return now.getTime() >= end;
 }

@@ -250,7 +250,7 @@ Commit `.preflight/baseline.json` and fill in `reason` (and optionally
   stricter comparison. A row keeps at most 500 findings; a change past that
   limit shows only if it changes the message.
 - An entry past its `expires` date (a date-only value lasts through that day,
-  UTC) is ignored — the finding fails again — and a `baseline` warning row
+  UTC; a date-time without an offset is read as UTC) is ignored — the finding fails again — and a `baseline` warning row
   names it. Entries for checks that did not run are ignored.
 - A registry instance (`holdshort run dev`, `--all`) uses
   `.preflight/baseline.<env>.json` when present, else the shared file;

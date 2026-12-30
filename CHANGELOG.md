@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An error message names the program** (DX-18) — a message on stderr starts
   with `holdshort: `, and one about a wrong command line ends with the `--help`
   command to run. Exit codes are unchanged.
+- **A date-time without an offset is UTC** (DEV-12) — `expires` in a baseline
+  and `--changed-since` read `2026-10-22T12:00` in the local zone of the
+  machine, so a laptop and a CI runner could disagree on whether an accepted
+  finding had expired. A value with `Z` or an offset, or a date alone, means
+  what it did before.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

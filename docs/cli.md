@@ -228,7 +228,8 @@ ask fetches, and the others reuse the result. The cache lives in memory for
 one run only, failed reads are never cached, and the report is the same with
 or without it. `--no-cache` (or `SNPF_CACHE=0`) turns it off.
 
-`--changed-since` makes an incremental run. It reads the tables changed since
+`--changed-since` makes an incremental run. A date-time without an offset is
+read as UTC. It reads the tables changed since
 then from the target update set's `sys_update_xml` rows (child sets included),
 or, without an update set, from the scope's `sys_metadata` rows, and runs only
 the checks whose `tables` (see `explain`) include one of them. A check that

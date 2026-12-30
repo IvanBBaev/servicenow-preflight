@@ -22,6 +22,7 @@ import {
 } from "node:path";
 import { appendOutputs, appendSummary } from "./ci/github-env.js";
 import { writeAtomic } from "./atomic-write.js";
+import { parseIsoUtc } from "./iso-date.js";
 import { commandConfig } from "./config-command.js";
 import {
   HELP_TOPICS,
@@ -526,7 +527,7 @@ function parseChangedSince(value: string, now = Date.now()): Date {
   const at = /^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(
     text,
   )
-    ? Date.parse(text)
+    ? parseIsoUtc(text)
     : Number.NaN;
   if (Number.isNaN(at)) {
     throw new UsageError(
