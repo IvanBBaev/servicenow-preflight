@@ -43,6 +43,48 @@ test("formatGitHubAnnotations with only passes prints just the summary", () => {
   );
 });
 
+test("GitHub and Azure flag missing ATF evidence per instance", () => {
+  const unexamined = summarize([
+    { ...pass("atf-run"), examined: false, skipReason: "notApplicable" },
+  ]);
+  const verified = summarize([
+    { ...pass("atf-run"), examined: true },
+    { ...pass("other"), examined: false },
+  ]);
+  const named = [
+    { name: "dev", report: unexamined },
+    { name: "test", report: verified },
+  ];
+  const formats = [formatGitHubAnnotationsAll, api.formatAzureLogIssuesAll];
+  for (const format of formats) {
+    assert.equal(
+      format(named),
+      "dev: 1 passed, 0 warnings, 0 failed — ATF pass unconfirmed\n" +
+        "test: 2 passed, 0 warnings, 0 failed\n",
+    );
+  }
+});
+
+test("ATF evidence keeps the warning threshold and partial run visible", () => {
+  const pending = {
+    ...summarize([warn("atf-run"), warn("atf-run")]),
+    ok: false,
+    partial: true,
+  };
+  for (const format of [formatGitHubAnnotations, api.formatAzureLogIssues]) {
+    const log = format(pending, "dev", { failOn: "warn" });
+    assert.equal(log.match(/ATF pass unconfirmed/g).length, 1);
+    assert.match(
+      log,
+      /0 passed, 2 warnings, 0 failed — ATF pass unconfirmed — failing: --fail-on warn — partial run, not the gate's verdict\n$/,
+    );
+    assert.doesNotMatch(
+      format(summarize([fail("atf-run")])),
+      /ATF pass unconfirmed/,
+    );
+  }
+});
+
 test("formatGitHubAnnotations adds the instance to the title", () => {
   const out = formatGitHubAnnotations(summarize([fail("chk", "x")]), "dev");
   assert.match(out, /^::error title=chk \(dev\)::x$/m);

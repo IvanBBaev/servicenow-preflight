@@ -1,6 +1,6 @@
 import { plural, sanitizeText } from "../text.js";
 import type { CheckResult, PreflightReport } from "../types.js";
-import { errorTail } from "../summary.js";
+import { atfUnconfirmed, errorTail } from "../summary.js";
 import { nonPassRows, type IssueStatus } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
 import { isPartial, partialNote } from "./partial.js";
@@ -87,7 +87,9 @@ export function summaryLine(
   const partial = isPartial(report)
     ? " — partial run, not the gate's verdict"
     : "";
-  return `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${tail}${partial}`;
+  // Both GitHub and Azure omit passing rows, including unexamined ATF runs.
+  const atf = atfUnconfirmed(report) ? " — ATF pass unconfirmed" : "";
+  return `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${atf}${tail}${partial}`;
 }
 
 /**
