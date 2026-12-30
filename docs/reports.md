@@ -105,6 +105,11 @@ is a line in a ServiceNow field, so it goes into the message, never into the
 anchor's line. Whatever a dashboard shows, the gate is the exit code: a
 consumer that drops or hides an issue does not make a failed run pass.
 
+If a report has `ok: false` but contains only passing rows or no rows, GitHub
+and SARIF emit a `holdshort` error and JUnit adds a failing `holdshort` test
+case for that instance. The original check counts stay unchanged. A partial
+run alone does not trigger this fallback.
+
 The row-level formats tell the same verdict as the exit code: under
 `--fail-on warn` a `warn` row no baseline accepted is a JUnit `<failure>`
 (counted in `failures`), a SARIF `error`, an `::error`, an Azure

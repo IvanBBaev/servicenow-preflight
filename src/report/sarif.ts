@@ -13,6 +13,7 @@ import {
   messageOf,
   renderedStatus,
   statusOf,
+  withRunFailure,
   type ReportFormatOptions,
 } from "./verdict.js";
 import { partialNote, partialReasonsOf } from "./partial.js";
@@ -350,7 +351,7 @@ export function formatSarif(
     result: CheckResult;
     status: Exclude<CheckStatus, "pass">;
   }[] = [];
-  for (const result of report.results) {
+  for (const result of withRunFailure(report).results) {
     const status = renderedStatus(result, opts);
     if (status !== "pass") nonPass.push({ result, status });
   }

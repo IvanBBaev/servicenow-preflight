@@ -4,6 +4,7 @@ import type { CheckResult, PreflightReport } from "../types.js";
 import {
   messageOf,
   renderedStatus,
+  withRunFailure,
   type ReportFormatOptions,
 } from "./verdict.js";
 import { partialNote, partialReasonsOf } from "./partial.js";
@@ -195,14 +196,7 @@ export function formatJUnit(
   report: PreflightReport,
   opts?: ReportFormatOptions,
 ): string {
-  const tests = report.results.length;
-  return wrapSuites(
-    renderSuite("holdshort", report, opts),
-    tests,
-    countFailures(report, opts),
-    countErrors(report),
-    countSkipped(report, opts),
-  );
+  return formatJUnitSuites([{ name: "holdshort", report }], opts);
 }
 
 /** One instance's report, tagged with the instance name (for `--all`). */
@@ -232,9 +226,13 @@ export function optionsFor(
  * report rather than concatenated documents.
  */
 export function formatJUnitSuites(
-  reports: NamedReport[],
+  named: NamedReport[],
   opts?: ReportFormatOptions,
 ): string {
+  const reports = named.map((entry) => ({
+    ...entry,
+    report: withRunFailure(entry.report),
+  }));
   const suites = reports
     .map((r) => renderSuite(r.name, r.report, optionsFor(r, opts)))
     .join("\n");

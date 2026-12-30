@@ -1,5 +1,23 @@
 import type { FailOn } from "../config.js";
-import type { CheckResult, CheckStatus } from "../types.js";
+import type { CheckResult, CheckStatus, PreflightReport } from "../types.js";
+
+/** A truncated or hand-built report can lose every row explaining a failure. */
+export function missingFailure(report: PreflightReport): boolean {
+  if (report.ok !== false) return false;
+  return report.results.every((r) => r.status === "pass");
+}
+
+/** Keep the gate failure visible to CI without changing the source report. */
+export function withRunFailure(report: PreflightReport): PreflightReport {
+  if (!missingFailure(report)) return report;
+  const failure: CheckResult = {
+    name: "holdshort",
+    kind: "runner",
+    status: "fail",
+    message: "The run failed, but no row explains why. See the job log.",
+  };
+  return { ...report, results: [...report.results, failure] };
+}
 
 /** Options every row-level reporter (JUnit, SARIF, GitHub annotations) takes. */
 export interface ReportFormatOptions {

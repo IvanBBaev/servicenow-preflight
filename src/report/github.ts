@@ -6,7 +6,9 @@ import { optionsFor, type NamedReport } from "./junit.js";
 import { isPartial, partialNote } from "./partial.js";
 import {
   messageOf,
+  missingFailure,
   renderedStatus,
+  withRunFailure,
   type ReportFormatOptions,
 } from "./verdict.js";
 
@@ -46,8 +48,8 @@ function annotations(
   instance: string | undefined,
   opts: ReportFormatOptions | undefined,
 ): string[] {
-  const rows = nonPassRows(report, opts).map(({ result, status }) =>
-    annotation(result, status, instance),
+  const rows = nonPassRows(withRunFailure(report), opts).map(
+    ({ result, status }) => annotation(result, status, instance),
   );
   // N-29: a partial run leads with a warning that says so.
   const note = partialNote(report);
@@ -77,7 +79,11 @@ export function summaryLine(
     report.results.some(
       (r) => r.status === "warn" && renderedStatus(r, opts) === "fail",
     );
-  const tail = gated ? " — failing: --fail-on warn" : "";
+  const tail = gated
+    ? " — failing: --fail-on warn"
+    : missingFailure(report)
+      ? " — run failed without a reported cause"
+      : "";
   const partial = isPartial(report)
     ? " — partial run, not the gate's verdict"
     : "";
