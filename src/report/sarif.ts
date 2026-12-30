@@ -1,3 +1,4 @@
+import { RULE_TITLES } from "../catalogue.js";
 import { defaultChecks, testDrift } from "../checks/index.js";
 import { CWE_NAMES, CWE_VERSION, cweUri } from "../cwe.js";
 import type {
@@ -152,6 +153,7 @@ interface SarifRule {
   id: string;
   shortDescription?: { text: string };
   fullDescription?: { text: string };
+  help?: { text: string };
   relationships?: SarifRelationship[];
   properties?: {
     rule?: string;
@@ -236,7 +238,22 @@ function ruleFor(
   const meta = check.meta;
   if (meta?.remediation) rule.fullDescription = { text: meta.remediation };
   const properties: NonNullable<SarifRule["properties"]> = {};
-  if (meta?.rule !== undefined) properties.rule = meta.rule;
+  if (meta?.rule !== undefined) {
+    properties.rule = meta.rule;
+    // Keep record-specific messages and fingerprints intact. SARIF viewers
+    // can show the shared certification guidance for every affected record.
+    const title = RULE_TITLES[meta.rule];
+    if (typeof title === "string" && meta.verdicts && meta.remediation) {
+      rule.help = {
+        text: [
+          `Certification rule ${meta.rule} — ${title}`,
+          `Warning — ${meta.verdicts.warn}`,
+          `Failure — ${meta.verdicts.fail}`,
+          `How to fix it — ${meta.remediation}`,
+        ].join("\n\n"),
+      };
+    }
+  }
   if (meta?.severity !== undefined) properties.severity = meta.severity;
   if (meta?.tables !== undefined) properties.tables = [...meta.tables];
   const ids = cweIds(check);
@@ -299,8 +316,9 @@ function partialRun(report: PreflightReport): Record<string, unknown> {
  * When a result's check is found in `checks` (by name), its rule descriptor is
  * enriched from the check: `shortDescription` (the check description),
  * `fullDescription` (its `meta.remediation`, when declared) and `properties`
- * (`rule`, `severity`, `tables`, when declared). An unknown name keeps the
- * bare `{ id }` descriptor.
+ * (`rule`, `severity`, `tables`, when declared). Certification rules also
+ * include `help.text` with the checklist title, verdicts and remediation.
+ * An unknown name keeps the bare `{ id }` descriptor.
  *
  * A known check that declares `meta.cwe` also gets rule `relationships` (kind
  * `relevant`) to taxa of a `CWE` entry in the run's `taxonomies`, and

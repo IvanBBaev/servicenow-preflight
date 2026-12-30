@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { makeFinding } from "../../build/findings.js";
 import { formatSarif } from "../../build/report/sarif.js";
 import { defaultChecks, testDrift } from "../../build/checks/index.js";
 
@@ -115,6 +116,41 @@ test("formatSarif returns syntactically valid, pretty-printed JSON", () => {
   assert.doesNotThrow(() => JSON.parse(out));
   // Pretty-printed (2-space indent) => contains newlines.
   assert.ok(out.includes("\n"));
+});
+
+test("each certification finding links to its verdicts and remedy", async () => {
+  const { RULE_TITLES } = await import("../../build/api/internal.js");
+  const checks = defaultChecks.filter((c) => c.meta?.rule !== undefined);
+  assert.ok(checks.length > 0);
+  const rows = checks.map(({ name, meta }) => ({
+    name,
+    status: meta.severity === "advisory" ? "warn" : "fail",
+    message: "Review this record",
+    findings: [makeFinding(name, "example", "Example record")],
+  }));
+  const [run] = JSON.parse(formatSarif(report(rows))).runs;
+  const rules = new Map(run.tool.driver.rules.map((r) => [r.id, r]));
+  assert.deepEqual(
+    run.results.map((r) => r.ruleId),
+    checks.map((c) => c.name),
+  );
+  for (const [i, { name, meta }] of checks.entries()) {
+    const result = run.results[i];
+    assert.equal(result.message.text, "Example record");
+    assert.equal(
+      result.partialFingerprints["findingId/v1"],
+      rows[i].findings[0].id,
+    );
+    const help = rules.get(result.ruleId).help.text;
+    for (const part of [
+      `Certification rule ${meta.rule} — ${RULE_TITLES[meta.rule]}`,
+      meta.verdicts.warn,
+      meta.verdicts.fail,
+      meta.remediation,
+    ]) {
+      assert.ok(part.trim() && help.includes(part), name);
+    }
+  }
 });
 
 test("formatSarif enriches rules[] for known checks only", () => {

@@ -22,7 +22,9 @@ Selected with `--format` (or `--json`):
   maps to a CWE weakness (`holdshort explain <check>` lists it) adds rule
   `relationships` to a `CWE` entry in the run's `taxonomies` and
   `external/cwe/cwe-<id>` rule tags, which code scanning shows as the CWE; see
-  [CWE mapping](#cwe-mapping).
+  [CWE mapping](#cwe-mapping). Certification rules include the checklist title,
+  warning and failure conditions, and remediation in `help.text` while keeping
+  the original finding message and fingerprint.
 - **`markdown`** — a GitHub-flavoured Markdown block for a pull-request comment:
   a `###` heading with the instance and verdict, the bold summary, and a table
   ordered fail → warn → pass (more than five pass rows fold into `<details>`).
