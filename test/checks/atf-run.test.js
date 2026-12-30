@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { atfRun } from "../../build/checks/atf-run.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
 import { parse } from "../../build/options/dsl.js";
+import { formatSarif } from "../../build/report/sarif.js";
+import { summarizeResults } from "../../build/summary.js";
 
 const INSTANCE = "https://dev12345.service-now.com";
 
@@ -464,6 +466,90 @@ test("passes when every suite in a multi-suite list is green", async () => {
   });
   assert.equal(result.status, "pass");
   assert.match(result.message, /2 suite/);
+});
+
+test("a later API error keeps findings from completed ATF suites", async () => {
+  const context = ctx({
+    options: { atfSuites: ["red", "empty", "interrupted", "later"] },
+    fixtures: {
+      cicd: {
+        runTestSuite: {
+          red: { status: "failure", resultId: "run-1" },
+          empty: { status: "success", resultId: "run-2" },
+        },
+      },
+      tables: {
+        sys_atf_test_result: [
+          {
+            sys_id: "result-1",
+            parent: "run-1",
+            test: "Create",
+            status: "failure",
+            output: "Expected an open record",
+          },
+        ],
+      },
+    },
+  });
+  const completed = context.http.cicd.runTestSuite;
+  const stopped = createFakeSnClient({ fail: { cicd: { http: 503 } } });
+  const calls = [];
+  context.http.cicd.runTestSuite = (id) => {
+    calls.push(id);
+    if (id === "interrupted") return stopped.cicd.runTestSuite(id);
+    return completed(id);
+  };
+  const result = await atfRun.run(context);
+  assert.deepEqual(calls, ["red", "empty", "interrupted"]);
+  assert.equal(result.status, "error");
+  assert.match(result.message, /HTTP 503/);
+  assert.match(result.message, /Expected an open record/);
+  assert.deepEqual(
+    result.findings.map((f) => [f.kind, f.status, f.location.sysId]),
+    [
+      ["test-failed", "fail", "Create"],
+      ["no-tests", "fail", "empty"],
+    ],
+  );
+
+  const report = summarizeResults([result]);
+  assert.equal(report.ok, false);
+  const [run] = JSON.parse(formatSarif(report)).runs;
+  assert.equal(run.results.length, 3);
+  assert.equal(
+    run.results[0].partialFingerprints["findingId/v1"],
+    result.findings[0].id,
+  );
+  assert.match(run.results[2].message.text, /HTTP 503/);
+});
+
+test("a failed suite remains a finding when its test details fail to load", async () => {
+  const interrupted = (status) =>
+    atfRun.run(
+      ctx({
+        options: { atfSuiteId: "suite-1" },
+        fixtures: {
+          cicd: { runTestSuite: { status, resultId: "run-1" } },
+          fail: { table: { sys_atf_test_result: { http: 503 } } },
+        },
+      }),
+    );
+
+  const result = await interrupted("failure");
+  assert.equal(result.status, "error");
+  assert.match(result.message, /HTTP 503/);
+  assert.deepEqual(
+    result.findings.map((f) => [f.kind, f.status, f.location.sysId]),
+    [["suite-failed", "fail", "suite-1"]],
+  );
+  const [run] = JSON.parse(formatSarif(summarizeResults([result]))).runs;
+  assert.equal(run.results.length, 2);
+  assert.match(run.results[0].message.text, /reported status "failure"/);
+  assert.match(run.results[1].message.text, /HTTP 503/);
+
+  const unproven = await interrupted("success");
+  assert.equal(unproven.status, "error");
+  assert.equal(unproven.findings, undefined);
 });
 
 test("reports error on an auth error from the CI/CD API", async () => {

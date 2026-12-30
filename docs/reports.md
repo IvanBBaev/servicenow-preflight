@@ -91,6 +91,12 @@ uses the check's explanation when both have the same verdict before applying
 unchanged. A promoted warning alone cannot explain a failed check, so these
 formats also keep the check's failure message when all its findings are warnings.
 
+If an ATF suite encounters a connection, authentication or HTTP error,
+the check reports the error and retains failure findings from completed suites.
+If a suite already reported failure and its test details cannot be read, the
+suite itself is reported as failed.
+SARIF, GitLab and Sonar show the interruption separately from those findings.
+
 ### Records are not files
 
 Findings name ServiceNow records (`sys_script_include/<sys_id>.script:12`),

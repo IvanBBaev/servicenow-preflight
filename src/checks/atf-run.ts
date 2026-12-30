@@ -609,7 +609,7 @@ function unverifiedSuiteFinding(s: UnverifiedSuite): Finding {
  * - `pass`  — every configured suite settled green with no red or skipped tests.
  *
  * A check must never throw: `SnAuthError`, `SnHttpError` and `SnNetworkError`
- * map to `error` (nothing was verified).
+ * map to `error`. A later interruption keeps earlier suites' findings.
  */
 export const atfRun: Check = {
   name: NAME,
@@ -655,6 +655,24 @@ export const atfRun: Check = {
       suites: new Set(),
       tests: new Set(),
     };
+    const failedFindings = (): Finding[] => [
+      ...red.map(redFinding),
+      ...unrecognisedFindings,
+      ...unverifiedTests.map(unverifiedTestFinding),
+      ...unverifiedSuites.map(unverifiedSuiteFinding),
+    ];
+    const readError = (reason: string): CheckResult => {
+      // Earlier findings concern completed suites. Mark them explicitly so
+      // per-finding reporters also keep the separate read error on the row.
+      const failures = failedFindings();
+      const first = failures[0];
+      if (!first) return makeResult("error", reason);
+      return makeResult(
+        "error",
+        `${reason} Earlier findings (${failures.length}) — ${first.message}`,
+        failures.map((f): Finding => ({ ...f, status: "fail" })),
+      );
+    };
 
     try {
       for (const suiteId of suiteIds) {
@@ -667,20 +685,16 @@ export const atfRun: Check = {
         }
 
         const resultId = asText(run.resultId);
-        const outcomes =
-          resultId === ""
-            ? NO_OUTCOMES
-            : await collectTestOutcomes(ctx, resultId, identities);
-        skippedTotal += outcomes.skipped;
-        if (outcomes.red.length > 0) {
-          red.push(...outcomes.red);
-        }
-        unverifiedTests.push(...outcomes.unverified);
-
-        if (FAILED_SUITE_STATUSES.has(status)) {
-          if (outcomes.red.length === 0) {
-            // Settled red but exposed no per-test rows we could scope (e.g. no
-            // result id): surface the suite-level failure rather than pass it.
+        const suiteFailed = FAILED_SUITE_STATUSES.has(status);
+        let outcomes = NO_OUTCOMES;
+        try {
+          if (resultId !== "") {
+            outcomes = await collectTestOutcomes(ctx, resultId, identities);
+          }
+        } finally {
+          // A terminal failure is known before the detail reads. Retain it
+          // even if a read throws, unless specific red tests explain it.
+          if (suiteFailed && outcomes.red.length === 0) {
             red.push({
               test: `suite ${suiteId}`,
               output: `suite run reported status "${status}"`,
@@ -688,7 +702,15 @@ export const atfRun: Check = {
               suite: true,
             });
           }
-        } else if (SUCCESS_SUITE_STATUSES.has(status)) {
+        }
+        skippedTotal += outcomes.skipped;
+        if (outcomes.red.length > 0) {
+          red.push(...outcomes.red);
+        }
+        unverifiedTests.push(...outcomes.unverified);
+
+        if (suiteFailed) continue;
+        if (SUCCESS_SUITE_STATUSES.has(status)) {
           const unproven = unverifiedSuite(suiteId, resultId, outcomes);
           if (unproven) unverifiedSuites.push(unproven);
           else if (
@@ -715,20 +737,15 @@ export const atfRun: Check = {
       }
     } catch (err) {
       if (err instanceof SnAuthError) {
-        return makeResult(
-          "error",
+        return readError(
           `Authentication failed while running the ATF suite: ${err.message}`,
         );
       }
       if (err instanceof SnNetworkError) {
-        return makeResult(
-          "error",
-          unreachableMessage("run the ATF suite", err),
-        );
+        return readError(unreachableMessage("run the ATF suite", err));
       }
       if (err instanceof SnHttpError) {
-        return makeResult(
-          "error",
+        return readError(
           `The ATF run API returned an error (HTTP ${err.status}): ${err.message}`,
         );
       }
@@ -775,12 +792,11 @@ export const atfRun: Check = {
             .join("; ")}`,
         );
       }
-      return makeResult("fail", `${parts.join("; ")}${suffix}`, [
-        ...red.map(redFinding),
-        ...unrecognisedFindings,
-        ...unverifiedTests.map(unverifiedTestFinding),
-        ...unverifiedSuites.map(unverifiedSuiteFinding),
-      ]);
+      return makeResult(
+        "fail",
+        `${parts.join("; ")}${suffix}`,
+        failedFindings(),
+      );
     }
 
     if (pending.length > 0) {
