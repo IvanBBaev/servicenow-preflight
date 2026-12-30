@@ -1008,3 +1008,40 @@ test("test row identity is unique across launches but local to a check", async (
     }
   }
 });
+
+test("suite selection launches a sys_id just once across option spellings", async () => {
+  const id = "f".repeat(32);
+  for (const manifestOnly of [false, true]) {
+    const planned = manifestOnly ? [id] : [id, "Run", "run"];
+    const { context, reads } = resultTree(
+      {},
+      Object.fromEntries(
+        planned.map((suite) => [
+          suite,
+          [{ ...greenRow, sys_id: "result-" + suite }],
+        ]),
+      ),
+      Object.fromEntries(planned.map((suite) => [suite, suite])),
+    );
+    context.options = manifestOnly
+      ? {}
+      : { atfSuites: [id, "Run", "run"], atfSuiteId: id.toUpperCase() };
+    context.manifest = {
+      instance: "dev",
+      tests: [],
+      suites: ["  ", " " + id + " ", id.toUpperCase()].map((sysId, i) => ({
+        id: "suite" + i,
+        name: "Suite " + i,
+        sysId,
+        testIds: [],
+      })),
+    };
+    const result = await atfRun.run(context);
+    assert.equal(result.status, "pass", result.message);
+    const results = reads.filter(([name]) => name === "sys_atf_test_result");
+    assert.deepEqual(
+      results.map(([, parent]) => parent),
+      planned,
+    );
+  }
+});

@@ -198,14 +198,21 @@ export function resolveSuiteIds(ctx: PreflightContext): string[] {
       ? new Set(names.filter((n): n is string => typeof n === "string"))
       : undefined;
     for (const suite of ctx.manifest.suites) {
-      if (!suite.sysId) continue;
+      const id = asText(suite.sysId);
+      if (!id) continue;
       if (wanted && !wanted.has(suite.id) && !wanted.has(suite.name)) continue;
-      ids.push(suite.sysId);
+      ids.push(id);
     }
   }
 
-  // De-duplicate while preserving order.
-  return [...new Set(ids)];
+  // Launch the first spelling of a sys_id only once, including across options.
+  const seen = new Set<string>();
+  return ids.filter((id) => {
+    const key = resultKey(id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Coerce an unknown field to a trimmed lowercase string ("" when absent). */
