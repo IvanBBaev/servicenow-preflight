@@ -299,7 +299,7 @@ interface SuiteOutcomes {
   skipped: number;
   /** Rows with a status outside the green / red / skipped lists. */
   unverified: UnverifiedTest[];
-  /** Every test row read for the run, whatever its status. */
+  /** Distinct test results linked to this run, whatever their status. */
   seen: number;
   /**
    * `true` when a suite-result or test-result read was ACL-trimmed: rows the
@@ -394,6 +394,8 @@ async function collectTestOutcomes(
   let skipped = 0;
   let seen = 0;
   let trimmed = tree.trimmed;
+  let inconsistent = tree.inconsistent;
+  const testResultIds = new Set<string>();
 
   for (const rid of tree.ids) {
     const read = await ctx.http.table(TEST_RESULT_TABLE).queryWithMeta({
@@ -402,6 +404,17 @@ async function collectTestOutcomes(
     });
     trimmed ||= read.securityTrimmed;
     for (const row of read.rows) {
+      if (!belongsTo(row, rid)) {
+        // Do not attribute a historical failure to this run.
+        inconsistent = true;
+        continue;
+      }
+      const key = resultKey(resultReference(row.sys_id));
+      if (!key || testResultIds.has(key)) {
+        inconsistent = true;
+        continue;
+      }
+      testResultIds.add(key);
       seen += 1;
       const status = asStatus(row.status);
       if (RED_TEST_STATUSES.has(status)) {
@@ -422,14 +435,7 @@ async function collectTestOutcomes(
     }
   }
 
-  return {
-    red,
-    skipped,
-    unverified,
-    seen,
-    trimmed,
-    inconsistent: tree.inconsistent,
-  };
+  return { red, skipped, unverified, seen, trimmed, inconsistent };
 }
 
 /** No outcomes: the run exposed no result id to scope the test rows by. */

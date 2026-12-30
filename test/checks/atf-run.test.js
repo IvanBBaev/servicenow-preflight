@@ -930,3 +930,47 @@ test("repeated child sys_ids are reported once without hiding a nested failure",
   assert.equal(reads.filter(([, parent]) => parent === id).length, 2);
   assert.equal(reads.length, 4);
 });
+
+test("a green result does not certify conflicting or missing test identities", async () => {
+  for (const extra of [
+    { ...greenRow, sys_id: undefined },
+    { ...greenRow, sys_id: { value: 12 } },
+    { ...greenRow, sys_id: " t1 " },
+    { ...greenRow, sys_id: "t2", parent: "" },
+    {
+      sys_id: "t2",
+      status: "failure",
+      parent: { value: "different-run" },
+      output: "foreign assertion",
+    },
+  ]) {
+    const { context } = resultTree({}, { "run-1": [greenRow, extra] });
+    const result = await atfRun.run(context);
+    assert.equal(result.status, "fail");
+    const kinds = result.findings.map((f) => f.kind);
+    assert.deepEqual(kinds, ["inconsistent-results"]);
+    assert.doesNotMatch(result.message, /foreign assertion/);
+  }
+});
+
+test("a test may run twice, but a test result belongs to only one branch", async () => {
+  const branch = "b".repeat(32);
+  const id = "c".repeat(32);
+  for (const duplicate of [true, false]) {
+    const { context } = resultTree(
+      { "run-1": [{ sys_id: branch }] },
+      {
+        "run-1": [{ ...greenRow, sys_id: id }],
+        [branch]: [
+          {
+            ...greenRow,
+            sys_id: { value: duplicate ? id.toUpperCase() : "other-id" },
+            parent: { value: branch.toUpperCase() },
+          },
+        ],
+      },
+    );
+    const result = await atfRun.run(context);
+    assert.equal(result.status, duplicate ? "fail" : "pass", result.message);
+  }
+});
