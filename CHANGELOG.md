@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The totals line says "1 warning"** (DX-17) — the `pretty`, `github` and
   `azure` formats wrote "1 warnings". `markdown` and `release` were already
   correct. A script that matches the word in this line should accept both forms.
+- **`doctor` rules are described in SARIF and Sonar output** (DX-20) — with
+  `--format sarif` the rules of the `doctor-*` rows had only an id, and with
+  `--format sonar` they had no description of the check. Both now carry the
+  check's description, as the rules of `run` do.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

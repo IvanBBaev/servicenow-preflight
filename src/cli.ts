@@ -1297,11 +1297,19 @@ function renderJson(runs: readonly ReportRun[]): string {
 }
 
 /**
+ * The checks the sarif and sonar rules are described from: the catalogue plus
+ * the checks that ran, since `doctor` rows are not in the catalogue.
+ */
+function describedChecks(ran: readonly Check[] = []): Check[] {
+  return [...defaultChecks, testDrift, ...ran];
+}
+
+/**
  * Render one report in the requested format to a string. `instance` names the
  * target in formats that show it (markdown, github, azure, gitlab, sonar,
  * json); the others ignore it. `checks` are the checks that ran; markdown
- * uses them for remediation hints. `url` is the instance URL the json
- * envelope records (origin only).
+ * uses them for remediation hints, sarif and sonar to describe their rules.
+ * `url` is the instance URL the json envelope records (origin only).
  */
 function render(
   report: PreflightReport,
@@ -1329,7 +1337,12 @@ function render(
     case "gitlab":
       return formatGitLabCodeQuality(report, instance, anchored(opts));
     case "sonar":
-      return formatSonarIssues(report, instance, anchored(opts));
+      return formatSonarIssues(
+        report,
+        instance,
+        anchored(opts),
+        describedChecks(checks),
+      );
     case "release":
       // `run` renders the release format with its content (runTargets);
       // every other command refuses the format as a usage error.
@@ -1351,7 +1364,7 @@ function render(
     case "junit":
       return formatJUnit(report, opts);
     case "sarif":
-      return formatSarif(report, undefined, opts);
+      return formatSarif(report, describedChecks(checks), opts);
     default: {
       // N-29: a partial run says so before and after the rows.
       const note = partialNote(report);

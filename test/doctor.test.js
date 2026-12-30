@@ -635,6 +635,38 @@ test("CLI doctor exits 1 without an instance URL", async () => {
   }
 });
 
+test("CLI doctor describes every sarif and sonar rule (DX-20)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "snpf-doctor-rules-"));
+  try {
+    const [sarif, sonar] = await Promise.all(
+      ["sarif", "sonar"].map((format) =>
+        runCliAsync(["doctor", "--format", format], { cwd: dir }),
+      ),
+    );
+    assert.equal(sarif.status, 1, sarif.stderr);
+    assert.equal(sonar.status, 1, sonar.stderr);
+
+    const { rules } = JSON.parse(sarif.stdout).runs[0].tool.driver;
+    assert.ok(rules.some((r) => r.id === "doctor-config"));
+    assert.deepEqual(
+      rules.filter((r) => !r.shortDescription?.text).map((r) => r.id),
+      [],
+    );
+
+    const issues = JSON.parse(sonar.stdout);
+    assert.ok(issues.rules.some((r) => r.id === "doctor-config.fail"));
+    // The generic text of a check the formatter does not know.
+    assert.deepEqual(
+      issues.rules
+        .filter((r) => r.description.startsWith("The holdshort check"))
+        .map((r) => r.id),
+      [],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI doctor rejects init-only flags and --all", async () => {
   const flag = await runCliAsync(["doctor", "--check"]);
   assert.equal(flag.status, 2);
