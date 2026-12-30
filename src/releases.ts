@@ -109,20 +109,17 @@ export function parseWar(war: string): WarTuple | undefined {
   const family = releaseFamily(m[1] as string);
   if (family === undefined) return undefined;
   const rest = m[2] as string;
-  const patch = /__patch(\d+)/i.exec(rest);
-  if (!patch) {
-    // Anything other than the build stamp after the date is a shape we do
-    // not know; do not guess a position for it.
-    if (/patch|hotfix/i.test(rest)) return undefined;
-    return { family, patch: 0, hotfix: 0 };
+  // Read one pair together. Independent matches could combine a patch with
+  // another patch's hotfix and falsely identify a downgrade.
+  const tag = /__patch(\d+)(?:-hotfix(\d+))?(?=$|[-_]|\.[a-z])/i.exec(rest);
+  const other = tag ? rest.replace(tag[0], "") : rest;
+  if (/patch|hotfix/i.test(other)) return undefined;
+  const patch = Number(tag?.[1] ?? 0);
+  const hotfix = Number(tag?.[2] ?? 0);
+  if (!Number.isSafeInteger(patch) || !Number.isSafeInteger(hotfix)) {
+    return undefined;
   }
-  const hotfix = /__patch\d+-hotfix(\d+)/i.exec(rest);
-  if (!hotfix && /hotfix/i.test(rest)) return undefined;
-  return {
-    family,
-    patch: Number(patch[1]),
-    hotfix: hotfix ? Number(hotfix[1]) : 0,
-  };
+  return { family, patch, hotfix };
 }
 
 /**

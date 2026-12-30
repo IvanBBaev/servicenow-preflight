@@ -97,6 +97,51 @@ test("ST-12: war-only parity fails when the target war is an older patch", () =>
   assert.equal(row.status, "fail", row.message);
 });
 
+test("ST-12: ambiguous patch levels cannot prove a downgrade", () => {
+  for (const suffix of [
+    "__patch1__patch2-hotfix3",
+    "__patch1-hotfix3-hotfix4",
+    "__patch2beta",
+    "__patch2.5",
+    "__patch1-hotfix3b",
+    "__patch9007199254740993",
+    "__patch1-hotfix9007199254740993",
+  ]) {
+    const war = `glide-yokohama-12-18-2024${suffix}.war`;
+    for (const identity of [{}, { buildName: "Yokohama" }]) {
+      const row = instanceRow(
+        manifest("staging", { identity: { ...identity, war } }),
+        manifest("prod", { identity: { ...identity, war: PATCH1_WAR } }),
+      );
+      assert.equal(row.status, "warn", row.message);
+      assert.equal(row.findings[0].kind, "patch-mismatch");
+    }
+  }
+  const mismatch = instanceRow(
+    manifest("staging"),
+    manifest("prod", {
+      identity: { buildName: "Xanadu", war: "glide-xanadu-07-02-2024__patchX" },
+    }),
+  );
+  assert.equal(mismatch.status, "fail");
+  assert.equal(mismatch.findings[0].kind, "build-mismatch");
+});
+
+test("ST-12: valid hotfixes still compare numerically in both directions", () => {
+  const source = manifest("staging", {
+    identity: { war: "glide-yokohama-12-18-2024__patch1-hotfix10.zip" },
+  });
+  const target = manifest("prod", {
+    identity: {
+      war: "glide-yokohama-12-18-2024__PATCH1-HOTFIX2-01-15-2025.war",
+    },
+  });
+  const older = instanceRow(source, target);
+  assert.equal(older.status, "fail", older.message);
+  assert.equal(older.findings[0].kind, "patch-behind");
+  assert.equal(instanceRow(target, source).status, "warn");
+});
+
 // ---------------------------------------------------------------------------
 // CFG-19: version and release-family semantics.
 // ---------------------------------------------------------------------------

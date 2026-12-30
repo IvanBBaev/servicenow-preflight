@@ -96,7 +96,10 @@ distinct upper-snake `envPrefix`. A top-level `$schema` key is allowed.
   Two **version-parity** results ride along: `instance-version-parity`
   fails on a release-family mismatch (`glide.buildname`, case-insensitive) or a
   target `glide.war` on an older patch or hotfix, and warns on other patch-level
-  skew; `app-version-parity` (app ids case-insensitive, one recorded twice
+  skew. Within a family, differing builds with malformed, repeated or
+  out-of-range patch or hotfix numbers produce a warning because the
+  comparison cannot establish which build is older.
+  `app-version-parity` (app ids case-insensitive, one recorded twice
   fails) fails when an app or plugin installed
   on the source is missing or older on the target (versions may carry a `v`
   prefix and a pre-release or build suffix; `2.0.0-rc.1` is older than
