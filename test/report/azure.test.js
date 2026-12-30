@@ -58,7 +58,7 @@ test("azure golden: one logissue per non-pass row, then the summary", () => {
       "##vso[task.logissue type=error;code=script-scan]script-scan (dev): Check timed out after 30000 ms.",
       "##vso[task.logissue type=error;code=table-namespace]table-namespace (dev): 3 tables outside the scope.",
       "##vso[task.logissue type=error;code=odd-check]odd-check (dev): Unknown verdict.",
-      "1 passed, 1 warnings, 3 failed, 1 error",
+      "1 passed, 1 warning, 3 failed, 1 error",
       "",
     ].join("\n"),
   );
@@ -99,7 +99,7 @@ test("azure --all: issues per instance, then a summary per instance", () => {
   assert.equal(lines.at(-2), "dev: 1 passed, 0 warnings, 0 failed");
   assert.match(
     lines.at(-1),
-    /^prod: 1 passed, 1 warnings, 3 failed, 1 error — failing/,
+    /^prod: 1 passed, 1 warning, 3 failed, 1 error — failing/,
   );
   assert.ok(lines.slice(0, -2).every((l) => l.includes("(prod): ")));
   assert.equal(api.formatAzureLogIssuesAll, formatAzureLogIssuesAll);

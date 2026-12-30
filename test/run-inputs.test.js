@@ -94,7 +94,9 @@ test("the pretty report folds the no-scope skips into one line", () => {
   // The counts are the json report's counts: only the text is folded.
   const { pass, warn, fail } = json.summary;
   assert.ok(
-    res.stdout.includes(`${pass} passed, ${warn} warnings, ${fail} failed`),
+    res.stdout.includes(
+      `${pass} passed, ${warn} warning${warn === 1 ? "" : "s"}, ${fail} failed`,
+    ),
     res.stdout,
   );
 });

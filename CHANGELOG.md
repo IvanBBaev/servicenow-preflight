@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instance had already refused, and reported them as one line of several
   kilobytes. With no credentials, `doctor-basic-auth` and `doctor-account` no
   longer pass.
+- **The totals line says "1 warning"** (DX-17) — the `pretty`, `github` and
+  `azure` formats wrote "1 warnings". `markdown` and `release` were already
+  correct. A script that matches the word in this line should accept both forms.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

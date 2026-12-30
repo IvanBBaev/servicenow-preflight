@@ -30,7 +30,7 @@ test("formatGitHubAnnotations emits ::error / ::warning, omits passes, summary l
     [
       "::error title=b::broken",
       "::warning title=c::careful",
-      "1 passed, 1 warnings, 1 failed",
+      "1 passed, 1 warning, 1 failed",
       "",
     ].join("\n"),
   );
@@ -104,7 +104,7 @@ test("formatGitHubAnnotationsAll annotates every instance, then per-instance sum
     [
       "::warning title=b (dev)::w",
       "::error title=a (prod)::f",
-      "dev: 1 passed, 1 warnings, 0 failed",
+      "dev: 1 passed, 1 warning, 0 failed",
       "prod: 0 passed, 0 warnings, 1 failed",
       "",
     ].join("\n"),

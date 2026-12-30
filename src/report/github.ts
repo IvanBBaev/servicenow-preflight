@@ -1,3 +1,4 @@
+import { plural } from "../text.js";
 import type { CheckResult, PreflightReport } from "../types.js";
 import { errorTail } from "../summary.js";
 import { nonPassRows, type IssueStatus } from "./issues.js";
@@ -80,7 +81,7 @@ export function summaryLine(
   const partial = isPartial(report)
     ? " — partial run, not the gate's verdict"
     : "";
-  return `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}${tail}${partial}`;
+  return `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${tail}${partial}`;
 }
 
 /**

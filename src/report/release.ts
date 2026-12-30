@@ -1,3 +1,4 @@
+import { plural } from "../text.js";
 import type { FailOn } from "../config.js";
 import { coverageLine } from "../coverage.js";
 import { CLASS_TABLE } from "../class-resolver.js";
@@ -59,10 +60,6 @@ export const SCHEMA_CLASSES: readonly string[] = [
 const CUSTOM_TABLE = /^(?:u|x)_/;
 
 const DEFAULT_TITLE = "holdshort";
-
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${String(n)} ${n === 1 ? one : many}`;
-}
 
 function code(value: string): string {
   return `\`${escapeCodeSpan(value)}\``;

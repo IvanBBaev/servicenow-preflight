@@ -868,7 +868,7 @@ test("CLI run --all renders a pretty block per instance and a passing rollup", (
         "== staging ==",
         "! instance-url-configured: Instance URL should use https, got http.",
         "",
-        "0 passed, 1 warnings, 0 failed",
+        "0 passed, 1 warning, 0 failed",
         "",
         "All 2 instance(s) passed.",
         "",
@@ -1853,7 +1853,7 @@ test("CLI --timings prints a stderr table after a pretty report", async () => {
       ["run", "--instance", instance.url, "--timings"],
       { cwd: dir, env: CREDS },
     );
-    assert.match(res.stdout, /passed, \d+ warnings, \d+ failed/);
+    assert.match(res.stdout, /passed, \d+ warnings?, \d+ failed/);
     assert.match(
       res.stderr,
       /^Timings:\ncheck +ms +requests +retries +cache hits\n/m,

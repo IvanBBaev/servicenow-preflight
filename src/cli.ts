@@ -171,7 +171,7 @@ import {
 } from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
 import { errorTail, summarizeResults } from "./summary.js";
-import { sanitizeLines, sanitizeText } from "./text.js";
+import { plural, sanitizeLines, sanitizeText } from "./text.js";
 import { runDrift } from "./state/gate.js";
 import { defaultChecks, testDrift } from "./checks/index.js";
 import { DEMO_BANNER, demoFooter, runDemo } from "./demo.js";
@@ -1368,7 +1368,7 @@ function render(
       const { pass, warn, fail } = report.summary;
       lines.push("");
       lines.push(
-        `${pass} passed, ${warn} warnings, ${fail} failed${errorTail(report.summary)}${note === undefined ? "" : " (partial run, not the gate's verdict)"}`,
+        `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${note === undefined ? "" : " (partial run, not the gate's verdict)"}`,
       );
       const covered = coverageLine(report.coverage);
       if (covered) {

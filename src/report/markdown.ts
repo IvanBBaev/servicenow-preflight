@@ -10,7 +10,7 @@ import {
   type ControlMapping,
   type MappedCheckStatus,
 } from "../controls.js";
-import { sanitizeText } from "../text.js";
+import { plural, sanitizeText } from "../text.js";
 import { errorTail } from "../summary.js";
 import type { NamedReport } from "./junit.js";
 import { isPartial, partialNote } from "./partial.js";
@@ -108,10 +108,6 @@ function rank(status: string): number {
   if (status === "warn") return 2;
   if (status === "error") return 0;
   return 1;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 function table(rows: readonly CheckResult[], fixes: RemediationIndex): string {

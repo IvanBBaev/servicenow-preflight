@@ -44,7 +44,7 @@ test("run --format azure prints the replay note, logissue lines and the summary"
   const issues = lines.filter((l) => l.startsWith("##vso[task.logissue "));
   const nonPass = report.results.filter((r) => r.status !== "pass");
   assert.equal(issues.length, nonPass.length);
-  assert.match(lines.at(-1), /^\d+ passed, \d+ warnings, \d+ failed/);
+  assert.match(lines.at(-1), /^\d+ passed, \d+ warnings?, \d+ failed/);
 });
 
 test("run --format gitlab prints a Code Quality array that keeps every failure", () => {

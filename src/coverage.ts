@@ -14,6 +14,7 @@
  * coverage. `runPreflight` never calls it, so library callers make no extra
  * reads unless they call {@link readGateCoverage} themselves.
  */
+import { plural } from "./text.js";
 import {
   SnAuthError,
   SnHttpError,
@@ -154,10 +155,6 @@ export function gateCoverage(
     types,
     ...(records.note !== undefined ? { note: records.note } : {}),
   };
-}
-
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${String(n)} ${n === 1 ? one : many}`;
 }
 
 /** The counts part of the line: "examined N of M records; …". */

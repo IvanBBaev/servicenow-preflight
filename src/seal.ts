@@ -16,6 +16,7 @@
  * note. `verifySeal` never reports a match for one. Notes carry table names
  * and counts only: never values, payloads or URLs.
  */
+import { plural } from "./text.js";
 import { createHash } from "node:crypto";
 
 import { auditedQuery, batchIds, type ReadAudit } from "./incremental.js";
@@ -128,10 +129,6 @@ function rowProblem(
     );
   }
   return notes.length > 0 ? notes.join("; ") : undefined;
-}
-
-function plural(n: number, one: string): string {
-  return `${String(n)} ${n === 1 ? one : `${one}s`}`;
 }
 
 /** The update set's (and its batched children's) `sys_update_xml` rows. */

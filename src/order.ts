@@ -27,7 +27,7 @@ import { auditedQuery, batchIds, type ReadAudit } from "./incremental.js";
 import { assertSysId, chunk, inClause, readChunked } from "./http/query.js";
 import type { TableQueryResult } from "./http/client.js";
 import { str } from "./checks/cert-common.js";
-import { MAX_FIELD_LENGTH, sanitizeText } from "./text.js";
+import { plural, MAX_FIELD_LENGTH, sanitizeText } from "./text.js";
 import type { PreflightContext } from "./types.js";
 
 /** One listed update set, as the plan shows it. */
@@ -279,10 +279,6 @@ function stronglyConnected(
   };
   for (const id of ids) if (!index.has(id)) visit(id);
   return out.sort((a, b) => byText(a[0] ?? "", b[0] ?? ""));
-}
-
-function plural(n: number, one: string): string {
-  return `${String(n)} ${n === 1 ? one : `${one}s`}`;
 }
 
 /** Why a read cannot be trusted: trimmed, or zero rows without a count. */

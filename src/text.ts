@@ -106,3 +106,8 @@ export function sanitizeLines(text: string): string {
   if (typeof text !== "string") return text;
   return SUSPECT.test(text) ? neutralise(text, "\n") : text;
 }
+
+/** `1 warning`, `2 warnings`: a count with its noun in the right number. */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${String(n)} ${n === 1 ? one : many}`;
+}
