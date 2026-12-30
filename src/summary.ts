@@ -18,6 +18,18 @@ export function errorTail(summary: { error?: number }): string {
   return n > 0 ? `, ${n} error${n === 1 ? "" : "s"}` : "";
 }
 
+/** A check can pass the gate without examining any ATF tests. */
+export function lacksAtfEvidence(row: CheckResult): boolean {
+  return (
+    row.name === "atf-run" &&
+    (row.examined === false || row.status === "warn" || row.status === "error")
+  );
+}
+
+export function atfUnconfirmed(report: PreflightReport): boolean {
+  return report.results.some(lacksAtfEvidence);
+}
+
 const LOCATION_TEXT_KEYS = [
   "table",
   "sysId",

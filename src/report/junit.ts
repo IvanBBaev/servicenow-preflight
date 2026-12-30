@@ -1,4 +1,5 @@
 import type { FailOn } from "../config.js";
+import { lacksAtfEvidence } from "../summary.js";
 import type { CheckResult, PreflightReport } from "../types.js";
 import {
   messageOf,
@@ -38,6 +39,16 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+// Preserve execution errors and warnings promoted to failures by the gate.
+function junitStatus(
+  result: CheckResult,
+  opts?: ReportFormatOptions,
+): CheckResult["status"] | "skipped" {
+  const status = renderedStatus(result, opts);
+  if (status === "fail" || status === "error") return status;
+  return lacksAtfEvidence(result) ? "skipped" : status;
+}
+
 /**
  * Render a single {@link CheckResult} as a `<testcase>` element. The element
  * follows {@link renderedStatus}: an unknown status and a warn that gated the
@@ -50,7 +61,7 @@ function renderTestcase(
   const name = escapeXml(result.name);
   const message = escapeXml(messageOf(result));
 
-  switch (renderedStatus(result, opts)) {
+  switch (junitStatus(result, opts)) {
     case "fail":
       return (
         `    <testcase name="${name}" classname="holdshort">\n` +
@@ -63,6 +74,12 @@ function renderTestcase(
       return (
         `    <testcase name="${name}" classname="holdshort">\n` +
         `      <error message="${message}">${message}</error>\n` +
+        `    </testcase>`
+      );
+    case "skipped":
+      return (
+        `    <testcase name="${name}" classname="holdshort">\n` +
+        `      <skipped message="${message}" />\n` +
         `    </testcase>`
       );
     case "warn":
@@ -97,6 +114,19 @@ function countErrors(report: PreflightReport): number {
   return report.results.filter((r) => r.status === "error").length;
 }
 
+function countSkipped(
+  report: PreflightReport,
+  opts: ReportFormatOptions | undefined,
+): number {
+  const rows = report.results;
+  return rows.filter((r) => junitStatus(r, opts) === "skipped").length;
+}
+
+/** Leave the original XML unchanged when all cases have a verdict. */
+function skippedAttribute(count: number): string {
+  return count ? ` skipped="${count}"` : "";
+}
+
 /** Render one `<testsuite>` (name + testcases) for a report. */
 function renderSuite(
   name: string,
@@ -107,6 +137,7 @@ function renderSuite(
   const tests = results.length;
   const failures = countFailures(report, opts);
   const errors = countErrors(report);
+  const skipped = countSkipped(report, opts);
   const testcases = results.map((r) => renderTestcase(r, opts)).join("\n");
   // N-29: a partial run says so in the suite's properties (for tools) and
   // its system-out (for people), never as an extra test case.
@@ -123,7 +154,7 @@ function renderSuite(
   const lines = [properties, testcases, out].filter((l) => l.length > 0);
   const body = lines.length > 0 ? `\n${lines.join("\n")}\n` : "";
   return (
-    `  <testsuite name="${escapeXml(name)}" tests="${tests}" failures="${failures}" errors="${errors}">` +
+    `  <testsuite name="${escapeXml(name)}" tests="${tests}" failures="${failures}" errors="${errors}"${skippedAttribute(skipped)}>` +
     `${body}` +
     `  </testsuite>`
   );
@@ -135,10 +166,11 @@ function wrapSuites(
   tests: number,
   failures: number,
   errors: number,
+  skipped: number,
 ): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
-    `<testsuites tests="${tests}" failures="${failures}" errors="${errors}">\n` +
+    `<testsuites tests="${tests}" failures="${failures}" errors="${errors}"${skippedAttribute(skipped)}>\n` +
     `${suites}\n` +
     `</testsuites>\n`
   );
@@ -152,12 +184,12 @@ function wrapSuites(
  * - `fail` and an unknown status -> `<testcase>` carrying a `<failure>`
  *   (counts toward `failures`).
  * - `error` -> `<testcase>` carrying an `<error>` (counts toward `errors`).
- * - `warn` -> passing `<testcase>` with the note in `<system-out>`; with
- *   `opts.failOn: "warn"` a warn no baseline accepted carries a `<failure>`
- *   instead, so the document agrees with the exit code.
- * - `pass` -> plain, empty `<testcase>`.
+ * - `warn` -> `<skipped>` for an unconfirmed `atf-run`, a passing `<testcase>`
+ *   with a `<system-out>` note otherwise. A warning that fails the configured
+ *   gate carries a `<failure>` so the document agrees with the exit code.
+ * - `pass` -> plain, empty `<testcase>` unless ATF was unexamined.
  *
- * The single `<testsuite>` reports `tests` (total), `failures` and `errors`.
+ * The suite reports `tests` (total), `failures`, `errors` and nonzero `skipped`.
  */
 export function formatJUnit(
   report: PreflightReport,
@@ -169,6 +201,7 @@ export function formatJUnit(
     tests,
     countFailures(report, opts),
     countErrors(report),
+    countSkipped(report, opts),
   );
 }
 
@@ -194,7 +227,7 @@ export function optionsFor(
 /**
  * Format several instance reports as ONE JUnit document: a single
  * `<testsuites>` with one `<testsuite>` per instance (named after it). The
- * document-level `tests` / `failures` / `errors` are the sums across every suite. Used by
+ * totals include tests, failures, errors and skips across all suites. Used by
  * the CLI's `--all --format junit`, so CI ingesters see a single well-formed
  * report rather than concatenated documents.
  */
@@ -211,5 +244,9 @@ export function formatJUnitSuites(
     0,
   );
   const errors = reports.reduce((n, r) => n + countErrors(r.report), 0);
-  return wrapSuites(suites, tests, failures, errors);
+  const skipped = reports.reduce(
+    (n, r) => n + countSkipped(r.report, optionsFor(r, opts)),
+    0,
+  );
+  return wrapSuites(suites, tests, failures, errors, skipped);
 }

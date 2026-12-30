@@ -63,6 +63,76 @@ test("formatJUnit maps warn -> passing testcase with a system-out note", () => {
   assert.equal(failures.length, 1);
 });
 
+test("JUnit distinguishes missing ATF evidence from a passing suite", async () => {
+  const { atfRun } = await import("../../build/checks/atf-run.js");
+  const unavailable = await atfRun.run({});
+  assert.equal(unavailable.examined, false);
+  assert.equal(unavailable.skipReason, "notConfigured");
+  const report = {
+    ok: true,
+    results: [unavailable],
+    summary: { pass: 0, warn: 1, fail: 0, error: 0 },
+  };
+  const skipped = formatJUnit(report);
+  assert.match(skipped, /<skipped message="No ATF suite configured/);
+  assert.equal(skipped.match(/skipped="1"/g).length, 2);
+  assert.doesNotMatch(skipped, /<failure\b/);
+
+  const verified = formatJUnit({
+    ok: true,
+    results: [{ name: "atf-run", status: "pass", message: "All passed" }],
+    summary: { pass: 1, warn: 0, fail: 0, error: 0 },
+  });
+  assert.match(verified, /<testcase name="atf-run"[^>]*\/>/);
+  assert.doesNotMatch(verified, /<skipped\b/);
+});
+
+test("an unexamined ATF pass is skipped but an unexamined error stays an error", () => {
+  const absent = {
+    name: "atf-run",
+    message: "No applicable tests",
+    status: "pass",
+    examined: false,
+    skipReason: "notApplicable",
+  };
+  const xml = formatJUnit({
+    ok: false,
+    results: [
+      absent,
+      { ...absent, name: "other" },
+      {
+        ...absent,
+        status: "error",
+        message: "Read failed",
+        skipReason: "insufficientRights",
+      },
+    ],
+    summary: { pass: 2, warn: 0, fail: 0, error: 1 },
+  });
+  assert.match(xml, /tests="3" failures="0" errors="1" skipped="1"/);
+  assert.match(xml, /<skipped message="No applicable tests"/);
+  assert.match(xml, /<error message="Read failed"/);
+  assert.match(xml, /<testcase name="other"[^>]*\/>/);
+});
+
+test("JUnit counts pending ATF once per suite and respects failOn", () => {
+  const report = {
+    ok: true,
+    results: [{ name: "atf-run", status: "warn", message: 'Pending "A&B"' }],
+    summary: { pass: 0, warn: 1, fail: 0, error: 0 },
+  };
+  const xml = formatJUnitSuites([
+    { name: "first", report },
+    { name: "strict", report, failOn: "warn" },
+  ]);
+  assert.match(xml, /tests="2" failures="1" errors="0" skipped="1"/);
+  assert.match(xml, /<testsuite name="first"[^>]*skipped="1"/);
+  assert.match(xml, /<testsuite name="strict"[^>]*failures="1" errors="0">/);
+  assert.equal(xml.match(/<failure\b/g).length, 1);
+  assert.equal(xml.match(/<skipped\b/g).length, 1);
+  assert.match(xml, /<skipped message="Pending &quot;A&amp;B&quot;"/);
+});
+
 test("formatJUnit maps pass -> plain testcase (no failure, no system-out)", () => {
   const xml = formatJUnit(mixedReport());
   const passCase = xml.match(/<testcase name="instanceUrlConfigured"[^>]*\/>/);
