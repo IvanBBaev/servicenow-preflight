@@ -115,6 +115,35 @@ assertion variable accepts an **`@path` value** (read from that file, e.g.
 `SNPF_MTLS_KEY=@./certs/client.key`); a missing `@`-file is a hard error reported
 with the path only, never contents.
 
+`SNPF_MTLS_CA` **replaces** the built-in list of trusted authorities for the
+connection to the instance, and it is read only together with a client
+certificate and key. To trust a private authority in addition to the built-in
+ones, or without a client certificate, set Node's own `NODE_EXTRA_CA_CERTS`
+(a file path) instead.
+
+**Detection precedence** (with `SNPF_AUTH` unset, first match wins): OAuth client
+id + secret + refresh token → `oauth-refresh`; client id + JWT key/assertion →
+`oauth-jwt` (the client secret is optional); client id + secret →
+`oauth-password` if user + pass are set, else `oauth-client`; then `SNPF_TOKEN` →
+`SNPF_API_KEY` → `SNPF_USER` + `SNPF_PASS` → no header auth. Mutual TLS
+(`SNPF_MTLS_*`) resolves **independently** and attaches on top of whatever is
+selected. An `@path` value is read relative to the working directory the config
+is loaded from. A password or passphrase loses a trailing newline (a secret read
+from a file); a blank one is an error. A `.env` file in the working directory is
+loaded automatically, but **real environment variables always win** over it (an
+empty or blank real variable counts as unset and does not hide the `.env` value) — also
+across an instance namespace: a `.env` `SNPF_PROD_PROXY` is dropped when the
+real environment sets `SNPF_PROXY`. Its values are read into a private copy and
+are never exported into `process.env`. The file follows the dotenv grammar:
+`export KEY=value`, `#` comments, a `#` in an unquoted value starts a
+comment only after whitespace, single, double and backtick quotes (which may
+span lines, so a PEM key fits), and `\n` / `\t` / `\"` escapes inside double
+quotes. A line it cannot read — no `=`, an unterminated quote, text after a
+closing quote — fails the run with its file and line number (never its
+value) instead of being skipped. With no
+credentials at all, `connectivity-auth` reports `warn` (not `fail`) and
+network-dependent checks degrade to advisory warnings.
+
 **Instance URL and cleartext http.** A bare host in `--instance`,
 `SNPF_INSTANCE` or the config `instanceUrl` (`dev12345.service-now.com`) gets
 `https://` prepended, with a one-line note on stderr; any other malformed value
@@ -257,26 +286,3 @@ entries, each a hostname, a domain suffix (`example.com`, `.example.com` or
 `*.example.com`), a `host:port`, a bracketed IPv6 literal, a CIDR range for IP
 targets (`10.0.0.0/8`, `fd00::/8`), or `*` (bypass everything). Any other
 wildcard form never matches, so the proxy stays in use.
-
-**Detection precedence** (with `SNPF_AUTH` unset, first match wins): OAuth client
-id + secret + refresh token → `oauth-refresh`; client id + JWT key/assertion →
-`oauth-jwt` (the client secret is optional); client id + secret →
-`oauth-password` if user + pass are set, else `oauth-client`; then `SNPF_TOKEN` →
-`SNPF_API_KEY` → `SNPF_USER` + `SNPF_PASS` → no header auth. Mutual TLS
-(`SNPF_MTLS_*`) resolves **independently** and attaches on top of whatever is
-selected. An `@path` value is read relative to the working directory the config
-is loaded from. A password or passphrase loses a trailing newline (a secret read
-from a file); a blank one is an error. A `.env` file in the working directory is
-loaded automatically, but **real environment variables always win** over it (an
-empty or blank real variable counts as unset and does not hide the `.env` value) — also
-across an instance namespace: a `.env` `SNPF_PROD_PROXY` is dropped when the
-real environment sets `SNPF_PROXY`. Its values are read into a private copy and
-are never exported into `process.env`. The file follows the dotenv grammar:
-`export KEY=value`, `#` comments, a `#` in an unquoted value starts a
-comment only after whitespace, single, double and backtick quotes (which may
-span lines, so a PEM key fits), and `\n` / `\t` / `\"` escapes inside double
-quotes. A line it cannot read — no `=`, an unterminated quote, text after a
-closing quote — fails the run with its file and line number (never its
-value) instead of being skipped. With no
-credentials at all, `connectivity-auth` reports `warn` (not `fail`) and
-network-dependent checks degrade to advisory warnings.
