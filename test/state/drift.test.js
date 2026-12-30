@@ -51,6 +51,55 @@ test("identical manifests produce no drift and a clean promote", () => {
   assert.equal(drift.target, "prod");
 });
 
+test("drift can reassign a chain of alias matches to cover every active test", () => {
+  const source = manifest("staging", [
+    ["x/a", "A"],
+    ["x/b", "B"],
+    ["x/c", "C"],
+  ]);
+  source.tests[0].aliases = ["x/spare"];
+  source.tests[1].aliases = ["x/old-b"];
+  source.tests[2].aliases = ["x/old-c"];
+  const target = manifest("prod", [
+    ["x/first", "First"],
+    ["x/second", "Second"],
+    ["x/spare", "Spare"],
+  ]);
+  target.tests[0].aliases = ["x/a", "x/old-b"];
+  target.tests[1].aliases = ["x/b", "x/old-c"];
+
+  // C needs Second, so B has to move to First and A to Spare.
+  for (const tests of [source.tests, [...source.tests].reverse()]) {
+    const report = computeDrift({ ...source, tests }, target);
+    assert.equal(report.ok, true);
+    assert.deepEqual(report.missingOnTarget, []);
+    assert.deepEqual(report.extraOnTarget, []);
+  }
+
+  target.tests[2].active = false;
+  for (const tests of [source.tests, [...source.tests].reverse()]) {
+    const report = computeDrift({ ...source, tests }, target);
+    assert.equal(report.ok, false);
+    assert.deepEqual(report.missingOnTarget, [{ id: "x/c", name: "C" }]);
+  }
+});
+
+test("drift never moves an exact match to satisfy an alias", () => {
+  const source = manifest("staging", [
+    ["x/b", "B"],
+    ["x/a", "A"],
+  ]);
+  source.tests[1].aliases = ["x/old-a"];
+  const target = manifest("prod", [
+    ["x/a", "A"],
+    ["x/old-a", "Old A"],
+  ]);
+  target.tests[0].aliases = ["x/b"];
+  const report = computeDrift(source, target);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.missingOnTarget, [{ id: "x/b", name: "B" }]);
+});
+
 test("an active source test missing on the target is the blocking drift", () => {
   const source = manifest("staging", [
     ["x/a", "A"],

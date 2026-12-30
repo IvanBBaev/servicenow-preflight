@@ -78,6 +78,48 @@ function isActive(test: AtfTestState): boolean {
 }
 
 /**
+ * Find a distinct active target for this source, moving earlier alias matches
+ * only if the whole chain can end at a free target. Exact matches never enter
+ * the index. Walk iteratively so a long chain of renames cannot exhaust the stack.
+ */
+function matchByAlias(
+  source: AtfTestState,
+  byKey: ReadonlyMap<string, AtfTestState[]>,
+  owners: Map<AtfTestState, AtfTestState>,
+): boolean {
+  const queue = [source];
+  const visited = new Set<string>();
+  const previous = new Map<
+    AtfTestState,
+    { from: AtfTestState; target: AtfTestState }
+  >();
+  for (const from of queue) {
+    for (const key of testKeys(from)) {
+      if (visited.has(key)) continue;
+      visited.add(key);
+      for (const target of byKey.get(key) ?? []) {
+        const owner = owners.get(target);
+        if (owner) {
+          if (!previous.has(owner)) {
+            previous.set(owner, { from, target });
+            queue.push(owner);
+          }
+          continue;
+        }
+        owners.set(target, from);
+        let step = previous.get(from);
+        while (step) {
+          owners.set(step.target, step.from);
+          step = previous.get(step.from);
+        }
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Compare two manifests by logical `id` — then by recorded `aliases`, so a
  * renamed test is still the same test (RR-65, ST-14) — and report the drift.
  * Only **active**
@@ -117,16 +159,16 @@ export function computeDrift(
   // the other; sync records the fresh id as an alias, so a source test whose
   // id or aliases meet an unmatched target test's id or aliases is the same
   // test, not a missing one.
-  const matched = new Set<AtfTestState>();
+  const exact = new Set<AtfTestState>();
   const unmatched: AtfTestState[] = [];
   for (const t of sourceTests) {
     const hit = targetIndex.get(t.id);
-    if (hit) matched.add(hit);
+    if (hit) exact.add(hit);
     else unmatched.push(t);
   }
   const byKey = new Map<string, AtfTestState[]>();
   for (const t of targetTests) {
-    if (matched.has(t)) continue;
+    if (exact.has(t)) continue;
     for (const key of testKeys(t)) {
       const list = byKey.get(key);
       if (list) list.push(t);
@@ -134,15 +176,16 @@ export function computeDrift(
     }
   }
 
+  const owners = new Map<AtfTestState, AtfTestState>();
   const missingOnTarget: DriftEntry[] = [];
+  // When there are too few targets, report the same missing ids regardless
+  // of the order in which the source manifest happened to list the tests.
+  const sort = (a: DriftEntry, b: DriftEntry): number => byCodeUnit(a.id, b.id);
+  unmatched.sort(sort);
   for (const t of unmatched) {
-    let hit: AtfTestState | undefined;
-    for (const key of testKeys(t)) {
-      hit = byKey.get(key)?.find((c) => !matched.has(c));
-      if (hit) break;
+    if (!matchByAlias(t, byKey, owners)) {
+      missingOnTarget.push({ id: t.id, name: t.name });
     }
-    if (hit) matched.add(hit);
-    else missingOnTarget.push({ id: t.id, name: t.name });
   }
 
   // Extras are judged against EVERY source test (CC-3): an inactive source
@@ -150,14 +193,12 @@ export function computeDrift(
   const sourceKeys = new Set(source.tests.flatMap(testKeys));
   const extraOnTarget: DriftEntry[] = [];
   for (const t of targetTests) {
-    if (matched.has(t)) continue;
+    if (exact.has(t) || owners.has(t)) continue;
     if (!testKeys(t).some((k) => sourceKeys.has(k))) {
       extraOnTarget.push({ id: t.id, name: t.name });
     }
   }
 
-  const sort = (a: DriftEntry, b: DriftEntry): number => byCodeUnit(a.id, b.id);
-  missingOnTarget.sort(sort);
   extraOnTarget.sort(sort);
 
   return {
