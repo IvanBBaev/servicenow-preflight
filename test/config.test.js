@@ -355,6 +355,24 @@ test("resolveAuthFromEnv detects the JWT-bearer grant from a pre-signed assertio
   });
 });
 
+test("DEV-10: a pre-signed assertion read from a file loses its line break", () => {
+  const dir = tempDir();
+  try {
+    writeFileSync(join(dir, "jwt.txt"), "pre.signed.jwt\n");
+    const auth = resolveAuthFromEnv(
+      {
+        SNPF_OAUTH_CLIENT_ID: "cid",
+        SNPF_OAUTH_JWT_ASSERTION: "@jwt.txt",
+      },
+      undefined,
+      dir,
+    );
+    assert.equal(auth.assertion, "pre.signed.jwt");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("resolveAuthFromEnv carries a token-URL override into the password grant", () => {
   const auth = resolveAuthFromEnv({
     SNPF_OAUTH_CLIENT_ID: "cid",

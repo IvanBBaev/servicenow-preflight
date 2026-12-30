@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   machine, so a laptop and a CI runner could disagree on whether an accepted
   finding had expired. A value with `Z` or an offset, or a date alone, means
   what it did before.
+- **`SNPF_OAUTH_JWT_ASSERTION` ignores surrounding whitespace** (DEV-10) — an
+  assertion read from a file kept the line break at its end and was sent with
+  it.
 
 ## [1.0.0-rc.2] - 2026-12-26
 

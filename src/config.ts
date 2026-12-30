@@ -959,7 +959,9 @@ function buildAuthByKind(
       const { clientId, clientSecret, tokenUrl } = oauthCommon(env);
       if (!clientId) return undefined;
       // The signing key and the (optional) pre-signed assertion support `@path`.
-      const assertion = readMaybeFile(env[ENV.jwtAssertion], cwd);
+      // A JWT holds no whitespace, so the line break a file ends with is not
+      // part of it; sent along, it breaks the signature (DEV-10).
+      const assertion = readMaybeFile(env[ENV.jwtAssertion], cwd)?.trim();
       const privateKey = readMaybeFile(env[ENV.jwtKey], cwd);
       if (!assertion && !privateKey) return undefined;
       const keyId = env[ENV.jwtKid]?.trim();
