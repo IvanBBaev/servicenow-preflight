@@ -1,4 +1,4 @@
-import { plural } from "../text.js";
+import { plural, sanitizeText } from "../text.js";
 import type { CheckResult, PreflightReport } from "../types.js";
 import { errorTail } from "../summary.js";
 import { nonPassRows, type IssueStatus } from "./issues.js";
@@ -117,10 +117,12 @@ export function formatGitHubAnnotationsAll(
   opts?: ReportFormatOptions,
 ): string {
   const lines = named.flatMap((n) =>
-    annotations(n.report, n.name, optionsFor(n, opts)),
+    annotations(n.report, sanitizeText(n.name), optionsFor(n, opts)),
   );
   for (const n of named) {
-    lines.push(`${n.name}: ${summaryLine(n.report, optionsFor(n, opts))}`);
+    lines.push(
+      `${sanitizeText(n.name)}: ${summaryLine(n.report, optionsFor(n, opts))}`,
+    );
   }
   return `${lines.join("\n")}\n`;
 }

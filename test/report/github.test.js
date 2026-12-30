@@ -111,6 +111,18 @@ test("formatGitHubAnnotationsAll annotates every instance, then per-instance sum
   );
 });
 
+test("GitHub summaries keep each instance name on one line", () => {
+  const out = formatGitHubAnnotationsAll([
+    { name: "QA\r\nEU\u2028east", report: summarize([pass("a")]) },
+    { name: "prod\u202e", report: summarize([warn("b")]) },
+  ]);
+  const lines = out.trimEnd().split("\n");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "::warning title=b (prod)::hm");
+  assert.equal(lines[1], "QA EU east: 1 passed, 0 warnings, 0 failed");
+  assert.equal(lines[2], "prod: 0 passed, 1 warning, 0 failed");
+});
+
 test("the GitHub formatters are part of the public API", () => {
   assert.equal(api.formatGitHubAnnotations, formatGitHubAnnotations);
   assert.equal(api.formatGitHubAnnotationsAll, formatGitHubAnnotationsAll);
