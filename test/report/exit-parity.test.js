@@ -189,6 +189,62 @@ test("a promoted warning does not borrow a different failure's message", () => {
   );
 });
 
+test("a promoted finding cannot hide a separate check failure", () => {
+  const name = "table-crud-acl";
+  const warning = "Review the read ACL.";
+  const failure = "A table lacks a create ACL.";
+  const finding = makeFinding(
+    name,
+    "acl-public:read",
+    warning,
+    undefined,
+    "warn",
+  );
+  const input = summarizeResults([
+    { name, status: "fail", message: failure, findings: [finding] },
+  ]);
+  const opts = { failOn: "warn" };
+  const [run] = JSON.parse(formatSarif(input, undefined, opts)).runs;
+  assert.deepEqual(
+    run.results.map((r) => [r.level, r.message.text]),
+    [
+      ["error", warning],
+      ["error", failure],
+    ],
+  );
+  const gitlab = JSON.parse(formatGitLabCodeQuality(input, undefined, opts));
+  assert.deepEqual(
+    gitlab.map((i) => [i.severity, i.description]),
+    [
+      ["blocker", warning],
+      ["blocker", failure],
+    ],
+  );
+  const { issues } = JSON.parse(formatSonarIssues(input, undefined, opts));
+  assert.deepEqual(
+    issues.map((i) => i.primaryLocation.message),
+    [warning, failure],
+  );
+  assert.equal(input.results[0].findings[0].status, "warn");
+});
+
+test("a warning finding still covers its own promoted warning row", () => {
+  const name = "table-crud-acl";
+  const finding = makeFinding(name, "acl-public:read", "Review the read ACL.");
+  const input = report(
+    [{ name, status: "warn", message: "Review", findings: [finding] }],
+    false,
+  );
+  const opts = { failOn: "warn" };
+  const [run] = JSON.parse(formatSarif(input, undefined, opts)).runs;
+  assert.equal(run.results.length, 1);
+  assert.equal(run.results[0].level, "error");
+  const gitlab = JSON.parse(formatGitLabCodeQuality(input, undefined, opts));
+  assert.equal(gitlab.length, 1);
+  const { issues } = JSON.parse(formatSonarIssues(input, undefined, opts));
+  assert.equal(issues.length, 1);
+});
+
 test("REL-4: SARIF emits one result per finding with a fingerprint", () => {
   const r = report([
     {

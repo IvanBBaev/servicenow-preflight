@@ -6,13 +6,16 @@ import type {
   PreflightReport,
 } from "../types.js";
 
+/** Compare verdicts before a threshold or output format merges them. */
+export function sameVerdict(row: CheckResult, finding: Finding): boolean {
+  return (finding.status ?? row.status) === row.status;
+}
+
 /** A blank finding can otherwise hide the only explanation of a failed check. */
 export function findingMessage(row: CheckResult, finding: Finding): string {
   const text = messageOf(finding);
   if (text.trim()) return text;
-  // Compare before threshold promotion. A warning can gate alongside a failure
-  // without sharing its cause.
-  if ((finding.status ?? row.status) === row.status) {
+  if (sameVerdict(row, finding)) {
     const reason = messageOf(row);
     if (reason.trim()) return reason;
   }

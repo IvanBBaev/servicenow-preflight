@@ -8,6 +8,7 @@ import {
   findingMessage,
   messageOf,
   renderedStatus,
+  sameVerdict,
   statusOf,
 } from "./verdict.js";
 import type { ReportFormatOptions } from "./verdict.js";
@@ -73,6 +74,7 @@ export function reportIssues(
     const findings = Array.isArray(result.findings) ? result.findings : [];
     const baselined = result.kind === "baseline";
     const own: ReportIssue[] = [];
+    let carriesVerdict = false;
     for (const finding of findings) {
       const findingStatus = statusOf(
         finding.status ?? result.status,
@@ -80,6 +82,7 @@ export function reportIssues(
         opts,
       );
       if (findingStatus === "pass") continue;
+      if (sameVerdict(result, finding)) carriesVerdict = true;
       own.push({
         check: result.name,
         status: findingStatus,
@@ -95,7 +98,7 @@ export function reportIssues(
         status,
         message: `${message} (${truncated} more finding(s) not listed)`,
       });
-    } else if (!own.some((i) => i.status === status)) {
+    } else if (!carriesVerdict) {
       own.push({ check: result.name, status, message });
     }
     out.push(...own);

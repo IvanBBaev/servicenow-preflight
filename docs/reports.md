@@ -88,7 +88,8 @@ or empty `rules` / `issues` (sonar).
 In SARIF, GitLab and Sonar, a finding whose message is blank after cleanup
 uses the check's explanation when both have the same verdict before applying
 `--fail-on warn`. Otherwise it uses the finding kind. The finding ID stays
-unchanged.
+unchanged. A promoted warning alone cannot explain a failed check, so these
+formats also keep the check's failure message when all its findings are warnings.
 
 ### Records are not files
 

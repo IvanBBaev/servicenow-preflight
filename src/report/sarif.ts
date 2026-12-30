@@ -13,6 +13,7 @@ import {
   findingMessage,
   messageOf,
   renderedStatus,
+  sameVerdict,
   statusOf,
   withRunFailure,
   type ReportFormatOptions,
@@ -118,9 +119,8 @@ function rowResults(
   for (const finding of findings) {
     const own = statusOf(finding.status ?? result.status, baselined, opts);
     if (own === "pass") continue;
-    // Both failed checks and execution errors map to SARIF "error". A record
-    // failure does not explain an incomplete read, or vice versa.
-    if (own === status) carriesVerdict = true;
+    // Failures, errors and promoted warnings can all map to SARIF "error".
+    if (sameVerdict(result, finding)) carriesVerdict = true;
     out.push({
       ruleId: result.name,
       level: levelOf(own),
