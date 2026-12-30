@@ -854,3 +854,79 @@ test("F-R-4: a green run carries no findings", async () => {
   assert.equal(result.status, "pass");
   assert.equal(result.findings, undefined);
 });
+
+// Supply raw Table API rows, including shapes a well-behaved fake filters out.
+function resultTree(children, tests, suites = { "suite-1": "run-1" }) {
+  const reads = [];
+  const context = ctx({
+    options: { atfSuites: Object.keys(suites) },
+    fixtures: {
+      cicd: {
+        runTestSuite: Object.fromEntries(
+          Object.entries(suites).map(([id, resultId]) => [
+            id,
+            { status: "success", resultId },
+          ]),
+        ),
+      },
+    },
+  });
+  context.http.table = (name) => ({
+    async queryWithMeta({ sysparm_query: query }) {
+      const parent = query.slice("parent=".length);
+      reads.push([name, parent]);
+      const rows = name === "sys_atf_test_suite_result" ? children : tests;
+      return { rows: rows[parent] ?? [], securityTrimmed: false };
+    },
+  });
+  return { context, reads };
+}
+
+const greenRow = { sys_id: "t1", test: "Visible", status: "success" };
+
+test("a green root cannot hide an unreadable or cyclic child branch", async () => {
+  for (const child of [
+    {},
+    { sys_id: " " },
+    { sys_id: { value: 17 } },
+    { sys_id: "run-1" },
+    { sys_id: "run-2", parent: { value: "another" } },
+    { sys_id: "run-2", parent: "" },
+  ]) {
+    const { context, reads } = resultTree(
+      { "run-1": [child] },
+      { "run-1": [greenRow] },
+    );
+    const result = await atfRun.run(context);
+    assert.equal(result.status, "fail");
+    assert.ok(result.findings.some((f) => f.kind === "inconsistent-results"));
+    assert.deepEqual(reads, [
+      ["sys_atf_test_suite_result", "run-1"],
+      ["sys_atf_test_result", "run-1"],
+    ]);
+  }
+});
+
+test("repeated child sys_ids are reported once without hiding a nested failure", async () => {
+  const id = "a".repeat(32);
+  const { context, reads } = resultTree(
+    {
+      "run-1": [
+        { sys_id: { value: id }, parent: "run-1" },
+        { sys_id: id.toUpperCase(), parent: "run-1" },
+      ],
+    },
+    {
+      "run-1": [greenRow],
+      [id]: [
+        { sys_id: "t2", test: "Nested", status: "failure", output: "boom" },
+      ],
+    },
+  );
+  const result = await atfRun.run(context);
+  assert.equal(result.status, "fail");
+  assert.match(result.message, /boom/);
+  assert.ok(result.findings.some((f) => f.kind === "inconsistent-results"));
+  assert.equal(reads.filter(([, parent]) => parent === id).length, 2);
+  assert.equal(reads.length, 4);
+});

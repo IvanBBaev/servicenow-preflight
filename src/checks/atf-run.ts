@@ -306,13 +306,35 @@ interface SuiteOutcomes {
    * account cannot see may be red (RR-66, DEL-7).
    */
   trimmed: boolean;
+  /** A returned result could not be tied to a unique branch of the run. */
+  inconsistent: boolean;
 }
 
 /** A suite the run cannot count as green, and why (RR-66). */
 interface UnverifiedSuite {
   suiteId: string;
-  kind: "no-result-id" | "no-tests" | "results-trimmed";
+  kind:
+    "no-result-id" | "no-tests" | "results-trimmed" | "inconsistent-results";
   reason: string;
+}
+
+/** Only a textual id can identify a result, even inside a reference. */
+function resultReference(raw: unknown): string {
+  return raw && typeof raw === "object" && "value" in raw
+    ? asText(raw.value)
+    : asText(raw);
+}
+
+/** Normalize ServiceNow sys_ids, leaving opaque handles case-sensitive. */
+function resultKey(id: string): string {
+  return /^[0-9a-f]{32}$/i.test(id) ? id.toLowerCase() : id;
+}
+
+function belongsTo(row: Record<string, unknown>, parentId: string): boolean {
+  return (
+    !("parent" in row) ||
+    resultKey(resultReference(row.parent)) === resultKey(parentId)
+  );
 }
 
 /**
@@ -324,10 +346,11 @@ interface UnverifiedSuite {
 async function collectSuiteResultIds(
   ctx: PreflightContext,
   rootId: string,
-): Promise<{ ids: string[]; trimmed: boolean }> {
+): Promise<{ ids: string[]; trimmed: boolean; inconsistent: boolean }> {
   const ids = [rootId];
-  const visited = new Set([rootId]);
+  const visited = new Set([resultKey(rootId)]);
   let trimmed = false;
+  let inconsistent = false;
   let frontier = [rootId];
   while (frontier.length > 0) {
     const next: string[] = [];
@@ -338,17 +361,20 @@ async function collectSuiteResultIds(
       });
       trimmed ||= children.securityTrimmed;
       for (const child of children.rows) {
-        const cid = refValue(child.sys_id);
-        if (cid && !visited.has(cid)) {
-          visited.add(cid);
-          ids.push(cid);
-          next.push(cid);
+        const cid = resultReference(child.sys_id);
+        const key = resultKey(cid);
+        if (!cid || visited.has(key) || !belongsTo(child, parentId)) {
+          inconsistent = true;
+          continue;
         }
+        visited.add(key);
+        ids.push(cid);
+        next.push(cid);
       }
     }
     frontier = next;
   }
-  return { ids, trimmed };
+  return { ids, trimmed, inconsistent };
 }
 
 /**
@@ -396,7 +422,14 @@ async function collectTestOutcomes(
     }
   }
 
-  return { red, skipped, unverified, seen, trimmed };
+  return {
+    red,
+    skipped,
+    unverified,
+    seen,
+    trimmed,
+    inconsistent: tree.inconsistent,
+  };
 }
 
 /** No outcomes: the run exposed no result id to scope the test rows by. */
@@ -406,6 +439,7 @@ const NO_OUTCOMES: SuiteOutcomes = {
   unverified: [],
   seen: 0,
   trimmed: false,
+  inconsistent: false,
 };
 
 /**
@@ -431,6 +465,14 @@ function unverifiedSuite(
       kind: "results-trimmed",
       reason:
         "some suite or test result rows are hidden from this account (security-trimmed), so a red test may be invisible",
+    };
+  }
+  if (outcomes.inconsistent) {
+    return {
+      suiteId,
+      kind: "inconsistent-results",
+      reason:
+        "a result has a missing or repeated id or a conflicting parent, so the run cannot be verified",
     };
   }
   if (outcomes.seen === 0) {
@@ -500,8 +542,8 @@ function unverifiedSuiteFinding(s: UnverifiedSuite): Finding {
  *   that did not clearly pass is never counted green.
  * - `fail`  — also when a suite reported success but the run cannot prove it
  *   (RR-66): no result id, no test row at all, a security-trimmed suite or
- *   test result read, or a test whose status is not on the green, red or
- *   skipped list (`cancelled`, `running`, blank, …).
+ *   test result read, inconsistent result links, or a test whose status
+ *   is not on the green, red or skipped list (`cancelled`, `running`, blank, …).
  * - `fail`  — also when a configured suite is still pending after the CI/CD
  *   poll budget (RR-6): nothing was verified, so the gate must not pass.
  * - `warn`  — no suite is configured, a run is still pending and
@@ -529,7 +571,7 @@ export const atfRun: Check = {
     verdicts: {
       pass: "Every configured suite settled green.",
       warn: 'No suite configured, some tests skipped, or a run still pending with atfPending: "warn".',
-      fail: "Any test is red (the message carries the failing assertion text), a suite is still pending after the poll budget, or a suite reported success without readable proof (no result id, no test rows, trimmed rows, or a test that did not settle).",
+      fail: "Any test is red (the message carries the failing assertion text), a suite is still pending after the poll budget, or a suite reported success without readable proof (no result id, no test rows, trimmed rows, inconsistent result links, or a test that did not settle).",
     },
   },
   async run(ctx): Promise<CheckResult> {
