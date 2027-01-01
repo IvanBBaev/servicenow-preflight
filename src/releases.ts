@@ -106,7 +106,10 @@ const WAR = /^glide-([a-z]+(?:-[a-z]+)*)-\d{2}-\d{2}-\d{4}(.*)$/i;
 export function parseWar(war: string): WarTuple | undefined {
   const m = WAR.exec(war.trim());
   if (!m) return undefined;
-  const family = releaseFamily(m[1] as string);
+  // The date delimits the complete family field. A leading-word match
+  // intended for free-form build names would accept "yokohama-preview"
+  // as proof of a release and could falsely block a promotion.
+  const family = BY_KEY.get(normalise(m[1] as string));
   if (family === undefined) return undefined;
   const rest = m[2] as string;
   // Read one pair together. Independent matches could combine a patch with

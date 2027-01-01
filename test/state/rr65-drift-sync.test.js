@@ -97,6 +97,40 @@ test("ST-12: war-only parity fails when the target war is an older patch", () =>
   assert.equal(row.status, "fail", row.message);
 });
 
+test("ST-12: a war family prefix cannot prove a mismatch or downgrade", () => {
+  const fields = ["yokohama-preview", "xanadu-yokohama", "glide-yokohama"];
+  for (const field of fields) {
+    const war = PATCH2_WAR.replace("yokohama", field);
+    for (const identity of [{}, { buildName: "Yokohama" }]) {
+      const row = instanceRow(
+        manifest("staging", { identity: { ...identity, war } }),
+        manifest("prod", { identity: { ...identity, war: PATCH1_WAR } }),
+      );
+      assert.equal(row.status, "warn", row.message);
+      assert.equal(row.findings[0].kind, "patch-mismatch");
+    }
+  }
+});
+
+test("ST-12: multi-word war families and aliases still prove a downgrade", () => {
+  for (const [family, alias] of [
+    ["san-diego", "SanDiego"],
+    ["washington-dc", "Washington"],
+    ["new-york", "NewYork"],
+  ]) {
+    const row = instanceRow(
+      manifest("staging", {
+        identity: { war: PATCH2_WAR.replace("yokohama", family) },
+      }),
+      manifest("prod", {
+        identity: { war: PATCH1_WAR.replace("yokohama", alias) },
+      }),
+    );
+    assert.equal(row.status, "fail", row.message);
+    assert.equal(row.findings[0].kind, "patch-behind");
+  }
+});
+
 test("ST-12: ambiguous patch levels cannot prove a downgrade", () => {
   for (const suffix of [
     "__patch1__patch2-hotfix3",
