@@ -23,11 +23,13 @@ import {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
   formatGitLabCodeQuality,
+  formatGitLabCodeQualityAll,
   formatJUnit,
   formatJUnitSuites,
   formatMarkdown,
   formatSarif,
   formatSonarIssues,
+  formatSonarIssuesAll,
 } from "../../build/api/report.js";
 import { makeFinding } from "../../build/findings.js";
 import { summarizeResults } from "../../build/summary.js";
@@ -55,6 +57,50 @@ const WARN_ONLY = report(
 
 const failuresAttr = (xml) =>
   [...xml.matchAll(/failures="(\d+)"/g)].map((m) => Number(m[1]));
+
+test("GitLab and Sonar distinguish skipped and verified ATF passes", () => {
+  const row = { name: "atf-run", status: "pass", message: "No suite" };
+  const skipped = report([{ ...row, examined: false }]);
+  const named = [
+    { name: "dev", report: report([{ ...row, message: "Passed" }]) },
+    { name: "test", report: { ...skipped, partial: true } },
+    { name: "prod", report: report([{ ...row, status: "warn" }], false) },
+  ];
+  const opts = { failOn: "warn" };
+  const gitlab = JSON.parse(formatGitLabCodeQualityAll(named, opts));
+  assert.deepEqual(
+    gitlab.map((item) => [item.check_name, item.severity]),
+    [
+      ["holdshort", "minor"],
+      ["atf-run", "minor"],
+      ["atf-run", "blocker"],
+    ],
+  );
+  assert.equal(gitlab[1].description, "[test] ATF pass unconfirmed. No suite");
+  const sonar = JSON.parse(formatSonarIssuesAll(named, opts));
+  assert.deepEqual(
+    sonar.issues.map((item) => item.ruleId),
+    ["holdshort.warn", "atf-run.warn", "atf-run.fail"],
+  );
+  assert.equal(sonar.issues[1].primaryLocation.message, gitlab[1].description);
+  assert.equal(skipped.ok, true);
+  assert.equal(skipped.summary.pass, 1);
+  assert.equal(skipped.summary.warn, 0);
+});
+
+test("a skipped ATF notice cannot mask a new GitLab failure", () => {
+  const row = { name: "atf-run", status: "pass", message: "", examined: false };
+  const [notice] = JSON.parse(formatGitLabCodeQuality(report([row])));
+  assert.equal(notice.description, "ATF pass unconfirmed.");
+  const failed = report([
+    { name: "atf-run", status: "fail", message: "Assertion failed" },
+  ]);
+  const [failure] = JSON.parse(formatGitLabCodeQuality(failed));
+  assert.notEqual(failure.fingerprint, notice.fingerprint);
+  const other = report([{ ...row, name: "other" }]);
+  assert.deepEqual(JSON.parse(formatGitLabCodeQuality(other)), []);
+  assert.deepEqual(JSON.parse(formatSonarIssues(other)).issues, []);
+});
 
 test("REL-2/CLI-13: --fail-on warn renders a gating warn as a JUnit failure", () => {
   const xml = formatJUnit(WARN_ONLY, { failOn: "warn" });

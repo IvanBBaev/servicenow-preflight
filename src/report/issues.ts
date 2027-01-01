@@ -16,6 +16,7 @@ import {
 } from "./verdict.js";
 import type { ReportFormatOptions } from "./verdict.js";
 import { partialNote } from "./partial.js";
+import { lacksAtfEvidence } from "../summary.js";
 
 /** A rendered status that is reported: everything but `pass`. */
 export type IssueStatus = Exclude<CheckStatus, "pass">;
@@ -56,6 +57,8 @@ export interface ReportIssue {
   synthetic?: true;
   /** The partial-run notice has its own identity, separate from a failed run. */
   partial?: true;
+  /** An unexamined ATF pass is a notice, separate from a warning or failure. */
+  unexaminedAtf?: true;
 }
 
 /**
@@ -72,7 +75,22 @@ export function reportIssues(
   opts: ReportFormatOptions | undefined,
 ): ReportIssue[] {
   const out: ReportIssue[] = [];
-  for (const { result, status } of nonPassRows(report, opts)) {
+  for (const result of report.results) {
+    const status = renderedStatus(result, opts);
+    if (status === "pass") {
+      // These formats have no summary field. Preserve a skipped ATF pass
+      // as a notice even when ordinary warnings would fail the gate.
+      if (lacksAtfEvidence(result)) {
+        const reason = messageOf(result).trim();
+        out.push({
+          check: result.name,
+          status: "warn",
+          message: `ATF pass unconfirmed.${reason ? ` ${reason}` : ""}`,
+          unexaminedAtf: true,
+        });
+      }
+      continue;
+    }
     const findings = Array.isArray(result.findings) ? result.findings : [];
     const baselined = result.kind === "baseline";
     const own: ReportIssue[] = [];

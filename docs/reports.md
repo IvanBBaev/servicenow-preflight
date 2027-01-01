@@ -91,8 +91,11 @@ Selected with `--format` (or `--json`):
 plus a row-level issue when no finding carries the row's verdict or the
 finding list was truncated; a row without findings — an `error`, a failed
 check that names no record — is one issue. An unexplained failure gets a
-separate issue. An all-pass run is `[]` (gitlab)
-or empty `rules` / `issues` (sonar).
+separate issue. A full, verified all-pass run is `[]` (gitlab)
+or empty `rules` / `issues` (sonar). A passing `atf-run` with `examined: false`
+adds an **ATF pass unconfirmed** notice with the reason for the skip. It stays
+a warning even under `--fail-on warn` and leaves the gate verdict unchanged.
+GitLab gives the notice its own fingerprint so a later failure appears as new.
 
 In SARIF, GitLab and Sonar, a finding whose message is blank after cleanup
 uses the check's explanation when both have the same verdict before applying

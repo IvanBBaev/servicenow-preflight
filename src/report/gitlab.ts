@@ -48,13 +48,15 @@ function fingerprintOf(
 ): string {
   const finding = issue.finding;
   // Keep the existing run-failure key even when its display name changes.
-  // A real check named "holdshort" and a partial notice need their own keys.
+  // Notices must not take the fingerprint of an actual failure.
   const check = issue.synthetic ? "holdshort" : issue.check;
   const rowSubject = issue.partial
     ? "partial"
-    : !issue.synthetic && check === "holdshort"
-      ? "check"
-      : "row";
+    : issue.unexaminedAtf
+      ? "unexamined"
+      : !issue.synthetic && check === "holdshort"
+        ? "check"
+        : "row";
   const subject =
     finding === undefined
       ? rowSubject
