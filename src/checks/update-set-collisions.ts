@@ -119,6 +119,15 @@ export const updateSetCollisions: Check = {
         ? `update set "${updateSetId}"`
         : `the in-progress update sets of scope "${scope}"`;
 
+      // An empty selection cannot clear a known gap in the set catalogue.
+      const nothingToCompare = (warning: string): CheckResult =>
+        trimmed
+          ? result(
+              "fail",
+              `Cannot fully compare ${subject} — a sys_update_set read was security-trimmed. Grant the account read access to sys_update_set.`,
+            )
+          : result("warn", warning);
+
       // --- 1. The instance's Default sets: never collision partners. ----------
       const defaults = await ctx.http.table("sys_update_set").queryWithMeta({
         sysparm_query: eq("is_default", "true"),
@@ -171,13 +180,11 @@ export const updateSetCollisions: Check = {
                 } match but 0 are visible — the account is security-trimmed. Grant it read access to sys_update_set.`,
               );
             case "empty":
-              return result(
-                "warn",
+              return nothingToCompare(
                 `No update sets in scope "${scope}" — nothing to compare. Pass an update set id to check a specific set.`,
               );
             case "ambiguous":
-              return result(
-                "warn",
+              return nothingToCompare(
                 `No update sets visible in scope "${scope}" and no pre-trim count arrived — cannot confirm the target sets are free of collisions.`,
               );
           }
@@ -188,8 +195,7 @@ export const updateSetCollisions: Check = {
           .map((r) => str(r, "sys_id"))
           .filter((id) => id !== "" && !defaultIds.has(id));
         if (targetIds.length === 0) {
-          return result(
-            "warn",
+          return nothingToCompare(
             `No in-progress update set in scope "${scope}" (Default sets excluded) — nothing to compare. Pass an update set id to check a specific set.`,
           );
         }
@@ -216,16 +222,11 @@ export const updateSetCollisions: Check = {
           case "empty":
             // An empty target ships nothing, so there is nothing to clear
             // (RR-66, DEL-5): never a pass.
-            if (!trimmed) {
-              return result(
-                "warn",
-                `No records in ${subject} — it ships nothing, so there is nothing to compare. Check that the right update set is targeted.`,
-              );
-            }
-            break;
+            return nothingToCompare(
+              `No records in ${subject} — it ships nothing, so there is nothing to compare. Check that the right update set is targeted.`,
+            );
           case "ambiguous":
-            return result(
-              "warn",
+            return nothingToCompare(
               `No records visible in ${subject} and no pre-trim count arrived — either it is empty, or the account cannot read sys_update_xml. Cannot confirm it is free of collisions.`,
             );
         }

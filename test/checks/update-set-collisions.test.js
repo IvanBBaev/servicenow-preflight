@@ -386,6 +386,33 @@ test("an empty-but-trimmed Default read still fails the gate", async () => {
   assert.match(result.message, /security-trimmed/);
 });
 
+test("a trimmed set list cannot establish that the scope has no open targets", async () => {
+  // Both Default sets are visible. Only one of the scope's two sets is.
+  const { result, calls } = await run({
+    sets: [
+      done,
+      { ...dflt, application: "b".repeat(32) },
+      { ...dflt, sys_id: "e".repeat(32), application: "f".repeat(32) },
+    ],
+    totalCounts: { sys_update_set: 2 },
+  });
+  assert.equal(result.status, "fail", result.message);
+  assert.match(result.message, /sys_update_set read was security-trimmed/);
+  assert.doesNotMatch(result.message, /No in-progress update set/);
+  assert.equal(xmlCalls(calls).length, 0);
+});
+
+test("an uncounted empty target read cannot downgrade a trimmed Default list", async () => {
+  const { result, calls } = await run({
+    updateSetId: TARGET,
+    totalCounts: { sys_update_set: 2 },
+  });
+  assert.equal(result.status, "fail", result.message);
+  assert.match(result.message, /sys_update_set read was security-trimmed/);
+  assert.equal(xmlCalls(calls).length, 1);
+  assert.equal(result.findings, undefined);
+});
+
 test("an operator-bearing update set id fails closed without an xml read", async () => {
   const { result, calls } = await run({ updateSetId: "x^ORactive=true" });
   assert.equal(result.status, "fail");
