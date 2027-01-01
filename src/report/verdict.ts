@@ -6,9 +6,21 @@ import type {
   PreflightReport,
 } from "../types.js";
 
+/** A baseline accepts the row, including its explicit failure findings. */
+export function findingVerdict(
+  row: CheckResult,
+  finding: Finding,
+): CheckStatus {
+  const status = finding.status ?? row.status;
+  if (row.kind === "baseline" && row.status === "warn" && status === "fail") {
+    return "warn";
+  }
+  return status;
+}
+
 /** Compare verdicts before a threshold or output format merges them. */
 export function sameVerdict(row: CheckResult, finding: Finding): boolean {
-  return (finding.status ?? row.status) === row.status;
+  return findingVerdict(row, finding) === row.status;
 }
 
 /** A blank finding can otherwise hide the only explanation of a failed check. */

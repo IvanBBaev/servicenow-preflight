@@ -18,6 +18,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  baselineFromReport,
+  evaluate,
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
   formatGitLabCodeQuality,
@@ -90,6 +92,48 @@ test("REL-2: a baselined warn never gates, so it stays a warning", () => {
     formatGitHubAnnotations(r, undefined, { failOn: "warn" }),
     /::warning/,
   );
+});
+
+test("accepted failure findings remain warnings across formats", () => {
+  const name = "flow-hygiene";
+  const now = new Date("2026-10-22T12:00:00Z");
+  function draft(id) {
+    const loc = { table: "sys_hub_flow", sysId: id.repeat(32) };
+    const finding = makeFinding(name, "flow-draft", "Draft", loc, "fail");
+    return report([
+      { name, status: "fail", message: "1 draft", findings: [finding] },
+    ]);
+  }
+  const raw = draft("a");
+  const baseline = baselineFromReport(raw, undefined, now);
+  const opts = { failOn: "warn" };
+  const decide = (r) => evaluate(r, { baseline, now, ...opts }).report;
+  const accepted = decide(raw);
+  assert.equal(accepted.ok, true);
+  const [run] = JSON.parse(formatSarif(accepted, [], opts)).runs;
+  assert.equal(run.results.length, 1);
+  assert.equal(run.results[0].level, "warning");
+  assert.equal(
+    run.results[0].partialFingerprints["findingId/v1"],
+    raw.results[0].findings[0].id,
+  );
+  const gitlab = (r) => JSON.parse(formatGitLabCodeQuality(r, undefined, opts));
+  const sonar = (r) => JSON.parse(formatSonarIssues(r, undefined, opts));
+  const issues = gitlab(accepted);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, "minor");
+  assert.equal(issues[0].fingerprint, gitlab(raw)[0].fingerprint);
+  const acceptedIssues = sonar(accepted).issues;
+  assert.equal(acceptedIssues.length, 1);
+  assert.equal(acceptedIssues[0].ruleId, "flow-hygiene.warn");
+  assert.equal(accepted.results[0].findings[0].status, "fail");
+
+  const changed = decide(draft("b"));
+  assert.equal(changed.ok, false);
+  assert.equal(gitlab(changed)[0].severity, "blocker");
+  assert.equal(sonar(changed).issues[0].ruleId, "flow-hygiene.fail");
+  const [changedRun] = JSON.parse(formatSarif(changed)).runs;
+  assert.equal(changedRun.results[0].level, "error");
 });
 
 test("REL-2: multi-instance reporters honour each instance's own failOn", () => {

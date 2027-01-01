@@ -6,6 +6,7 @@ import type {
 } from "../types.js";
 import {
   findingMessage,
+  findingVerdict,
   messageOf,
   renderedStatus,
   sameVerdict,
@@ -79,7 +80,7 @@ export function reportIssues(
     let carriesVerdict = false;
     for (const finding of findings) {
       const findingStatus = statusOf(
-        finding.status ?? result.status,
+        findingVerdict(result, finding),
         baselined,
         opts,
       );

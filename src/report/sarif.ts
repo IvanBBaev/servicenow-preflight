@@ -11,6 +11,7 @@ import type {
 } from "../types.js";
 import {
   findingMessage,
+  findingVerdict,
   messageOf,
   renderedStatus,
   sameVerdict,
@@ -117,7 +118,7 @@ function rowResults(
   const baselined = result.kind === "baseline";
   let carriesVerdict = false;
   for (const finding of findings) {
-    const own = statusOf(finding.status ?? result.status, baselined, opts);
+    const own = statusOf(findingVerdict(result, finding), baselined, opts);
     if (own === "pass") continue;
     // Failures, errors and promoted warnings can all map to SARIF "error".
     if (sameVerdict(result, finding)) carriesVerdict = true;
