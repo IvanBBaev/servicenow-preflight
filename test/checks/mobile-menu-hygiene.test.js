@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import {
+  formatGitLabCodeQuality,
+  formatSarif,
+  formatSonarIssues,
+} from "../../build/api/report.js";
 import { mobileMenuHygiene } from "../../build/checks/mobile-menu-hygiene.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
+import { summarizeResults } from "../../build/summary.js";
 import { inScope } from "../helpers/seed.js";
 
 const SCOPE = "x_acme_app";
@@ -124,6 +130,81 @@ test("findings on a trimmed read carry the incomplete-view note", async () => {
   assert.equal(result.status, "warn");
   assert.match(result.message, /menu "Acme Mobile"/);
   assert.match(result.message, /may be incomplete/i);
+});
+
+test("a visible mobile record does not vouch for a count-less sibling read", async () => {
+  const record = { sys_id: "r1", title: "Acme Mobile", device_type: "mobile" };
+  for (const [seed, sibling] of [
+    [{ menus: [record] }, "sys_app_module"],
+    [{ modules: [record] }, "sys_app_application"],
+  ]) {
+    const known = await run(
+      makeHttp({ ...seed, totalCounts: { [sibling]: 0 } }),
+    );
+    const unknown = await run(makeHttp(seed));
+    assert.equal(known.status, "warn");
+    assert.equal(unknown.status, "warn");
+    assert.equal(known.findings.length, 1);
+    assert.equal(unknown.findings.length, 1);
+    assert.equal(known.findings[0].id, unknown.findings[0].id);
+    for (const text of [known.message, known.findings[0].message]) {
+      assert.doesNotMatch(text, /incomplete|pre-trim/);
+    }
+    for (const text of [unknown.message, unknown.findings[0].message]) {
+      assert.ok(
+        text.includes(`${sibling} read returned no rows and no pre-trim count`),
+      );
+      assert.match(text, /may be incomplete/);
+    }
+  }
+});
+
+test("the mobile inventory keeps its read limits ahead of a long record list", async () => {
+  const menus = Array.from({ length: 80 }, (_, i) => ({
+    sys_id: `menu-${i}`,
+    title: `Menu ${i} ${"a".repeat(50)}`,
+    device_type: "mobile",
+  }));
+  const result = await run(
+    makeHttp({ menus, totalCounts: { sys_app_application: 81 } }),
+  );
+  const [row] = summarizeResults([result]).results;
+  assert.equal(row.findings.length, menus.length);
+  assert.match(row.message, /…$/);
+  assert.match(row.message, /unless the app intentionally targets mobile/);
+  assert.match(row.message, /sys_app_application read was security-trimmed/);
+  assert.match(row.message, /sys_app_module read returned no rows/);
+});
+
+test("issue-only reports explain mobile warnings and both read limitations", async () => {
+  const title = "Acme Mobile " + "x".repeat(1000);
+  const result = await run(
+    makeHttp({
+      menus: [{ sys_id: "m1", title, device_type: "mobile" }],
+      totalCounts: { sys_app_application: 2 },
+    }),
+  );
+  const report = summarizeResults([result]);
+  assert.match(report.results[0].findings[0].message, /…$/);
+  for (const messages of [
+    JSON.parse(formatGitLabCodeQuality(report)).map((item) => item.description),
+    JSON.parse(formatSonarIssues(report)).issues.map(
+      (item) => item.primaryLocation.message,
+    ),
+    JSON.parse(formatSarif(report)).runs[0].results.map(
+      (item) => item.message.text,
+    ),
+  ]) {
+    assert.equal(messages.length, 1);
+    const [text] = messages;
+    assert.match(text, /Acme Mobile/);
+    assert.match(text, /unless the app intentionally targets mobile/);
+    assert.match(text, /sys_app_application read was security-trimmed/);
+    assert.match(
+      text,
+      /sys_app_module read returned no rows and no pre-trim count/,
+    );
+  }
 });
 
 test("falls back to the name when a record has no title", async () => {

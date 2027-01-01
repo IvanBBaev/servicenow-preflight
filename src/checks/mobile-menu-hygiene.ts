@@ -24,6 +24,15 @@ function label(row: Record<string, unknown>): string {
   );
 }
 
+/** A visible record in one table cannot establish coverage of the other. */
+function limitation(table: string, read: TableQueryResult): string {
+  if (read.securityTrimmed) return `The ${table} read was security-trimmed.`;
+  if (read.rows.length === 0 && triageZeroRead(read) !== "empty") {
+    return `The ${table} read returned no rows and no pre-trim count.`;
+  }
+  return "";
+}
+
 /**
  * Certification rule 5.1 (`ci/certification/CHECKLIST.md`) — a Low-severity but
  * very common usability finding: a non-mobile app must not ship mobile
@@ -82,44 +91,54 @@ export const mobileMenuHygiene: Check = {
         }),
       ]);
 
+      const reads = [
+        ["sys_app_application", "menu", menus],
+        ["sys_app_module", "module", modules],
+      ] as const;
+      const limitations = reads
+        .map(([table, , read]) => limitation(table, read))
+        .filter(Boolean)
+        .join(" ");
+      const note = limitations
+        ? ` This list may be incomplete. ${limitations}`
+        : "";
+      const advice =
+        "Remove or deactivate these records unless the app intentionally targets mobile.";
       const offenders: string[] = [];
-      for (const row of menus.rows) offenders.push(`menu "${label(row)}"`);
-      for (const row of modules.rows) offenders.push(`module "${label(row)}"`);
-      const findings: Finding[] = [
-        ...menus.rows.map((row) =>
-          rowFinding(NAME, "sys_app_application", row, "mobile-menu", label),
-        ),
-        ...modules.rows.map((row) =>
-          rowFinding(NAME, "sys_app_module", row, "mobile-module", label),
-        ),
-      ];
+      const findings: Finding[] = [];
+      for (const [table, kind, read] of reads) {
+        for (const row of read.rows) {
+          const record = `${kind} "${label(row)}"`;
+          offenders.push(record);
+          // Issue-only formats omit the check message when a finding explains it.
+          // Put the advice and read limits before names that the runner may clip.
+          findings.push(
+            rowFinding(
+              NAME,
+              table,
+              row,
+              `mobile-${kind}`,
+              label,
+              `${advice}${note} The ${table} table contains mobile ${record}.`,
+            ),
+          );
+        }
+      }
 
       if (offenders.length > 0) {
-        const trimmedNote =
-          menus.securityTrimmed || modules.securityTrimmed
-            ? " (Note: the read was security-trimmed, so this list may be incomplete.)"
-            : "";
         return withFindings(
           result(
             "warn",
-            `${offenders.length} mobile Application Menu/Module record(s) ship in scope "${scope}" — remove or deactivate them unless the app intentionally targets mobile: ${offenders.join(", ")}.` +
-              trimmedNote,
+            `${offenders.length} mobile Application Menu/Module record(s) ship in scope "${scope}". ${advice}${note} Found ${offenders.join(", ")}.`,
           ),
           findings,
         );
       }
 
-      // Zero offenders only counts when both zero-row reads are proven empty;
-      // a trimmed or count-less read cannot confirm the scaffolding is gone.
-      const unproven = (meta: TableQueryResult): boolean =>
-        triageZeroRead(meta) !== "empty";
-      if (unproven(menus) || unproven(modules)) {
-        const table = unproven(menus)
-          ? "sys_app_application"
-          : "sys_app_module";
+      if (limitations) {
         return result(
           "warn",
-          `No mobile menus/modules visible in scope "${scope}", but the ${table} read could not prove the scope ships none (security-trimmed or no pre-trim count). Cannot confirm the mobile hygiene gate.`,
+          `No mobile menus/modules visible in scope "${scope}", but the reads could not prove the scope ships none. ${limitations} Cannot confirm the mobile hygiene gate.`,
         );
       }
 
