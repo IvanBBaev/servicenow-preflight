@@ -377,12 +377,29 @@ export const onchangeIsloading: Check = {
         { inspectBody: inspectOnChange },
       );
       const total = scan.hits.length + scan.dropped;
+      const evidence = hitsToFindings(NAME, scan.hits, scan.dropped);
+      const trimmed =
+        scan.trimmed.length > 0 ? " The read was security-trimmed." : "";
+      const incomplete =
+        scan.unverified.length > 0
+          ? " Some scripts were not fully scanned."
+          : "";
+      // Only the trimmed read fails this check. A visible handler stays
+      // advisory so per-finding reporters also emit the actual failure.
+      for (const finding of evidence.findings ?? []) {
+        finding.status = "warn";
+        const advice =
+          finding.kind === "pattern:three-param-onchange"
+            ? "Add isLoading as the fourth parameter and return early when it is true."
+            : "Return early when isLoading is true, before doing any work.";
+        finding.message = `${advice}${trimmed}${incomplete} ${finding.message}`;
+      }
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
         ...result(status, message),
-        ...hitsToFindings(NAME, scan.hits, scan.dropped),
+        ...evidence,
       });
       const found =
         total > 0

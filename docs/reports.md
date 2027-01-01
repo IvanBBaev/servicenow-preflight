@@ -103,6 +103,11 @@ uses the check's explanation when both have the same verdict before applying
 unchanged. A promoted warning alone cannot explain a failed check, so these
 formats also keep the check's failure message when all its findings are warnings.
 
+For onChange scripts (rule 4.6), missing load guards and missing fourth
+parameters are advisory. A security-trimmed script read fails the check.
+Under the default policy, CI reports that failure separately from the
+visible handler warnings. Fixing those handlers alone cannot clear the read.
+
 For Store readiness rules 7.1–7.3, each missing requirement carries any
 limitations of the read. Check for security-trimmed results, empty reads
 without a pre-trim count and unreadable module titles or page names before

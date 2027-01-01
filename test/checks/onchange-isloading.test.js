@@ -2,6 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  formatGitLabCodeQuality,
+  formatSarif,
+  formatSonarIssues,
+} from "../../build/api/report.js";
+import { summarizeResults } from "../../build/summary.js";
+import {
   inspectOnChange,
   onchangeIsloading,
 } from "../../build/checks/onchange-isloading.js";
@@ -447,6 +453,94 @@ test("fails closed on a security-trimmed read, with or without findings", async 
     withHit.message,
     /Found so far: 1 onChange client script\(s\) do not return early on isLoading: Loose \(script:1, no-isloading-guard\)/,
   );
+});
+
+test("issue reports separate the failed read from advisory onChange findings", async () => {
+  const rows = [
+    cs({ sys_id: "c1", name: "Loose", script: handler(`  x('${SENTINEL}');`) }),
+    cs({
+      sys_id: "c2",
+      name: "Short",
+      script: "function onChange(c, oldValue, newValue) { x(); }",
+    }),
+  ];
+  const complete = await run(makeHttp({ rows }));
+  const trimmed = await run(makeHttp({ rows, totalCount: 3 }));
+  const report = summarizeResults([trimmed]);
+  assert.equal(complete.status, "warn");
+  assert.equal(report.ok, false);
+  assert.deepEqual(
+    trimmed.findings.map((f) => f.id),
+    complete.findings.map((f) => f.id),
+  );
+  assert.deepEqual(
+    trimmed.findings.map((f) => f.status),
+    ["warn", "warn"],
+  );
+  for (const f of complete.findings) {
+    assert.doesNotMatch(f.message, /security-trimmed|not fully scanned/);
+  }
+
+  const gitlab = JSON.parse(formatGitLabCodeQuality(report));
+  const sonar = JSON.parse(formatSonarIssues(report)).issues;
+  const sarif = JSON.parse(formatSarif(report)).runs[0].results;
+  assert.deepEqual(
+    gitlab.map((f) => f.severity),
+    ["minor", "minor", "blocker"],
+  );
+  assert.deepEqual(
+    sonar.map((f) => f.ruleId),
+    [
+      "onchange-isloading.warn",
+      "onchange-isloading.warn",
+      "onchange-isloading.fail",
+    ],
+  );
+  assert.deepEqual(
+    sarif.map((f) => f.level),
+    ["warning", "warning", "error"],
+  );
+  for (const messages of [
+    gitlab.map((f) => f.description),
+    sonar.map((f) => f.primaryLocation.message),
+    sarif.map((f) => f.message.text),
+  ]) {
+    assert.match(messages[0], /return early.*isLoading/i);
+    assert.match(messages[0], /security-trimmed/);
+    assert.match(messages[1], /fourth parameter/i);
+    assert.match(messages[2], /sys_script_client\.script was security-trimmed/);
+    assert.doesNotMatch(messages.join(" "), new RegExp(SENTINEL));
+  }
+  const strict = JSON.parse(
+    formatGitLabCodeQuality(report, undefined, { failOn: "warn" }),
+  );
+  assert.equal(strict.length, 3);
+  assert.ok(strict.every((issue) => issue.severity === "blocker"));
+  assert.match(
+    strict[2].description,
+    /sys_script_client\.script was security-trimmed/,
+  );
+});
+
+test("an onChange advisory keeps incomplete scan context before a long name", async () => {
+  const row = cs({
+    sys_id: "c1",
+    name: "L".repeat(1100),
+    script: handler("x();"),
+  });
+  const unknown = cs({ sys_id: "c2", name: "No handler", script: "x();" });
+  const result = await run(makeHttp({ rows: [row, unknown] }));
+  assert.match(result.message, /no onChange function/);
+  const report = summarizeResults([result]);
+  const issues = JSON.parse(formatGitLabCodeQuality(report));
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, "minor");
+  assert.match(issues[0].description, /not fully scanned/);
+  assert.match(issues[0].description, /return early.*isLoading/i);
+  assert.doesNotMatch(issues[0].description, /security-trimmed/);
+  const empty = { ...unknown, script: "" };
+  const complete = await run(makeHttp({ rows: [row, empty] }));
+  assert.doesNotMatch(complete.findings[0].message, /not fully scanned/);
 });
 
 test("warns when a zero-row read is ambiguous", async () => {
