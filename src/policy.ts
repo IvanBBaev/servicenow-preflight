@@ -95,11 +95,20 @@ export function applyPolicy(
       : undefined;
     if (level !== "fail" && level !== "warn") return r;
     if (level === r.status) return r;
-    return {
+    const row: CheckResult = {
       ...r,
       status: level,
       message: `${r.message} [severity: ${level} by policy]`,
     };
+    // An explicit finding carrying the original verdict must follow the
+    // override just like one that inherits the row's status. Leave other
+    // evidence (including read errors) and the input report untouched.
+    if (r.findings) {
+      row.findings = r.findings.map((finding) =>
+        finding.status === r.status ? { ...finding, status: level } : finding,
+      );
+    }
+    return row;
   });
   return summarizeResults(results);
 }

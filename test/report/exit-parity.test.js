@@ -94,6 +94,57 @@ test("REL-2: a baselined warn never gates, so it stays a warning", () => {
   );
 });
 
+test("policy demotes explicit failures without duplicating issues", () => {
+  const name = "flow-hygiene";
+  const draft = makeFinding(name, "flow-draft", "Draft", undefined, "fail");
+  const raw = report([
+    { name, status: "fail", message: "1 draft", findings: [draft] },
+  ]);
+  const policy = { [name]: "warn" };
+  const { report: soft } = evaluate(raw, { policy });
+  assert.equal(soft.ok, true);
+  const [run] = JSON.parse(formatSarif(soft)).runs;
+  assert.equal(run.results.length, 1);
+  assert.equal(run.results[0].level, "warning");
+  assert.equal(run.results[0].partialFingerprints["findingId/v1"], draft.id);
+  const gitlab = (r) => JSON.parse(formatGitLabCodeQuality(r));
+  const issues = gitlab(soft);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, "minor");
+  assert.equal(issues[0].fingerprint, gitlab(raw)[0].fingerprint);
+  const sonar = JSON.parse(formatSonarIssues(soft));
+  assert.equal(sonar.issues.length, 1);
+  assert.equal(sonar.issues[0].ruleId, "flow-hygiene.warn");
+  assert.equal(raw.results[0].findings[0].status, "fail");
+
+  const strict = evaluate(raw, { policy, failOn: "warn" });
+  assert.equal(strict.ok, false);
+  const opts = { failOn: strict.failOn };
+  const [gated] = JSON.parse(formatSarif(strict.report, [], opts)).runs;
+  assert.equal(gated.results.length, 1);
+  assert.equal(gated.results[0].level, "error");
+});
+
+test("policy promotes matching warnings and keeps other evidence", () => {
+  const name = "sample";
+  const findings = ["warn", "pass", "error"].map((status) =>
+    makeFinding(name, status, status, undefined, status),
+  );
+  const raw = report([{ name, status: "warn", message: "Review", findings }]);
+  const { report: hard } = evaluate(raw, { policy: { [name]: "fail" } });
+  assert.equal(hard.ok, false);
+  assert.deepEqual(
+    hard.results[0].findings.map((f) => f.status),
+    ["fail", "pass", "error"],
+  );
+  assert.equal(raw.results[0].findings[0].status, "warn");
+  const sonar = JSON.parse(formatSonarIssues(hard));
+  assert.deepEqual(
+    sonar.issues.map((issue) => issue.ruleId),
+    ["sample.fail", "sample.error"],
+  );
+});
+
 test("accepted failure findings remain warnings across formats", () => {
   const name = "flow-hygiene";
   const now = new Date("2026-10-22T12:00:00Z");

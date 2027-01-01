@@ -177,7 +177,10 @@ reported, without skipping the check:
 
 - `"fail"` / `"warn"` — a non-pass result of that check is reported with that
   status; a rewritten row's message ends in `[severity: fail by policy]` (or
-  `warn`). `pass` results are never changed.
+  `warn`). An explicit finding with the original row's severity follows the
+  override, just like a finding that inherits its row's severity. Other
+  finding statuses and all finding IDs stay intact. `pass` results are never
+  changed.
 - `"off"` — the check is skipped, exactly like `select.skip` (so a run that
   ends up verifying nothing still fails).
 - A name that is not a known check is a usage error (exit 2) listing it, raised
