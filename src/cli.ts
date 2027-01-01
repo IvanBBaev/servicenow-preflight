@@ -97,7 +97,11 @@ import {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
 } from "./report/github.js";
-import { formatMarkdown, formatMarkdownAll } from "./report/markdown.js";
+import {
+  ATF_NOTICE,
+  formatMarkdown,
+  formatMarkdownAll,
+} from "./report/markdown.js";
 import { coverageLine, readGateCoverage, withCoverage } from "./coverage.js";
 import {
   readReleaseContent,
@@ -171,7 +175,7 @@ import {
   type StateManifest,
 } from "./state/manifest.js";
 import { syncManifest } from "./state/sync.js";
-import { errorTail, summarizeResults } from "./summary.js";
+import { atfUnconfirmed, errorTail, summarizeResults } from "./summary.js";
 import { plural, sanitizeLines, sanitizeText } from "./text.js";
 import { runDrift } from "./state/gate.js";
 import { defaultChecks, testDrift } from "./checks/index.js";
@@ -1380,9 +1384,10 @@ function render(
         ),
       );
       const { pass, warn, fail } = report.summary;
+      const atf = atfUnconfirmed(report) ? ` — ${ATF_NOTICE}` : "";
       lines.push("");
       lines.push(
-        `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${note === undefined ? "" : " (partial run, not the gate's verdict)"}`,
+        `${pass} passed, ${plural(warn, "warning")}, ${fail} failed${errorTail(report.summary)}${atf}${note === undefined ? "" : " (partial run, not the gate's verdict)"}`,
       );
       const covered = coverageLine(report.coverage);
       if (covered) {
@@ -1499,9 +1504,16 @@ function renderAll(
       partial.length > 0
         ? ` Partial run on: ${partial.join(", ")} (not the gate's verdict).`
         : "";
+    const unconfirmed = reports
+      .filter((r) => atfUnconfirmed(r.report))
+      .map((r) => r.name);
+    const atfTail = unconfirmed.length
+      ? ` ${ATF_NOTICE} for ${unconfirmed.join(", ")}.`
+      : "";
+    const tail = partialTail + atfTail;
     const rollup = ok
-      ? `All ${reports.length} instance(s) passed.${partialTail}`
-      : `Failed on: ${failed.join(", ")}${partialTail ? `.${partialTail}` : ""}`;
+      ? `All ${reports.length} instance(s) passed.${tail}`
+      : `Failed on: ${failed.join(", ")}${tail ? `.${tail}` : ""}`;
     return `${blocks.join("\n\n")}\n\n${rollup}\n`;
   }
   if (format === "markdown") {

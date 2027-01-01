@@ -5,6 +5,9 @@
 Selected with `--format` (or `--json`):
 
 - **`pretty`** _(default)_ — human-readable lines (`✓ / ! / ✗`) plus a summary.
+  An ATF warning, read error or unexamined run adds **ATF pass unconfirmed**
+  to the summary. With `--all`, the roll-up names the affected instances
+  even when the gate passed.
 - **`json`** — a versioned envelope, the same shape for single-instance and
   `--all` runs (see [JSON output](#json-output)).
 - **`junit`** — a JUnit XML document with **one `<testcase>` per check**: `fail`

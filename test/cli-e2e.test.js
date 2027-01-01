@@ -879,6 +879,35 @@ test("CLI run --all renders a pretty block per instance and a passing rollup", (
   }
 });
 
+test("pretty distinguishes a passing gate from an unverified ATF run", () => {
+  // With no suites configured, neither instance needs a request.
+  const dir = projectWithRegistry({
+    dev: { url: "https://dev.example.test" },
+    prod: { url: "https://prod.example.test" },
+  });
+  try {
+    const args = ["run", "--all", "--only", "atf-run"];
+    const res = runCli(args, { cwd: dir });
+    assert.equal(res.status, 0, res.stderr);
+    const summary = /^0 passed, 1 warning, 0 failed — ATF pass unconfirmed$/gm;
+    assert.equal(res.stdout.match(summary)?.length, 2);
+    assert.match(
+      res.stdout,
+      /All 2 instance\(s\) passed\. ATF pass unconfirmed for dev, prod\.\n$/,
+    );
+
+    const strict = runCli([...args, "--fail-on", "warn"], { cwd: dir });
+    assert.equal(strict.status, 1, strict.stderr);
+    assert.equal(strict.stdout.match(summary)?.length, 2);
+    assert.match(
+      strict.stdout,
+      /Failed on: dev, prod\. ATF pass unconfirmed for dev, prod\.\n$/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("CLI run --all pretty names the failing instances and exits 1", () => {
   // The vacuous-selection guard fails every instance, so the rollup must switch
   // from "All N passed" to the failed-instance list and the run must exit 1.
