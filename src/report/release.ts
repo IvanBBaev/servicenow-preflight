@@ -4,10 +4,15 @@ import { coverageLine } from "../coverage.js";
 import { CLASS_TABLE } from "../class-resolver.js";
 import { GRANT_CLASSES } from "../checks/update-set-data-records.js";
 import type { ReleaseArtifact, ReleaseContent } from "../release-content.js";
-import { errorTail } from "../summary.js";
+import { atfUnconfirmed, errorTail } from "../summary.js";
 import type { PreflightReport } from "../types.js";
-import { escapeCodeSpan, escapeMarkdownCell } from "./markdown.js";
-import { isPartial, partialNote } from "./partial.js";
+import {
+  ATF_NOTICE,
+  escapeCodeSpan,
+  escapeMarkdownCell,
+  markdownRollup,
+} from "./markdown.js";
+import { partialNote } from "./partial.js";
 
 /**
  * `--format release` (N-24): a Markdown summary of what a release contains,
@@ -384,6 +389,11 @@ function block(run: ReleaseRun, opts: ReleaseFormatOptions | undefined) {
     `### ${title} release content — ${target}`,
     verdictLine(run.report, run.failOn),
   ];
+  if (atfUnconfirmed(run.report)) {
+    parts.push(
+      `> ⚠️ ${ATF_NOTICE}. Review the \`atf-run\` result before deploying.`,
+    );
+  }
   const covered = coverageLine(run.report.coverage);
   if (covered) {
     parts.push(
@@ -417,11 +427,6 @@ export function formatReleaseAll(
   runs: readonly (ReleaseRun & { name: string })[],
   opts?: ReleaseFormatOptions,
 ): string {
-  const rollup = runs
-    .map(
-      (r) =>
-        `**${escapeMarkdownCell(r.name)}** ${r.report.ok ? "✅" : "❌"}${isPartial(r.report) ? " (partial)" : ""}`,
-    )
-    .join(" · ");
+  const rollup = markdownRollup(runs);
   return `${[rollup, ...runs.map((r) => block(r, opts))].join("\n\n")}\n`;
 }

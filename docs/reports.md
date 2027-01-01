@@ -349,6 +349,9 @@ npx holdshort run prod --update-set <sys_id> --output release=release.md
   of the sets batched under it; otherwise the scope's `sys_metadata` rows.
   The update set wins when both are given. A record's class comes from the
   same resolver as the [coverage summary](#coverage-summary).
+- **ATF evidence:** a warning, read error or unexamined pass from `atf-run`
+  adds **ATF pass unconfirmed** to the instance block and its roll-up entry.
+  The gate verdict and counts stay unchanged.
 - **Sections:** the gate verdict line (the report's own `ok` and counts,
   with a note under `--fail-on warn`) and the coverage line; then
   _Artifacts by class and action_ (one column per `action`); _Deletes_

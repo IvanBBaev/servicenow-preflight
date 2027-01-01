@@ -57,7 +57,7 @@ function remediationIndex(
 const PASS_FOLD_THRESHOLD = 5;
 
 const DEFAULT_TITLE = "holdshort";
-const ATF_NOTICE = "ATF pass unconfirmed";
+export const ATF_NOTICE = "ATF pass unconfirmed";
 
 /**
  * Make arbitrary text safe inside one GitHub-flavoured Markdown table cell: a
@@ -282,6 +282,18 @@ export function formatMarkdown(
   return `${block(report, instance, opts)}\n`;
 }
 
+/** Both Markdown formats must qualify each instance's verdict identically. */
+export function markdownRollup(named: readonly NamedReport[]): string {
+  return named
+    .map(({ name, report }) => {
+      const verdict = report.ok ? "✅" : "❌";
+      const partial = isPartial(report) ? " (partial)" : "";
+      const atf = atfUnconfirmed(report) ? ` (${ATF_NOTICE})` : "";
+      return `**${escapeMarkdownCell(name)}** ${verdict}${partial}${atf}`;
+    })
+    .join(" · ");
+}
+
 /**
  * Format several instance reports as one Markdown document: a one-line
  * roll-up (`**dev** ✅ · **test** ❌`) followed by one block per instance.
@@ -290,14 +302,7 @@ export function formatMarkdownAll(
   named: readonly NamedReport[],
   opts?: MarkdownOptions,
 ): string {
-  const rollup = named
-    .map(({ name, report }) => {
-      const verdict = report.ok ? "✅" : "❌";
-      const partial = isPartial(report) ? " (partial)" : "";
-      const atf = atfUnconfirmed(report) ? ` (${ATF_NOTICE})` : "";
-      return `**${escapeMarkdownCell(name)}** ${verdict}${partial}${atf}`;
-    })
-    .join(" · ");
+  const rollup = markdownRollup(named);
   const blocks = named.map((n) => block(n.report, n.name, opts));
   return `${[rollup, ...blocks].join("\n\n")}\n`;
 }

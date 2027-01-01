@@ -372,6 +372,43 @@ test("scope mode lists application files; deletes and data are stated as not vis
   assert.match(trimmed.note, /ACL-trimmed on sys_metadata/);
 });
 
+test("release distinguishes an unexamined ATF pass from a confirmed outcome", () => {
+  const row = { name: "atf-run", status: "pass", message: "Suite" };
+  const unexamined = summarizeResults([{ ...row, examined: false }]);
+  const confirmed = summarizeResults([{ ...row, examined: true }]);
+  const out = formatReleaseAll([
+    { name: "dev", report: confirmed },
+    { name: "prod", report: { ...unexamined, partial: true } },
+  ]);
+  const [rollup, dev, prod] = out.split("### holdshort release content");
+  assert.equal(
+    rollup.trim(),
+    "**dev** ✅ · **prod** ✅ (partial) (ATF pass unconfirmed)",
+  );
+  assert.doesNotMatch(dev, /ATF pass unconfirmed/);
+  assert.match(prod, /Partial run, not the gate verdict/);
+  assert.match(prod, /1 passed, 0 warnings, 0 failed/);
+  assert.match(prod, /> ⚠️ ATF pass unconfirmed/);
+  const failed = summarizeResults([{ ...row, status: "fail" }]);
+  assert.doesNotMatch(
+    formatRelease({ report: failed }),
+    /ATF pass unconfirmed/,
+  );
+});
+
+test("release flags missing ATF evidence once without changing the threshold verdict", () => {
+  const raw = summarizeResults([
+    { name: "atf-run", status: "warn", message: "Skipped suite" },
+    { name: "atf-run", status: "error", message: "Read failed" },
+  ]);
+  const { report } = evaluate(raw, { failOn: "warn" });
+  const out = formatRelease({ report, failOn: "warn" });
+  assert.equal(out.match(/ATF pass unconfirmed/g)?.length, 1);
+  assert.match(out, /Gate verdict: ❌ failed/);
+  assert.match(out, /1 warning, 0 failed, 1 error/);
+  assert.match(out, /--fail-on warn/);
+});
+
 test("--all: a roll-up of verdicts, then one block per instance", async () => {
   const release = await readReleaseContent(setCtx().ctx);
   const failed = summarizeResults([
