@@ -1,3 +1,4 @@
+import { RULE_TITLES } from "../catalogue.js";
 import { defaultChecks, testDrift } from "../checks/index.js";
 import type { Check, PreflightReport } from "../types.js";
 import { MAX_MESSAGE_LENGTH, sanitizeText } from "../text.js";
@@ -65,11 +66,22 @@ function ruleOf(
       : status === "error"
         ? "could not verify (error)"
         : "warned";
+  const meta = known?.meta;
+  const title = meta?.rule && RULE_TITLES[meta.rule];
   const parts = [
     known?.description ?? `The holdshort check ${check}.`,
     `This rule is raised when the check ${verdict}.`,
-    ...(known?.meta?.remediation ? [`Fix: ${known.meta.remediation}`] : []),
   ];
+  // A promoted warning and a failure can share one rule. Explain both
+  // conditions there and leave the record-specific issue messages intact.
+  if (meta?.rule && meta.verdicts && typeof title === "string") {
+    parts.push(
+      `Certification rule ${meta.rule} — ${title}.`,
+      `Warning: ${meta.verdicts.warn}`,
+      `Failure: ${meta.verdicts.fail}`,
+    );
+  }
+  if (meta?.remediation) parts.push(`Fix: ${meta.remediation}`);
   return {
     id: ruleIdOf({ check, status }),
     name: `${check} (${status})`,

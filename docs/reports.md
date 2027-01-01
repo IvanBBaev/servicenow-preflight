@@ -75,7 +75,9 @@ Selected with `--format` (or `--json`):
   the Standard Experience fields (`type: BUG`, `severity` `BLOCKER` for fail,
   `CRITICAL` for error, `MAJOR` for warn) and the MQR `impacts`
   (`RELIABILITY`, `HIGH` for fail and error, `MEDIUM` for warn), all values a
-  10.3 server accepts. The older format without `rules` is not emitted.
+  10.3 server accepts. Certification rules describe the checklist item, warning
+  and failure conditions, and remedy. Each issue keeps its own record message.
+  The older format without `rules` is not emitted.
 - **`release`** _(`run` only)_ — a Markdown summary of what the release
   contains, for a change advisory board or a Change Request: the gate
   verdict, then the records by class and action, the deletes, the schema

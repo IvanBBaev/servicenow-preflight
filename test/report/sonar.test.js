@@ -8,6 +8,9 @@ import {
   withSonarNote,
 } from "../../build/report/sonar.js";
 import { defaultChecks } from "../../build/checks/index.js";
+import { RULE_TITLES } from "../../build/api/internal.js";
+import { makeFinding } from "../../build/findings.js";
+import { summarizeResults } from "../../build/summary.js";
 import * as api from "../../build/api/report.js";
 import {
   emptyFailedReport,
@@ -99,6 +102,46 @@ test("sonar: a known check's rule carries its description and remediation", () =
   const [r] = JSON.parse(formatSonarIssues(report)).rules;
   assert.ok(r.description.startsWith(check.description));
   assert.match(r.description, /Fix: /);
+});
+
+test("sonar: each certification finding links to both verdicts and its remedy", () => {
+  const checks = defaultChecks.filter((check) => check.meta?.rule);
+  assert.ok(checks.length > 0);
+  const report = summarizeResults(
+    checks.map(({ name }) => ({
+      name,
+      status: "warn",
+      message: "Review this record.",
+      findings: [makeFinding(name, "example", "Record detail.")],
+    })),
+  );
+  const { rules, issues } = JSON.parse(
+    formatSonarIssuesAll([
+      { name: "dev", report },
+      { name: "prod", report: { ...report, ok: false }, failOn: "warn" },
+    ]),
+  );
+  const byId = new Map(rules.map((r) => [r.id, r.description]));
+  assert.equal(issues.length, 2 * checks.length);
+  for (const [i, { name, meta }] of checks.entries()) {
+    for (const [offset, instance, status] of [
+      [0, "dev", "warn"],
+      [checks.length, "prod", "fail"],
+    ]) {
+      const { ruleId, primaryLocation } = issues[i + offset];
+      assert.equal(ruleId, `${name}.${status}`);
+      assert.equal(primaryLocation.message, `[${instance}] Record detail.`);
+      const description = byId.get(ruleId);
+      for (const part of [
+        `Certification rule ${meta.rule} — ${RULE_TITLES[meta.rule]}`,
+        meta.verdicts.warn,
+        meta.verdicts.fail,
+        meta.remediation,
+      ]) {
+        assert.ok(part.trim() && description.includes(part), ruleId);
+      }
+    }
+  }
 });
 
 test("sonar: all-pass is empty, a failed empty report is not", () => {
