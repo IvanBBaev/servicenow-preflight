@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import {
+  formatGitLabCodeQuality,
+  formatSarif,
+  formatSonarIssues,
+} from "../../build/api/report.js";
+import { summarizeResults } from "../../build/summary.js";
 import { logLeftovers } from "../../build/checks/log-leftovers.js";
 import { defaultChecks } from "../../build/checks/index.js";
 import { RULE_TITLES } from "../../build/catalogue.js";
@@ -212,6 +218,93 @@ test("fails closed on a security-trimmed read, with or without findings", async 
     withHit.message,
     /sys_script\.script was security-trimmed.*Found so far: 1 log leftover\(s\) in 1 artifact\(s\): Dbg \(script:1, console\)/,
   );
+});
+
+test("issue reports separate client and server log advice from a failed read", async () => {
+  const tables = {
+    sys_script_client: [
+      {
+        sys_id: "c1",
+        name: "Client",
+        script: "console.log('PRIVATE_MARKER');\nalert(1);",
+      },
+    ],
+    sys_script: [{ sys_id: "b1", name: "Rule", script: "gs.print(1);" }],
+  };
+  const complete = await run(makeHttp({ tables }));
+  const partial = await run(
+    makeHttp({ tables, totalCounts: { sys_script: 2 } }),
+  );
+  assert.equal(complete.status, "warn");
+  assert.equal(partial.status, "fail");
+  assert.doesNotMatch(complete.findings[0].message, /security-trimmed/i);
+  assert.match(
+    partial.findings[0].message,
+    /Security-trimmed read of sys_script/,
+  );
+  assert.deepEqual(
+    partial.findings.map((f) => f.id),
+    complete.findings.map((f) => f.id),
+  );
+  assert.ok(partial.findings.every((f) => f.status === "warn"));
+  const report = summarizeResults([partial]);
+  const gitlab = JSON.parse(formatGitLabCodeQuality(report));
+  const sonar = JSON.parse(formatSonarIssues(report)).issues;
+  const sarif = JSON.parse(formatSarif(report)).runs[0].results;
+  assert.deepEqual(
+    gitlab.map((f) => f.severity),
+    ["minor", "minor", "minor", "blocker"],
+  );
+  assert.deepEqual(
+    sonar.map((f) => f.ruleId),
+    [
+      "log-leftovers.warn",
+      "log-leftovers.warn",
+      "log-leftovers.warn",
+      "log-leftovers.fail",
+    ],
+  );
+  assert.deepEqual(
+    sarif.map((f) => f.level),
+    ["warning", "warning", "warning", "error"],
+  );
+  for (const messages of [
+    gitlab.map((f) => f.description),
+    sonar.map((f) => f.primaryLocation.message),
+    sarif.map((f) => f.message.text),
+  ]) {
+    assert.match(messages[0], /jslog\(\)/);
+    assert.match(messages[1], /Remove the debug alert/);
+    assert.match(messages[2], /gs\.info/);
+    assert.match(messages[3], /sys_script\.script was security-trimmed/);
+    assert.doesNotMatch(messages.join(" "), /PRIVATE_MARKER/);
+  }
+  const strict = JSON.parse(
+    formatGitLabCodeQuality(report, undefined, { failOn: "warn" }),
+  );
+  assert.equal(strict.length, 4);
+  assert.ok(strict.every((issue) => issue.severity === "blocker"));
+  assert.match(strict[3].description, /Grant the account read access/);
+});
+
+test("a server log warning keeps incomplete client reads before long names", async () => {
+  const tables = {
+    sys_script_client: [{ sys_id: "c1", name: "Hidden script" }],
+    sys_script: [
+      { sys_id: "b1", name: "L".repeat(1100), script: "gs.log(1);" },
+    ],
+  };
+  const result = await run(
+    makeHttp({ tables, totalCounts: { sys_ui_script: null } }),
+  );
+  const report = summarizeResults([result]);
+  const issues = JSON.parse(formatGitLabCodeQuality(report));
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].severity, "minor");
+  assert.match(issues[0].description, /gs\.info/);
+  assert.match(issues[0].description, /no pre-trim count for sys_ui_script/);
+  assert.match(issues[0].description, /not fully scanned/);
+  assert.doesNotMatch(issues[0].description, /security-trimmed/i);
 });
 
 test("warns when a zero-row read is ambiguous, with or without findings", async () => {

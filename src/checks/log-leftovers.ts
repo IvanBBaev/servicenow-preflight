@@ -63,6 +63,14 @@ function result(status: CheckStatus, message: string): CheckResult {
   return { name: NAME, status, message };
 }
 
+function adviceFor(kind: string): string {
+  if (kind === "pattern:alert") return "Remove the debug alert() call.";
+  if (kind === "pattern:gs-log") {
+    return "Use gs.info, gs.warn or gs.error instead of gs.print or gs.log.";
+  }
+  return "Use jslog() instead of console output on the client.";
+}
+
 /**
  * Certification rule 4.3 (`ci/certification/CHECKLIST.md`) — Low: no
  * `console.log()` in shipped client code; use `jslog()`.
@@ -126,18 +134,31 @@ export const logLeftovers: Check = {
       const dropped =
         client.dropped + server.dropped + (merged.length - hits.length);
       const total = hits.length + dropped;
-      const findings = hitsToFindings(NAME, hits, dropped);
+      const evidence = hitsToFindings(NAME, hits, dropped);
       const scanResult = (
         status: CheckStatus,
         message: string,
       ): CheckResult => ({
         ...result(status, message),
-        ...findings,
+        ...evidence,
       });
       const artifacts = new Set([...client.artifacts, ...server.artifacts]);
       const trimmed = [...client.trimmed, ...server.trimmed];
       const ambiguous = [...client.ambiguous, ...server.ambiguous];
       const unverified = [...client.unverified, ...server.unverified];
+      // Only a trimmed read fails this check. A visible log call must not
+      // replace that failure in reports that emit one issue per finding.
+      const limits =
+        (trimmed.length > 0
+          ? ` Security-trimmed read of ${trimmed.join(", ")}.`
+          : "") +
+        blindNote(ambiguous, []) +
+        (unverified.length > 0 ? " Some scripts were not fully scanned." : "");
+      for (const finding of evidence.findings ?? []) {
+        finding.status = "warn";
+        const advice = adviceFor(finding.kind);
+        finding.message = `${advice}${limits} ${finding.message}`;
+      }
       const scanned = client.scanned + server.scanned;
       const found =
         total > 0
