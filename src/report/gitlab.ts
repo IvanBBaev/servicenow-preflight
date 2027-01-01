@@ -47,18 +47,21 @@ function fingerprintOf(
   seen: Map<string, number>,
 ): string {
   const finding = issue.finding;
-  // Both the partial-run notice and a missing-failure explanation use
-  // "holdshort". Adding the notice must not take the failure's identity.
-  const rowSubject = issue.partial ? "partial" : "row";
+  // Keep the existing run-failure key even when its display name changes.
+  // A real check named "holdshort" and a partial notice need their own keys.
+  const check = issue.synthetic ? "holdshort" : issue.check;
+  const rowSubject = issue.partial
+    ? "partial"
+    : !issue.synthetic && check === "holdshort"
+      ? "check"
+      : "row";
   const subject =
     finding === undefined
       ? rowSubject
       : typeof finding.id === "string" && finding.id !== ""
         ? `finding:${finding.id}`
         : `finding:${finding.kind}:${recordLocator(finding) ?? ""}:${messageOf(finding)}`;
-  const base = ["holdshort/v1", instance ?? "", issue.check, subject].join(
-    "\u0000",
-  );
+  const base = ["holdshort/v1", instance ?? "", check, subject].join("\u0000");
   // Two issues with the same identity (a malformed report) still get two
   // fingerprints: GitLab shows identical fingerprints as one entry.
   const n = seen.get(base) ?? 0;
@@ -100,8 +103,8 @@ function issuesOf(
  * for `artifacts:reports:codequality`. Issues follow the SARIF rule — one per
  * non-pass finding, plus a row-level issue when no finding carries the row's
  * status or findings were truncated, one per row without findings — so a
- * `fail` or `error` row is always in the array; a failed report with no
- * non-pass row gets one issue saying so. Each issue has `description` (the
+ * `fail` or `error` row is always in the array. An unexplained failure
+ * gets one more issue saying so. Each issue has `description` (the
  * message, the instance and the ServiceNow record), `check_name`, a stable
  * SHA-256 `fingerprint`, `severity` (`blocker` fail, `critical` error,
  * `minor` warn) and `location.path` / `location.lines.begin`. Findings name

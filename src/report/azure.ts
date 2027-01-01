@@ -4,7 +4,12 @@ import { summaryLine } from "./github.js";
 import { nonPassRows } from "./issues.js";
 import { optionsFor, type NamedReport } from "./junit.js";
 import { partialNote } from "./partial.js";
-import { messageOf, type ReportFormatOptions } from "./verdict.js";
+import {
+  messageOf,
+  missingFailure,
+  runFailureName,
+  type ReportFormatOptions,
+} from "./verdict.js";
 
 /**
  * Escape a logging-command property value or message for the Azure Pipelines
@@ -47,13 +52,13 @@ function issues(
       commandText(`${title}: ${messageOf(result)}`)
     );
   });
-  if (lines.length === 0 && report.ok === false) {
-    // A failed report with no non-pass row still renders as a failure.
+  if (missingFailure(report)) {
+    const name = runFailureName(report);
     const where = instance ? ` on ${instance}` : "";
     lines.push(
-      `##vso[task.logissue type=error;code=holdshort]` +
+      `##vso[task.logissue type=error;code=${commandText(name)}]` +
         commandText(
-          `holdshort: the run${where} failed, but no row in the report says why; see the job log.`,
+          `${name}: the run${where} failed, but no row in the report says why; see the job log.`,
         ),
     );
   }

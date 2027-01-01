@@ -149,7 +149,7 @@ function build(
  * current format as of the Server 2026.6 docs), for
  * `sonar.externalIssuesReportPaths`. Issues follow the SARIF rule (one per
  * non-pass finding, a row-level issue where needed), so a `fail` or `error`
- * row is always reported, and a failed report with no non-pass row gets one
+ * row is always reported, and an unexplained failure gets one more
  * issue saying so. Rules are per check and status, engine `holdshort`, type
  * `BUG` with severity `BLOCKER` (fail), `CRITICAL` (error) or `MAJOR` (warn)
  * and a `RELIABILITY` impact `HIGH` (fail, error) or `MEDIUM` (warn).

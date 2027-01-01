@@ -6,8 +6,10 @@ import {
   formatGitHubAnnotations,
   formatGitHubAnnotationsAll,
 } from "../../build/report/github.js";
+import { formatGitLabCodeQuality } from "../../build/report/gitlab.js";
 import { formatJUnit, formatJUnitSuites } from "../../build/report/junit.js";
 import { formatSarif } from "../../build/report/sarif.js";
+import { formatSonarIssues } from "../../build/report/sonar.js";
 import { emptyFailedReport, greenReport } from "../helpers/ci-report.js";
 
 test("a failed empty report reaches CI even when no check explains it", () => {
@@ -25,6 +27,110 @@ test("a failed empty report reaches CI even when no check explains it", () => {
     assert.match(log(report), /0 failed — run failed without a reported cause/);
   }
   assert.deepEqual(report, emptyFailedReport());
+});
+
+test("baseline warnings cannot explain a missing gate failure", () => {
+  const report = greenReport();
+  report.results.push({
+    name: "plugin",
+    status: "warn",
+    kind: "baseline",
+    message: "Accepted",
+  });
+  report.summary.warn++;
+  const opts = { failOn: "warn" };
+  const failed = { ...report, ok: false };
+  const xml = formatJUnit(failed, opts);
+  assert.match(xml, /<testsuites tests="3" failures="1" errors="0">/);
+  assert.match(xml, /<testcase name="holdshort"[^>]*>\s*<failure /);
+  const [run] = JSON.parse(formatSarif(failed, [], opts)).runs;
+  assert.deepEqual(
+    run.results.map((r) => [r.ruleId, r.level]),
+    [
+      ["plugin", "warning"],
+      ["holdshort", "error"],
+    ],
+  );
+  const gh = formatGitHubAnnotations(failed, undefined, opts);
+  const azure = formatAzureLogIssues(failed, undefined, opts);
+  assert.match(gh, /^::warning title=plugin::Accepted/);
+  assert.match(gh, /^::error title=holdshort::/m);
+  assert.match(azure, /type=warning;code=plugin/);
+  assert.match(azure, /type=error;code=holdshort/);
+  for (const log of [gh, azure]) {
+    assert.match(log, /0 failed — run failed without a reported cause/);
+  }
+  const issues = JSON.parse(formatGitLabCodeQuality(failed, undefined, opts));
+  assert.deepEqual(
+    issues.map((i) => i.severity),
+    ["minor", "blocker"],
+  );
+  const sonar = JSON.parse(formatSonarIssues(failed, undefined, opts));
+  assert.deepEqual(
+    sonar.issues.map((i) => i.ruleId),
+    ["plugin.warn", "holdshort.fail"],
+  );
+  assert.equal(failed.results.length, 2);
+  assert.equal(failed.summary.fail, 0);
+  assert.doesNotMatch(formatJUnit(report, opts), /<failure /);
+  assert.equal(JSON.parse(formatGitLabCodeQuality(report)).length, 1);
+});
+
+test("a holdshort check cannot take the missing failure's identity", () => {
+  const accepted = {
+    ok: true,
+    results: [
+      {
+        name: "holdshort",
+        status: "warn",
+        kind: "baseline",
+        message: "Accepted",
+      },
+    ],
+    summary: { pass: 0, warn: 1, fail: 0, error: 0 },
+  };
+  const failed = { ...accepted, ok: false };
+  const gitlab = (r) => JSON.parse(formatGitLabCodeQuality(r, "dev"));
+  const [check] = gitlab(accepted);
+  const [failure] = gitlab(emptyFailedReport());
+  const [warning, blocker] = gitlab(failed);
+  assert.notEqual(check.fingerprint, failure.fingerprint);
+  assert.equal(warning.fingerprint, check.fingerprint);
+  assert.equal(blocker.fingerprint, failure.fingerprint);
+  assert.equal(blocker.check_name, "preflight:run-failure");
+
+  const ids = ["holdshort", "preflight:run-failure"];
+  const xml = formatJUnit(failed);
+  assert.deepEqual(
+    [...xml.matchAll(/<testcase name="([^"]+)"/g)].map((m) => m[1]),
+    ids,
+  );
+  const [run] = JSON.parse(formatSarif(failed, [])).runs;
+  assert.deepEqual(
+    run.results.map((r) => r.ruleId),
+    ids,
+  );
+  assert.deepEqual(
+    JSON.parse(formatSonarIssues(failed)).issues.map((i) => i.ruleId),
+    ["holdshort.warn", "preflight:run-failure.fail"],
+  );
+  assert.match(
+    formatGitHubAnnotations(failed),
+    /::error title=preflight%3Arun-failure::/,
+  );
+  assert.match(
+    formatAzureLogIssues(failed),
+    /type=error;code=preflight:run-failure\]/,
+  );
+
+  const occupied = { name: ids[1], status: "pass", message: "ok" };
+  const extra = gitlab({
+    ...failed,
+    results: [...failed.results, occupied],
+    summary: { ...failed.summary, pass: 1 },
+  });
+  assert.equal(extra[1].check_name, "preflight:run-failure:2");
+  assert.equal(extra[1].fingerprint, failure.fingerprint);
 });
 
 test("only the failed instance with missing evidence gets a fallback", () => {

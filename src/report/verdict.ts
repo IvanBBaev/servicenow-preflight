@@ -37,14 +37,29 @@ export function findingMessage(row: CheckResult, finding: Finding): string {
 /** A truncated or hand-built report can lose every row explaining a failure. */
 export function missingFailure(report: PreflightReport): boolean {
   if (report.ok !== false) return false;
-  return report.results.every((r) => r.status === "pass");
+  // Even --fail-on warn cannot make a baseline warning fail the gate.
+  return report.results.every(
+    (r) =>
+      r.status === "pass" || (r.status === "warn" && r.kind === "baseline"),
+  );
+}
+
+/** A custom check can legitimately be named "holdshort". */
+export function runFailureName(report: PreflightReport): string {
+  const names = new Set(report.results.map((r) => r.name));
+  if (!names.has("holdshort")) return "holdshort";
+  // Use the runner's reserved namespace, even for hand-built reports.
+  const base = "preflight:run-failure";
+  let name = base;
+  for (let n = 2; names.has(name); n++) name = `${base}:${n}`;
+  return name;
 }
 
 /** Keep the gate failure visible to CI without changing the source report. */
 export function withRunFailure(report: PreflightReport): PreflightReport {
   if (!missingFailure(report)) return report;
   const failure: CheckResult = {
-    name: "holdshort",
+    name: runFailureName(report),
     kind: "runner",
     status: "fail",
     message: "The run failed, but no row explains why. See the job log.",

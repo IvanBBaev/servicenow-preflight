@@ -87,9 +87,8 @@ Selected with `--format` (or `--json`):
 `gitlab` and `sonar` list one issue per non-`pass` finding, like `sarif`,
 plus a row-level issue when no finding carries the row's verdict or the
 finding list was truncated; a row without findings — an `error`, a failed
-check that names no record — is one issue. A report that failed without any
-non-`pass` row still gets one issue saying so, so an errored run never
-renders as an empty, green-looking report. An all-pass run is `[]` (gitlab)
+check that names no record — is one issue. An unexplained failure gets a
+separate issue. An all-pass run is `[]` (gitlab)
 or empty `rules` / `issues` (sonar).
 
 In SARIF, GitLab and Sonar, a finding whose message is blank after cleanup
@@ -131,10 +130,14 @@ is a line in a ServiceNow field, so it goes into the message, never into the
 anchor's line. Whatever a dashboard shows, the gate is the exit code: a
 consumer that drops or hides an issue does not make a failed run pass.
 
-If a report has `ok: false` but contains only passing rows or no rows, GitHub
-and SARIF emit a `holdshort` error and JUnit adds a failing `holdshort` test
-case for that instance. The original check counts stay unchanged. A partial
-run alone does not trigger this fallback.
+If a report has `ok: false` and contains no rows or only passes and baseline
+warnings, GitHub, Azure and SARIF emit a `holdshort` error. GitLab and Sonar
+add a blocking issue and JUnit adds a failing `holdshort` test case for that
+instance. Baseline warnings stay visible and cannot account for the failure
+even under `--fail-on warn`. The original check counts stay unchanged. A
+partial run alone does not trigger this fallback. If a check already uses
+`holdshort`, the failure uses `preflight:run-failure` with a numeric suffix
+if needed. Its GitLab fingerprint stays independent of the displayed name.
 
 The row-level formats tell the same verdict as the exit code: under
 `--fail-on warn` a `warn` row no baseline accepted is a JUnit `<failure>`

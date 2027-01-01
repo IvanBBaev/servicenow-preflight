@@ -8,7 +8,9 @@ import {
   findingMessage,
   findingVerdict,
   messageOf,
+  missingFailure,
   renderedStatus,
+  runFailureName,
   sameVerdict,
   statusOf,
 } from "./verdict.js";
@@ -50,10 +52,7 @@ export interface ReportIssue {
   message: string;
   /** The finding behind the issue; absent for a row-level issue. */
   finding?: Finding;
-  /**
-   * Set on the issue added when a failed report has no non-pass row at all,
-   * so a failed run never renders as an empty, green-looking report.
-   */
+  /** Set on the issue added when no remaining row can explain a failure. */
   synthetic?: true;
   /** The partial-run notice has its own identity, separate from a failed run. */
   partial?: true;
@@ -64,8 +63,8 @@ export interface ReportIssue {
  * without findings is one issue; a row with findings is one issue per
  * non-pass finding, plus the row's own issue when no finding carries the
  * row's status (so the verdict that gated is still reported) or when the
- * runner dropped findings past its cap. A report that is not `ok` but has no
- * non-pass row yields one synthetic `fail` issue saying so. A partial report
+ * runner dropped findings past its cap. A failure with no possible cause in
+ * the rows yields one synthetic `fail` issue saying so. A partial report
  * (N-29) leads with a `warn` issue carrying the partial-run note.
  */
 export function reportIssues(
@@ -106,9 +105,9 @@ export function reportIssues(
     }
     out.push(...own);
   }
-  if (out.length === 0 && report.ok === false) {
+  if (missingFailure(report)) {
     out.push({
-      check: "holdshort",
+      check: runFailureName(report),
       status: "fail",
       message:
         "The run failed, but no row in the report says why; see the job log.",
