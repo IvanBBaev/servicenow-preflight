@@ -103,6 +103,11 @@ uses the check's explanation when both have the same verdict before applying
 unchanged. A promoted warning alone cannot explain a failed check, so these
 formats also keep the check's failure message when all its findings are warnings.
 
+For Store readiness rules 7.1–7.3, each missing requirement carries any
+limitations of the read. Check for security-trimmed results, empty reads
+without a pre-trim count and unreadable module titles or page names before
+concluding that the app lacks a required page.
+
 When a baseline accepts a check, SARIF, GitLab and Sonar report its failure
 findings as warnings, including findings with an explicit failure status.
 Their IDs and the original evidence stay intact. A changed finding that the

@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import {
+  formatGitLabCodeQuality,
+  formatSarif,
+  formatSonarIssues,
+} from "../../build/api/report.js";
 import { storeReadiness } from "../../build/checks/store-readiness.js";
 import { defaultChecks } from "../../build/checks/index.js";
 import { RULE_TITLES } from "../../build/catalogue.js";
@@ -245,6 +250,52 @@ test("a trimmed read does not hide pieces that were found", async () => {
     }),
   );
   assert.equal(result.status, "pass", result.message);
+});
+
+test("per-finding reports retain Store read limitations on each rule", async () => {
+  const seed = {
+    modules: [moduleRow(1, SENTINEL)],
+    pages: [pageRow(1, undefined)],
+  };
+  const result = await run(
+    makeHttp(seed, {
+      count: false,
+      totalCounts: { [MODULE]: 2, [PAGE]: 1 },
+    }),
+  );
+  const report = {
+    ok: true,
+    results: [result],
+    summary: { pass: 0, warn: 1, fail: 0, error: 0 },
+  };
+  const gitlab = JSON.parse(formatGitLabCodeQuality(report));
+  const sonar = JSON.parse(formatSonarIssues(report));
+  const [sarif] = JSON.parse(formatSarif(report)).runs;
+  for (const messages of [
+    gitlab.map((item) => item.description),
+    sonar.issues.map((item) => item.primaryLocation.message),
+    sarif.results.map((item) => item.message.text),
+  ]) {
+    assert.equal(messages.length, 3);
+    for (const [i, text] of messages.entries()) {
+      assert.ok(text.includes(`(7.${i + 1})`));
+      assert.match(text, /sys_app_module read was security-trimmed/);
+      assert.match(text, /1 UI page with no readable name/);
+      assert.ok(!text.includes(SENTINEL));
+    }
+  }
+});
+
+test("ambiguous Store reads add context without changing finding IDs", async () => {
+  const confirmed = await run(makeHttp());
+  const unknown = await run(makeHttp({}, { count: false }));
+  assert.equal(unknown.findings.length, 3);
+  for (const [i, finding] of unknown.findings.entries()) {
+    assert.equal(finding.id, confirmed.findings[i].id);
+    assert.equal(finding.status, "warn");
+    assert.match(finding.message, /no rows and no pre-trim count/);
+    assert.doesNotMatch(confirmed.findings[i].message, /pre-trim/);
+  }
 });
 
 test("a zero-row read without a pre-trim count warns", async () => {

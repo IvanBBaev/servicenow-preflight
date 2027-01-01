@@ -165,16 +165,15 @@ export const storeReadiness: Check = {
         );
       }
 
-      const parts = [
-        `Store readiness: no active module or UI page in scope "${scope}" names ${either(
-          missing.map((req) => `${req.what} (${req.rule})`),
-        )}.`,
-      ];
+      const summary = `Store readiness: no active module or UI page in scope "${scope}" names ${either(
+        missing.map((req) => `${req.what} (${req.rule})`),
+      )}.`;
+      const caveats: string[] = [];
       const trimmed = reads
         .filter((r) => r.meta.securityTrimmed)
         .map((r) => r.table);
       if (trimmed.length > 0) {
-        parts.push(
+        caveats.push(
           `The ${trimmed.join(" and ")} read${
             trimmed.length === 1 ? " was" : "s were"
           } security-trimmed, so a matching record may be hidden — grant the account read access to ${trimmed.join(
@@ -189,7 +188,7 @@ export const storeReadiness: Check = {
         )
         .map((r) => r.table);
       if (ambiguous.length > 0) {
-        parts.push(
+        caveats.push(
           `The ${ambiguous.join(" and ")} read${
             ambiguous.length === 1 ? "" : "s"
           } returned no rows and no pre-trim count — "none" cannot be told from "no access".`,
@@ -203,23 +202,29 @@ export const storeReadiness: Check = {
         unread.push(`${count(unreadPages, "UI page")} with no readable name`);
       }
       if (unread.length > 0) {
-        parts.push(
+        caveats.push(
           `${unread.join(" and ")} could not be matched, so ${
             unreadModules + unreadPages === 1 ? "it" : "they"
           } may be the missing piece.`,
         );
       }
+      // Per-finding reports omit the check message when a finding carries its
+      // verdict. Keep the limits of the read with each missing requirement.
+      const detail = caveats.length > 0 ? `. ${caveats.join(" ")}` : "";
       const findings: Finding[] = missing.map((req) =>
         subjectFinding(
           NAME,
           `app:${scope}`,
           scope,
           req.kind,
-          `${scope}: no active module or UI page names ${req.what} (${req.rule})`,
+          `${scope}: no active module or UI page names ${req.what} (${req.rule})${detail}`,
         ),
       );
       for (const finding of findings) finding.status = "warn";
-      return withFindings(result("warn", parts.join(" ")), findings);
+      return withFindings(
+        result("warn", [summary, ...caveats].join(" ")),
+        findings,
+      );
     } catch (err) {
       return errorResult(NAME, "Store readiness modules and UI pages", err);
     }
