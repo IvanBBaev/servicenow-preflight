@@ -54,6 +54,8 @@ export interface ReportIssue {
    * so a failed run never renders as an empty, green-looking report.
    */
   synthetic?: true;
+  /** The partial-run notice has its own identity, separate from a failed run. */
+  partial?: true;
 }
 
 /**
@@ -115,7 +117,12 @@ export function reportIssues(
   // N-29: a partial run leads with an issue that says so.
   const note = partialNote(report);
   if (note !== undefined) {
-    out.unshift({ check: "holdshort", status: "warn", message: note });
+    out.unshift({
+      check: "holdshort",
+      status: "warn",
+      message: note,
+      partial: true,
+    });
   }
   return out;
 }

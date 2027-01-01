@@ -145,6 +145,26 @@ test("gitlab: fingerprints are stable, unique and differ per instance", () => {
   assert.equal(api.formatGitLabCodeQualityAll, formatGitLabCodeQualityAll);
 });
 
+test("gitlab: a partial-run notice never takes the failure fingerprint", () => {
+  const render = (report) => JSON.parse(formatGitLabCodeQuality(report, "dev"));
+  const [failure] = render(emptyFailedReport());
+  const [notice] = render({
+    ...greenReport(),
+    partial: true,
+    partialReasons: ["rerun-failed"],
+  });
+  const [partial, blocker] = render({
+    ...emptyFailedReport(),
+    partial: true,
+    partialReasons: ["max-requests"],
+  });
+  assert.equal(partial.severity, "minor");
+  assert.equal(blocker.severity, "blocker");
+  assert.notEqual(failure.fingerprint, notice.fingerprint);
+  assert.equal(partial.fingerprint, notice.fingerprint);
+  assert.equal(blocker.fingerprint, failure.fingerprint);
+});
+
 test("gitlab: --fail-on warn makes a gating warn a blocker", () => {
   const issues = JSON.parse(
     formatGitLabCodeQuality(goldenReport(), undefined, { failOn: "warn" }),

@@ -47,9 +47,12 @@ function fingerprintOf(
   seen: Map<string, number>,
 ): string {
   const finding = issue.finding;
+  // Both the partial-run notice and a missing-failure explanation use
+  // "holdshort". Adding the notice must not take the failure's identity.
+  const rowSubject = issue.partial ? "partial" : "row";
   const subject =
     finding === undefined
-      ? "row"
+      ? rowSubject
       : typeof finding.id === "string" && finding.id !== ""
         ? `finding:${finding.id}`
         : `finding:${finding.kind}:${recordLocator(finding) ?? ""}:${messageOf(finding)}`;
