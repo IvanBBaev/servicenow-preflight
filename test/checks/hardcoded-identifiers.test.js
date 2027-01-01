@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import {
+  formatGitLabCodeQuality,
+  formatSarif,
+  formatSonarIssues,
+} from "../../build/api/report.js";
+import { summarizeResults } from "../../build/summary.js";
 import { hardcodedIdentifiers } from "../../build/checks/hardcoded-identifiers.js";
 import { defaultChecks } from "../../build/checks/index.js";
 import { createFakeSnClient } from "../../build/http/fake.js";
@@ -194,6 +200,57 @@ test("a trimmed read fails even with findings, and reports them", async () => {
   );
 });
 
+test("issue reports keep identifier remedies separate from failed reads", async () => {
+  const tables = {
+    sys_script: [
+      {
+        sys_id: "r1",
+        name: "Lookup",
+        script: `lookup('${SYS_ID}');\nopen('https://api.example.org/path');`,
+      },
+    ],
+  };
+  const complete = await run(makeHttp({ tables }));
+  const partial = await run(
+    makeHttp({ tables, totalCounts: { sys_ui_script: 1 } }),
+  );
+  assert.equal(complete.status, "warn");
+  assert.equal(partial.status, "fail");
+  assert.deepEqual(
+    partial.findings.map((f) => f.id),
+    complete.findings.map((f) => f.id),
+  );
+  const report = summarizeResults([partial]);
+  const gitlab = JSON.parse(formatGitLabCodeQuality(report));
+  const sarif = JSON.parse(formatSarif(report)).runs[0].results;
+  const sonar = JSON.parse(formatSonarIssues(report)).issues;
+  assert.deepEqual(
+    gitlab.map((f) => f.severity),
+    ["minor", "minor", "blocker"],
+  );
+  assert.deepEqual(
+    sarif.map((f) => f.level),
+    ["warning", "warning", "error"],
+  );
+  for (const messages of [
+    gitlab.map((f) => f.description),
+    sarif.map((f) => f.message.text),
+    sonar.map((f) => f.primaryLocation.message),
+  ]) {
+    assert.match(messages[0], /Look up the record by name/);
+    assert.match(messages[1], /REST Message/);
+    assert.match(messages[2], /sys_ui_script\.script was security-trimmed/);
+    assert.doesNotMatch(messages.join(" "), new RegExp(SYS_ID));
+    assert.doesNotMatch(messages.join(" "), /api\.example\.org/);
+  }
+  const strict = JSON.parse(
+    formatGitLabCodeQuality(report, undefined, { failOn: "warn" }),
+  );
+  assert.equal(strict.length, 3);
+  assert.ok(strict.every((issue) => issue.severity === "blocker"));
+  assert.match(strict[2].description, /Grant the account read access/);
+});
+
 test("warns when a zero-row read is ambiguous", async () => {
   const onlyAmbiguous = await run(
     makeHttp({ totalCounts: { sysauto_script: null } }),
@@ -211,6 +268,10 @@ test("warns when a zero-row read is ambiguous", async () => {
     }),
   );
   assert.equal(withHits.status, "warn");
+  assert.match(
+    withHits.findings[0].message,
+    /no pre-trim count for sys_ws_operation/,
+  );
   assert.match(
     withHits.message,
     /BR \(script:1, sys-id\).*Not confirmed: .*sys_ws_operation\.operation_script/,

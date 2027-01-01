@@ -4,9 +4,9 @@ import { resolveScope } from "../http/query.js";
 import { errorResult } from "./cert-common.js";
 import {
   ALL_SCRIPT_SOURCES,
+  advisoryFindings,
   blindNote,
   describeHits,
-  hitsToFindings,
   scanScripts,
   sourceTables,
   type ScanPattern,
@@ -106,7 +106,11 @@ export const hardcodedIdentifiers: Check = {
         HARDCODED_PATTERNS,
       );
       const total = scan.hits.length + scan.dropped;
-      const findings = hitsToFindings(NAME, scan.hits, scan.dropped);
+      const findings = advisoryFindings(NAME, scan, (kind) =>
+        kind === "pattern:sys-id"
+          ? "Look up the record by name or store its sys_id in a system property."
+          : "Move the endpoint URL to a system property or REST Message.",
+      );
       const scanResult = (
         status: CheckStatus,
         message: string,

@@ -820,6 +820,33 @@ export function hitsToFindings(
   return out;
 }
 
+/**
+ * For advisory checks, only the incomplete read can fail the check. Keep
+ * visible hits at warn so issue reporters also emit the failed read itself.
+ * Put the remedy and read limits before potentially long artifact labels.
+ */
+export function advisoryFindings(
+  check: string,
+  scan: Pick<
+    ScanResult,
+    "hits" | "dropped" | "trimmed" | "ambiguous" | "unverified"
+  >,
+  adviceFor: (kind: string) => string,
+): ScanFindings {
+  const evidence = hitsToFindings(check, scan.hits, scan.dropped);
+  const limits =
+    (scan.trimmed.length > 0
+      ? ` Security-trimmed read of ${scan.trimmed.join(", ")}.`
+      : "") +
+    blindNote(scan.ambiguous, []) +
+    (scan.unverified.length > 0 ? " Some scripts were not fully scanned." : "");
+  for (const finding of evidence.findings ?? []) {
+    finding.status = "warn";
+    finding.message = `${adviceFor(finding.kind)}${limits} ${finding.message}`;
+  }
+  return evidence;
+}
+
 /*
  * Standard script sources (ADD-5-0 source table). Field names are the
  * out-of-box dictionary names; the `sys_transform_script` label column is

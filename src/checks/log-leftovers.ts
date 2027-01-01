@@ -6,9 +6,9 @@ import {
   CLIENT_SCRIPT_SOURCES,
   MAX_SCAN_HITS,
   SERVER_SCRIPT_SOURCES,
+  advisoryFindings,
   blindNote,
   describeHits,
-  hitsToFindings,
   scanScripts,
   sourceTables,
   type ScanPattern,
@@ -134,7 +134,14 @@ export const logLeftovers: Check = {
       const dropped =
         client.dropped + server.dropped + (merged.length - hits.length);
       const total = hits.length + dropped;
-      const evidence = hitsToFindings(NAME, hits, dropped);
+      const trimmed = [...client.trimmed, ...server.trimmed];
+      const ambiguous = [...client.ambiguous, ...server.ambiguous];
+      const unverified = [...client.unverified, ...server.unverified];
+      const evidence = advisoryFindings(
+        NAME,
+        { hits, dropped, trimmed, ambiguous, unverified },
+        adviceFor,
+      );
       const scanResult = (
         status: CheckStatus,
         message: string,
@@ -143,22 +150,6 @@ export const logLeftovers: Check = {
         ...evidence,
       });
       const artifacts = new Set([...client.artifacts, ...server.artifacts]);
-      const trimmed = [...client.trimmed, ...server.trimmed];
-      const ambiguous = [...client.ambiguous, ...server.ambiguous];
-      const unverified = [...client.unverified, ...server.unverified];
-      // Only a trimmed read fails this check. A visible log call must not
-      // replace that failure in reports that emit one issue per finding.
-      const limits =
-        (trimmed.length > 0
-          ? ` Security-trimmed read of ${trimmed.join(", ")}.`
-          : "") +
-        blindNote(ambiguous, []) +
-        (unverified.length > 0 ? " Some scripts were not fully scanned." : "");
-      for (const finding of evidence.findings ?? []) {
-        finding.status = "warn";
-        const advice = adviceFor(finding.kind);
-        finding.message = `${advice}${limits} ${finding.message}`;
-      }
       const scanned = client.scanned + server.scanned;
       const found =
         total > 0
