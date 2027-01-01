@@ -109,9 +109,11 @@ Their IDs and the original evidence stay intact. A changed finding that the
 baseline does not accept keeps its severity.
 
 If an ATF suite encounters a connection, authentication or HTTP error,
-the check reports the error and retains failure findings from completed suites.
-If a suite already reported failure and its test details cannot be read, the
-suite itself is reported as failed.
+the check reports the error with the number of skipped tests and pending
+suites seen so far. It retains failure findings from earlier suites and
+from tests read before an interruption in a nested suite.
+If a suite already reported failure or an unrecognized terminal status and
+its test details cannot be read, the suite itself is reported as failed.
 SARIF, GitLab and Sonar show the interruption separately from those findings.
 
 ### Records are not files

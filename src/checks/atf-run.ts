@@ -434,27 +434,25 @@ async function collectSuiteResultIds(
  * every nested child suite result id — and classify them. Rows are scoped by
  * each run's `parent`. The caller only reads rows for a run with a
  * result id: an unscoped scan would attribute unrelated historical runs to
- * this one.
+ * this one. Update the caller's outcomes after each read so a later
+ * interruption cannot discard results from an earlier branch.
  */
 async function collectTestOutcomes(
   ctx: PreflightContext,
   resultId: string,
   identities: ResultIdentities,
-): Promise<SuiteOutcomes> {
+  outcomes: SuiteOutcomes,
+): Promise<void> {
   const tree = await collectSuiteResultIds(ctx, resultId, identities.suites);
-  const red: RedTest[] = [];
-  const unverified: UnverifiedTest[] = [];
-  let skipped = 0;
-  let seen = 0;
-  let trimmed = tree.trimmed;
-  let linkIssue = tree.linkIssue;
+  outcomes.trimmed = tree.trimmed;
+  outcomes.linkIssue = tree.linkIssue;
 
   for (const rid of tree.ids) {
     const read = await ctx.http.table(TEST_RESULT_TABLE).queryWithMeta({
       sysparm_query: eq("parent", rid),
       sysparm_fields: "sys_id,status,output,test,test.name,parent",
     });
-    trimmed ||= read.securityTrimmed;
+    outcomes.trimmed ||= read.securityTrimmed;
     for (const row of read.rows) {
       const issue = linkIssueFor(
         TEST_RESULT_TABLE,
@@ -464,21 +462,21 @@ async function collectTestOutcomes(
         identities.tests,
       );
       if (issue) {
-        linkIssue ??= issue;
+        outcomes.linkIssue ??= issue;
         continue;
       }
-      seen += 1;
+      outcomes.seen += 1;
       const status = asStatus(row.status);
       if (RED_TEST_STATUSES.has(status)) {
-        red.push({
+        outcomes.red.push({
           test: testName(row),
           output: asText(row.output),
           sysId: refValue(row.test),
         });
       } else if (SKIPPED_TEST_STATUSES.has(status)) {
-        skipped += 1;
+        outcomes.skipped += 1;
       } else if (!SUCCESS_TEST_STATUSES.has(status)) {
-        unverified.push({
+        outcomes.unverified.push({
           test: testName(row),
           status,
           sysId: refValue(row.test),
@@ -486,19 +484,7 @@ async function collectTestOutcomes(
       }
     }
   }
-
-  return { red, skipped, unverified, seen, trimmed, linkIssue };
 }
-
-/** No outcomes: the run exposed no result id to scope the test rows by. */
-const NO_OUTCOMES: SuiteOutcomes = {
-  red: [],
-  skipped: 0,
-  unverified: [],
-  seen: 0,
-  trimmed: false,
-  linkIssue: undefined,
-};
 
 /**
  * Why a suite that settled on a success status still cannot count as green
@@ -661,15 +647,25 @@ export const atfRun: Check = {
       ...unverifiedTests.map(unverifiedTestFinding),
       ...unverifiedSuites.map(unverifiedSuiteFinding),
     ];
+    const incompleteNote = (): string => {
+      const extras: string[] = [];
+      if (pending.length) {
+        extras.push(`${pending.length} suite(s) still pending`);
+      }
+      if (skippedTotal) extras.push(`${skippedTotal} test(s) skipped`);
+      return extras.length ? ` (${extras.join("; ")})` : "";
+    };
     const readError = (reason: string): CheckResult => {
-      // Earlier findings concern completed suites. Mark them explicitly so
+      const note = incompleteNote();
+      const message = note ? `ATF run interrupted${note}. ${reason}` : reason;
+      // Earlier findings concern results already read. Mark them explicitly so
       // per-finding reporters also keep the separate read error on the row.
       const failures = failedFindings();
       const first = failures[0];
-      if (!first) return makeResult("error", reason);
+      if (!first) return makeResult("error", message);
       return makeResult(
         "error",
-        `${reason} Earlier findings (${failures.length}) — ${first.message}`,
+        `${message} Earlier findings (${failures.length}) — ${first.message}`,
         failures.map((f): Finding => ({ ...f, status: "fail" })),
       );
     };
@@ -686,42 +682,9 @@ export const atfRun: Check = {
 
         const resultId = asText(run.resultId);
         const suiteFailed = FAILED_SUITE_STATUSES.has(status);
-        let outcomes = NO_OUTCOMES;
-        try {
-          if (resultId !== "") {
-            outcomes = await collectTestOutcomes(ctx, resultId, identities);
-          }
-        } finally {
-          // A terminal failure is known before the detail reads. Retain it
-          // even if a read throws, unless specific red tests explain it.
-          if (suiteFailed && outcomes.red.length === 0) {
-            red.push({
-              test: `suite ${suiteId}`,
-              output: `suite run reported status "${status}"`,
-              sysId: suiteId,
-              suite: true,
-            });
-          }
-        }
-        skippedTotal += outcomes.skipped;
-        if (outcomes.red.length > 0) {
-          red.push(...outcomes.red);
-        }
-        unverifiedTests.push(...outcomes.unverified);
-
-        if (suiteFailed) continue;
-        if (SUCCESS_SUITE_STATUSES.has(status)) {
-          const unproven = unverifiedSuite(suiteId, resultId, outcomes);
-          if (unproven) unverifiedSuites.push(unproven);
-          else if (
-            outcomes.red.length === 0 &&
-            outcomes.unverified.length === 0
-          ) {
-            passedSuites += 1;
-          }
-        } else {
-          // Terminal but unrecognised (unknown / not_found / timed_out / …):
-          // fail closed, never count it as a passed suite.
+        const suiteSucceeded = SUCCESS_SUITE_STATUSES.has(status);
+        if (!suiteFailed && !suiteSucceeded) {
+          // Keep the terminal status even if reading the test details fails.
           unrecognised.push(`${suiteId} ("${status || "empty"}")`);
           unrecognisedFindings.push(
             rowFinding(
@@ -733,6 +696,44 @@ export const atfRun: Check = {
               `ATF suite "${suiteId}" returned an unrecognized status "${status || "empty"}"`,
             ),
           );
+        }
+        const outcomes: SuiteOutcomes = {
+          red: [],
+          skipped: 0,
+          unverified: [],
+          seen: 0,
+          trimmed: false,
+          linkIssue: undefined,
+        };
+        try {
+          if (resultId !== "") {
+            await collectTestOutcomes(ctx, resultId, identities, outcomes);
+          }
+        } finally {
+          skippedTotal += outcomes.skipped;
+          red.push(...outcomes.red);
+          unverifiedTests.push(...outcomes.unverified);
+          // A terminal failure is known before the detail reads. Retain it
+          // even if a read throws, unless specific red tests explain it.
+          if (suiteFailed && outcomes.red.length === 0) {
+            red.push({
+              test: `suite ${suiteId}`,
+              output: `suite run reported status "${status}"`,
+              sysId: suiteId,
+              suite: true,
+            });
+          }
+        }
+
+        if (suiteSucceeded) {
+          const unproven = unverifiedSuite(suiteId, resultId, outcomes);
+          if (unproven) unverifiedSuites.push(unproven);
+          else if (
+            outcomes.red.length === 0 &&
+            outcomes.unverified.length === 0
+          ) {
+            passedSuites += 1;
+          }
         }
       }
     } catch (err) {
@@ -750,14 +751,11 @@ export const atfRun: Check = {
         );
       }
       const message = err instanceof Error ? err.message : String(err);
-      return makeResult("fail", `ATF check failed unexpectedly: ${message}`);
+      return makeResult(
+        "fail",
+        `ATF check failed unexpectedly${incompleteNote()}: ${message}`,
+      );
     }
-
-    // Build the trailing "(… still pending; … skipped)" note once.
-    const extras: string[] = [];
-    if (pending.length) extras.push(`${pending.length} suite(s) still pending`);
-    if (skippedTotal) extras.push(`${skippedTotal} test(s) skipped`);
-    const suffix = extras.length ? ` (${extras.join("; ")})` : "";
 
     if (
       red.length > 0 ||
@@ -794,7 +792,7 @@ export const atfRun: Check = {
       }
       return makeResult(
         "fail",
-        `${parts.join("; ")}${suffix}`,
+        `${parts.join("; ")}${incompleteNote()}`,
         failedFindings(),
       );
     }

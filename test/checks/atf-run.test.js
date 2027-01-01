@@ -523,6 +523,76 @@ test("a later API error keeps findings from completed ATF suites", async () => {
   assert.match(run.results[2].message.text, /HTTP 503/);
 });
 
+test("an interrupted launch retains skip and pending counts", async () => {
+  const context = ctx({
+    options: { atfSuites: ["done", "pending", "interrupted"] },
+    fixtures: {
+      cicd: {
+        runTestSuite: {
+          done: { status: "success", resultId: "run-1" },
+          pending: { status: "running" },
+        },
+      },
+      tables: {
+        sys_atf_test_result: [
+          { sys_id: "a", parent: "run-1", status: "skipped" },
+          { sys_id: "b", parent: "run-1", status: "not_run" },
+        ],
+      },
+    },
+  });
+  const launch = context.http.cicd.runTestSuite;
+  const stopped = createFakeSnClient({ fail: { cicd: { auth: true } } });
+  context.http.cicd.runTestSuite = (id) =>
+    id === "interrupted" ? stopped.cicd.runTestSuite(id) : launch(id);
+  const result = await atfRun.run(context);
+  assert.equal(result.status, "error");
+  assert.equal(result.findings, undefined);
+  assert.match(result.message, /Authentication failed/);
+  assert.match(
+    result.message,
+    /1 suite\(s\) still pending; 2 test\(s\) skipped/,
+  );
+  const [run] = JSON.parse(formatSarif(summarizeResults([result]))).runs;
+  assert.equal(run.results.length, 1);
+  assert.match(run.results[0].message.text, /2 test\(s\) skipped/);
+});
+
+test("a child read error preserves skipped and failed tests", async () => {
+  const { context } = resultTree(
+    { "run-1": [{ sys_id: "child" }] },
+    {
+      "run-1": [
+        { sys_id: "a", test: "Create", status: "failure" },
+        { sys_id: "b", status: "ignored" },
+        { sys_id: "b", status: "ignored" },
+      ],
+    },
+  );
+  const table = context.http.table;
+  const stopped = createFakeSnClient({
+    fail: { table: { sys_atf_test_result: { http: 503 } } },
+  });
+  context.http.table = (name) => ({
+    queryWithMeta: (params) =>
+      name === "sys_atf_test_result" && params.sysparm_query === "parent=child"
+        ? stopped.table(name).queryWithMeta(params)
+        : table(name).queryWithMeta(params),
+  });
+  const result = await atfRun.run(context);
+  assert.equal(result.status, "error");
+  assert.match(result.message, /HTTP 503/);
+  assert.match(result.message, /1 test\(s\) skipped/);
+  assert.deepEqual(
+    result.findings.map((f) => [f.kind, f.status, f.location.sysId]),
+    [["test-failed", "fail", "Create"]],
+  );
+  const [run] = JSON.parse(formatSarif(summarizeResults([result]))).runs;
+  assert.equal(run.results.length, 2);
+  assert.match(run.results[0].message.text, /Create/);
+  assert.match(run.results[1].message.text, /1 test\(s\) skipped/);
+});
+
 test("a failed suite remains a finding when its test details fail to load", async () => {
   const interrupted = (status) =>
     atfRun.run(
@@ -546,6 +616,20 @@ test("a failed suite remains a finding when its test details fail to load", asyn
   assert.equal(run.results.length, 2);
   assert.match(run.results[0].message.text, /reported status "failure"/);
   assert.match(run.results[1].message.text, /HTTP 503/);
+
+  const unknown = await interrupted("timed_out");
+  assert.equal(unknown.status, "error");
+  assert.deepEqual(
+    unknown.findings.map((f) => [f.kind, f.status, f.location.sysId]),
+    [["unrecognised-status", "fail", "suite-1"]],
+  );
+  const [unsettled] = JSON.parse(formatSarif(summarizeResults([unknown]))).runs;
+  assert.equal(unsettled.results.length, 2);
+  assert.match(
+    unsettled.results[0].message.text,
+    /unrecognized status "timed_out"/,
+  );
+  assert.match(unsettled.results[1].message.text, /HTTP 503/);
 
   const unproven = await interrupted("success");
   assert.equal(unproven.status, "error");
